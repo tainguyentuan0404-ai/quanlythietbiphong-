@@ -109,9 +109,11 @@
                             @if($item->difference === null)
                                 —
                             @elseif($item->difference > 0)
-                                +{{ $item->difference }}
+                                +{{ $item->difference }} (Thừa {{ $item->difference }})
+                            @elseif($item->difference < 0)
+                                {{ $item->difference }} (Thiếu {{ abs($item->difference) }})
                             @else
-                                {{ $item->difference }}
+                                0
                             @endif
                         </td>
                         <td>

@@ -93,4 +93,70 @@ class EquipmentTest extends TestCase
         $this->post('/equipment', $data)->assertSessionHasErrors('location_id');
         $this->assertDatabaseMissing('equipment_types', ['code' => 'TB-'.$data['token']]);
     }
+
+    public function test_resubmitting_stale_form_with_modified_data_rejects_and_keeps_original(): void
+    {
+        $secondLocation = DB::table('locations')->insertGetId([
+            'room_id' => DB::table('locations')->where('id', $this->location)->value('room_id'),
+            'code' => 'B',
+            'name' => 'Tủ B',
+        ]);
+        $data = $this->input();
+        $this->actingAs($this->staff)->post('/equipment', $data)->assertRedirect();
+
+        $modified = array_replace($data, [
+            'name' => 'Loại mới gửi nhầm biểu mẫu cũ',
+            'location_id' => $secondLocation,
+            'quantity' => 99,
+        ]);
+
+        $this->post('/equipment', $modified)
+            ->assertRedirect('/equipment/create')
+            ->assertSessionHasErrors('token')
+            ->assertSessionMissing('status');
+
+        $this->assertDatabaseHas('equipment_types', [
+            'code' => 'TB-'.$data['token'],
+            'name' => $data['name'],
+        ]);
+        $id = DB::table('equipment_types')->where('code', 'TB-'.$data['token'])->value('id');
+        $this->assertDatabaseHas('stock_balances', [
+            'equipment_type_id' => $id,
+            'location_id' => $this->location,
+            'quantity' => 7,
+        ]);
+        $this->assertDatabaseMissing('stock_balances', [
+            'equipment_type_id' => $id,
+            'location_id' => $secondLocation,
+        ]);
+
+        $freshCreate = $this->get('/equipment/create')->assertOk();
+        self::assertNotSame($data['token'], $freshCreate->viewData('token'));
+    }
+
+    public function test_controlled_failure_at_activity_log_rolls_back_type_balance_and_movement(): void
+    {
+        $data = $this->input();
+        $shouldFail = true;
+
+        DB::connection()->beforeExecuting(function (string $query) use (&$shouldFail) {
+            if ($shouldFail && str_contains($query, 'insert into `activity_logs`')) {
+                $shouldFail = false;
+                throw new \RuntimeException('Simulated activity log insert failure');
+            }
+        });
+
+        $this->withoutExceptionHandling();
+        try {
+            $this->actingAs($this->staff)->post('/equipment', $data);
+            self::fail('Expected RuntimeException was not thrown.');
+        } catch (\RuntimeException $e) {
+            self::assertSame('Simulated activity log insert failure', $e->getMessage());
+        }
+
+        $code = 'TB-'.$data['token'];
+        $this->assertDatabaseMissing('equipment_types', ['code' => $code]);
+        self::assertSame(0, DB::table('stock_balances')->where('location_id', $this->location)->count());
+        self::assertSame(0, DB::table('stock_movements')->where('idempotency_key', 'opening-'.$code)->count());
+    }
 }

@@ -7,7 +7,7 @@
     <form class="fields" method="post" action="{{ $equipment ? '/equipment/'.$equipment->id : '/equipment' }}">
         @csrf
         @if($equipment)@method('PATCH')@endif
-        <input type="hidden" name="token" value="{{ old('token', $token) }}">
+        <input type="hidden" name="token" value="{{ $equipment ? old('token', $token) : $token }}">
         <label>Tên loại thiết bị<input name="name" maxlength="255" value="{{ old('name', $equipment->name ?? '') }}" required autofocus></label>
         <label>Nhóm<input name="category" maxlength="120" value="{{ old('category', $equipment->category ?? '') }}"></label>
         <label>Thông số<textarea name="specification" maxlength="5000">{{ old('specification', $equipment->specification ?? '') }}</textarea></label>
