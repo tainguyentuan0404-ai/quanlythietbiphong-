@@ -69,15 +69,51 @@ class InventoryTest extends TestCase
         return $typeId;
     }
 
+    private function sessionInput(int $locationId, ?string $token = null): array
+    {
+        return [
+            'token' => $token ?? (string) Str::ulid(),
+            'location_id' => $locationId,
+        ];
+    }
+
+    private function itemRevisionFromShow(int $sessionId, int $itemId): string
+    {
+        $show = $this->get('/inventory-sessions/'.$sessionId)->assertOk();
+        $item = $show->viewData('items')->firstWhere('id', $itemId);
+        self::assertNotNull($item);
+        return $item->revision;
+    }
+
     public function test_staff_can_create_count_zero_clear_close_and_keep_stock_unchanged(): void
     {
         $typeId = $this->createTypeWithBalances();
 
-        $this->actingAs($this->staff)->get('/inventory-sessions')->assertOk()->assertSee('Tủ A');
-        $response = $this->post('/inventory-sessions', ['location_id' => $this->locationA]);
+        $index = $this->actingAs($this->staff)->get('/inventory-sessions')->assertOk()->assertSee('Tủ A');
+        $formToken = $index->viewData('token');
+        self::assertIsString($formToken);
+
+        $response = $this->post('/inventory-sessions', $this->sessionInput($this->locationA, $formToken));
         $sessionId = (int) DB::table('inventory_sessions')->where('location_id', $this->locationA)->value('id');
         self::assertGreaterThan(0, $sessionId);
         $response->assertRedirect('/inventory-sessions/'.$sessionId);
+
+        $this->post('/inventory-sessions', $this->sessionInput($this->locationA, $formToken))
+            ->assertRedirect('/inventory-sessions/'.$sessionId);
+        self::assertSame(1, DB::table('inventory_sessions')->where('location_id', $this->locationA)->count());
+
+        $this->post('/inventory-sessions', $this->sessionInput($this->locationB, $formToken))
+            ->assertRedirect('/inventory-sessions')
+            ->assertSessionHasErrors('token')
+            ->assertSessionMissing('status');
+        self::assertSame(0, DB::table('inventory_sessions')->where('location_id', $this->locationB)->count());
+
+        $reloadedIndex = $this->get('/inventory-sessions')->assertOk();
+        self::assertNotSame($formToken, $reloadedIndex->viewData('token'));
+
+        $this->post('/inventory-sessions', $this->sessionInput($this->locationA))
+            ->assertSessionHasErrors('location_id');
+        self::assertSame(1, DB::table('inventory_sessions')->where('location_id', $this->locationA)->count());
 
         $items = DB::table('inventory_items')->where('session_id', $sessionId)->orderBy('physical_condition')->get();
         self::assertCount(2, $items);
@@ -88,18 +124,24 @@ class InventoryTest extends TestCase
 
         $this->post('/inventory-sessions/'.$sessionId.'/close')->assertSessionHasErrors('session');
 
-        $this->patch('/inventory-sessions/'.$sessionId.'/items/'.$damagedItem->id, ['counted_quantity' => 0])
-            ->assertRedirect('/inventory-sessions/'.$sessionId);
+        $this->patch('/inventory-sessions/'.$sessionId.'/items/'.$damagedItem->id, [
+            'counted_quantity' => 0,
+            'revision' => $this->itemRevisionFromShow($sessionId, $damagedItem->id),
+        ])->assertRedirect('/inventory-sessions/'.$sessionId);
         $this->assertDatabaseHas('inventory_items', [
             'id' => $damagedItem->id,
             'counted_quantity' => 0,
             'resolution_status' => 'discrepancy',
         ]);
 
-        $this->patch('/inventory-sessions/'.$sessionId.'/items/'.$goodItem->id, ['counted_quantity' => 3])
-            ->assertRedirect('/inventory-sessions/'.$sessionId);
-        $this->patch('/inventory-sessions/'.$sessionId.'/items/'.$goodItem->id, ['counted_quantity' => ''])
-            ->assertRedirect('/inventory-sessions/'.$sessionId);
+        $this->patch('/inventory-sessions/'.$sessionId.'/items/'.$goodItem->id, [
+            'counted_quantity' => 3,
+            'revision' => $this->itemRevisionFromShow($sessionId, $goodItem->id),
+        ])->assertRedirect('/inventory-sessions/'.$sessionId);
+        $this->patch('/inventory-sessions/'.$sessionId.'/items/'.$goodItem->id, [
+            'counted_quantity' => '',
+            'revision' => $this->itemRevisionFromShow($sessionId, $goodItem->id),
+        ])->assertRedirect('/inventory-sessions/'.$sessionId);
         $this->assertDatabaseHas('inventory_items', [
             'id' => $goodItem->id,
             'counted_quantity' => null,
@@ -108,11 +150,17 @@ class InventoryTest extends TestCase
             'resolution_status' => 'pending',
         ]);
 
-        $this->patch('/inventory-sessions/'.$sessionId.'/items/'.$goodItem->id, ['counted_quantity' => 3])
-            ->assertRedirect('/inventory-sessions/'.$sessionId);
+        $this->patch('/inventory-sessions/'.$sessionId.'/items/'.$goodItem->id, [
+            'counted_quantity' => 3,
+            'revision' => $this->itemRevisionFromShow($sessionId, $goodItem->id),
+        ])->assertRedirect('/inventory-sessions/'.$sessionId);
 
         $this->post('/inventory-sessions/'.$sessionId.'/close')->assertRedirect('/inventory-sessions/'.$sessionId);
         $this->post('/inventory-sessions/'.$sessionId.'/close')->assertRedirect('/inventory-sessions/'.$sessionId);
+
+        $this->post('/inventory-sessions', $this->sessionInput($this->locationA, $formToken))
+            ->assertRedirect('/inventory-sessions/'.$sessionId);
+        self::assertSame(1, DB::table('inventory_sessions')->where('location_id', $this->locationA)->count());
 
         self::assertSame('closed', DB::table('inventory_sessions')->where('id', $sessionId)->value('status'));
         self::assertSame(1, DB::table('activity_logs')
@@ -121,7 +169,7 @@ class InventoryTest extends TestCase
             ->where('action', 'close')
             ->count());
 
-        $this->get('/inventory-sessions/'.$sessionId)->assertOk()->assertSee('-1')->assertSee('Đã hoàn tất');
+        $this->get('/inventory-sessions/'.$sessionId)->assertOk()->assertSee('-1')->assertSee('Thiếu 1')->assertSee('Đã hoàn tất');
 
         self::assertSame(4, (int) DB::table('stock_balances')
             ->where('equipment_type_id', $typeId)
@@ -137,17 +185,27 @@ class InventoryTest extends TestCase
             ->value('quantity'));
     }
 
-    public function test_closed_session_cross_session_item_stale_revision_and_borrower_are_blocked(): void
+    public function test_closed_session_cross_session_item_stale_or_missing_revision_and_borrower_are_blocked(): void
     {
         $this->createTypeWithBalances();
 
-        $this->actingAs($this->staff)->post('/inventory-sessions', ['location_id' => $this->locationA])->assertRedirect();
+        $this->actingAs($this->staff)->post('/inventory-sessions', ['location_id' => $this->locationA])->assertSessionHasErrors('token');
+
+        $this->post('/inventory-sessions', $this->sessionInput($this->locationA))->assertRedirect();
         $sessionA = (int) DB::table('inventory_sessions')->where('location_id', $this->locationA)->value('id');
-        $this->post('/inventory-sessions', ['location_id' => $this->locationB])->assertRedirect();
+        $this->post('/inventory-sessions', $this->sessionInput($this->locationB))->assertRedirect();
         $sessionB = (int) DB::table('inventory_sessions')->where('location_id', $this->locationB)->value('id');
 
         $itemB = DB::table('inventory_items')->where('session_id', $sessionB)->first();
         $this->patch('/inventory-sessions/'.$sessionA.'/items/'.$itemB->id, ['counted_quantity' => 1])->assertNotFound();
+
+        $this->patch('/inventory-sessions/'.$sessionB.'/items/'.$itemB->id, [
+            'counted_quantity' => 2,
+        ])->assertSessionHasErrors('revision');
+        $this->assertDatabaseHas('inventory_items', [
+            'id' => $itemB->id,
+            'counted_quantity' => null,
+        ]);
 
         $showB = $this->get('/inventory-sessions/'.$sessionB)->assertOk();
         $initialRevision = $showB->viewData('items')->first()->revision;
@@ -159,6 +217,10 @@ class InventoryTest extends TestCase
             'counted_quantity' => 2,
             'revision' => $initialRevision,
         ])->assertSessionHasErrors('revision');
+        $this->assertDatabaseHas('inventory_items', [
+            'id' => $itemB->id,
+            'counted_quantity' => 3,
+        ]);
 
         $this->post('/inventory-sessions/'.$sessionB.'/close')->assertRedirect('/inventory-sessions/'.$sessionB);
         $this->patch('/inventory-sessions/'.$sessionB.'/items/'.$itemB->id, ['counted_quantity' => 1])
@@ -167,7 +229,7 @@ class InventoryTest extends TestCase
         $borrower = $this->user('borrower');
         $this->actingAs($borrower)->get('/inventory-sessions')->assertOk();
         $this->get('/inventory-sessions/'.$sessionB)->assertOk();
-        $this->post('/inventory-sessions', ['location_id' => $this->locationA])->assertForbidden();
+        $this->post('/inventory-sessions', $this->sessionInput($this->locationA))->assertForbidden();
         $this->patch('/inventory-sessions/'.$sessionA.'/items/'.$itemB->id, ['counted_quantity' => 1])->assertForbidden();
         $this->post('/inventory-sessions/'.$sessionA.'/close')->assertForbidden();
     }
@@ -178,11 +240,11 @@ class InventoryTest extends TestCase
         $type = DB::table('equipment_types')->find($typeId);
 
         $this->actingAs($this->staff)
-            ->post('/inventory-sessions', ['location_id' => $this->emptyLocation])
+            ->post('/inventory-sessions', $this->sessionInput($this->emptyLocation))
             ->assertSessionHasErrors('location_id');
         self::assertSame(0, DB::table('inventory_sessions')->where('location_id', $this->emptyLocation)->count());
 
-        $this->post('/inventory-sessions', ['location_id' => $this->locationA])->assertRedirect();
+        $this->post('/inventory-sessions', $this->sessionInput($this->locationA))->assertRedirect();
         $sessionId = (int) DB::table('inventory_sessions')->where('location_id', $this->locationA)->value('id');
 
         $balanceId = DB::table('stock_balances')
@@ -214,5 +276,62 @@ class InventoryTest extends TestCase
         ]);
 
         $this->get('/qr?code=KHONG-TON-TAI')->assertSessionHasErrors('code');
+    }
+
+    public function test_five_microphones_counted_four_shows_shortage_one_and_keeps_catalog_stock_five(): void
+    {
+        $cabinet = DB::table('locations')->insertGetId([
+            'room_id' => $this->roomId,
+            'code' => 'TU-MICRO',
+            'name' => 'Tủ Micro',
+        ]);
+        $code = 'TB-'.strtoupper((string) Str::ulid());
+        $microId = DB::table('equipment_types')->insertGetId([
+            'code' => $code,
+            'name' => 'Micro báo cáo tuần 4',
+            'category' => 'Thiết bị âm thanh',
+            'qr_code' => $code,
+        ]);
+        DB::table('stock_balances')->insert([
+            'equipment_type_id' => $microId,
+            'location_id' => $cabinet,
+            'physical_condition' => 'good',
+            'use_state' => 'ready',
+            'quantity' => 5,
+        ]);
+
+        $index = $this->actingAs($this->staff)->get('/inventory-sessions')->assertOk();
+        $token = $index->viewData('token');
+
+        $this->post('/inventory-sessions', ['token' => $token, 'location_id' => $cabinet])->assertRedirect();
+        $sessionId = (int) DB::table('inventory_sessions')->where('location_id', $cabinet)->value('id');
+
+        $item = DB::table('inventory_items')->where('session_id', $sessionId)->where('equipment_type_id', $microId)->first();
+        self::assertNotNull($item);
+        self::assertSame(5, (int) $item->expected_quantity);
+
+        $revision = $this->itemRevisionFromShow($sessionId, $item->id);
+        $this->patch('/inventory-sessions/'.$sessionId.'/items/'.$item->id, [
+            'counted_quantity' => 4,
+            'revision' => $revision,
+        ])->assertRedirect('/inventory-sessions/'.$sessionId);
+
+        $this->post('/inventory-sessions/'.$sessionId.'/close')->assertRedirect('/inventory-sessions/'.$sessionId);
+
+        $this->get('/inventory-sessions/'.$sessionId)
+            ->assertOk()
+            ->assertSee('Micro báo cáo tuần 4')
+            ->assertSee('-1')
+            ->assertSee('Thiếu 1')
+            ->assertSee('Đã hoàn tất');
+
+        self::assertSame(5, (int) DB::table('stock_balances')
+            ->where('equipment_type_id', $microId)
+            ->where('location_id', $cabinet)
+            ->value('quantity'));
+        $this->get('/equipment?q='.urlencode('Micro báo cáo tuần 4'))
+            ->assertOk()
+            ->assertSee('Micro báo cáo tuần 4')
+            ->assertSee('5');
     }
 }

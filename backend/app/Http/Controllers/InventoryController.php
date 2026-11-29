@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class InventoryController
@@ -35,15 +36,39 @@ class InventoryController
         return view('inventory.index', [
             'sessions' => $sessions,
             'locations' => $locations,
+            'token' => (string) Str::ulid(),
         ]);
     }
 
     public function store(Request $request)
     {
         abort_unless($request->user()->canManageEquipment(), 403);
-        $data = $request->validate(['location_id' => 'required|integer|min:1']);
+        $data = $request->validate([
+            'token' => 'required|ulid',
+            'location_id' => 'required|integer|min:1',
+        ]);
+        $token = strtoupper($data['token']);
 
-        $sessionId = DB::transaction(function () use ($request, $data) {
+        [$sessionId, $alreadyCreated, $mismatchError] = DB::transaction(function () use ($request, $data, $token) {
+            DB::table('users')
+                ->where('id', $request->user()->id)
+                ->lockForUpdate()
+                ->first(['id']);
+
+            $existingByToken = DB::table('activity_logs')
+                ->where('subject_type', 'inventory_session')
+                ->where('action', 'create')
+                ->where('details_json->token', $token)
+                ->first(['subject_id', 'details_json']);
+
+            if ($existingByToken) {
+                $details = json_decode((string) $existingByToken->details_json, true);
+                if ((int) ($details['location_id'] ?? 0) !== (int) $data['location_id']) {
+                    return [null, false, 'Biểu mẫu cũ đã lập đợt kiểm kê trước đó cho vị trí khác nên hệ thống không tạo hoặc sửa theo yêu cầu mới. Vui lòng gửi lại bằng biểu mẫu mới này.'];
+                }
+                return [(int) $existingByToken->subject_id, true, null];
+            }
+
             $location = DB::table('locations as l')
                 ->join('rooms as r', 'r.id', '=', 'l.room_id')
                 ->where('l.id', $data['location_id'])
@@ -54,6 +79,18 @@ class InventoryController
 
             if (!$location) {
                 throw ValidationException::withMessages(['location_id' => 'Vị trí đã ngừng sử dụng hoặc không tồn tại.']);
+            }
+
+            $openSession = DB::table('inventory_sessions')
+                ->where('location_id', $location->id)
+                ->where('status', 'draft')
+                ->lockForUpdate()
+                ->first(['id']);
+
+            if ($openSession) {
+                throw ValidationException::withMessages([
+                    'location_id' => 'Vị trí này đang có đợt kiểm kê #'.$openSession->id.' chưa hoàn tất.',
+                ]);
             }
 
             $snapshot = DB::table('stock_balances')
@@ -106,6 +143,7 @@ class InventoryController
                 'subject_id' => $sessionId,
                 'action' => 'create',
                 'details_json' => json_encode([
+                    'token' => $token,
                     'location_id' => $location->id,
                     'item_count' => count($items),
                     'total_expected' => $totalExpected,
@@ -113,10 +151,20 @@ class InventoryController
                 'happened_at' => $now,
             ]);
 
-            return $sessionId;
+            return [$sessionId, false, null];
         });
 
-        return redirect('/inventory-sessions/'.$sessionId)->with('status', 'Đã lập đợt kiểm kê và chụp số hồ sơ tại vị trí.');
+        if ($mismatchError !== null) {
+            return redirect('/inventory-sessions')
+                ->withErrors(['token' => $mismatchError])
+                ->withInput($request->except('token'));
+        }
+
+        $message = $alreadyCreated
+            ? 'Đợt kiểm kê này đã được tạo trước đó.'
+            : 'Đã lập đợt kiểm kê và chụp số hồ sơ tại vị trí.';
+
+        return redirect('/inventory-sessions/'.$sessionId)->with('status', $message);
     }
 
     public function show(Request $request, int $id)
@@ -199,7 +247,7 @@ class InventoryController
         abort_unless($request->user()->canManageEquipment(), 403);
         $data = $request->validate([
             'counted_quantity' => 'nullable|integer|min:0|max:4294967295',
-            'revision' => 'nullable|string|size:64',
+            'revision' => 'nullable|string',
         ]);
 
         DB::transaction(function () use ($request, $data, $id, $itemId) {
@@ -217,8 +265,9 @@ class InventoryController
                 ->first();
             abort_unless($item, 404);
 
-            if (isset($data['revision']) && !hash_equals($this->itemRevision($item), $data['revision'])) {
-                throw ValidationException::withMessages(['revision' => 'Dòng kiểm kê này vừa được cập nhật ở phiên khác. Tải lại trang để xem bản mới nhất.']);
+            $revision = $data['revision'] ?? null;
+            if (!is_string($revision) || strlen($revision) !== 64 || !hash_equals($this->itemRevision($item), $revision)) {
+                throw ValidationException::withMessages(['revision' => 'Thiếu thông tin phiên bản hoặc dòng kiểm kê vừa được cập nhật ở phiên khác. Tải lại trang để xem bản mới nhất.']);
             }
 
             if ($data['counted_quantity'] === null) {

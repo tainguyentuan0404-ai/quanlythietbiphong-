@@ -19,6 +19,7 @@
     <p class="hint">Đợt kiểm kê chụp số lượng hiện có tại tủ theo từng tình trạng (gồm sẵn sàng và bị khóa chờ xử lý; không gồm thiết bị đang cho mượn, đang bảo trì hoặc đã thanh lý).</p>
     <form class="filters" method="post" action="/inventory-sessions">
         @csrf
+        <input type="hidden" name="token" value="{{ $token }}">
         <label>Phòng / vị trí<select name="location_id" required>
             <option value="">Chọn vị trí kiểm kê</option>
             @foreach($locations as $location)

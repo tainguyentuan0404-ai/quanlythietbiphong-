@@ -75,8 +75,25 @@ class EquipmentController
                 return $id;
             });
         } catch (UniqueConstraintViolationException $e) {
-            if (!DB::table('equipment_types')->where('code', $code)->exists()) {
+            $existing = DB::table('equipment_types')->where('code', $code)->first();
+            if (!$existing) {
                 throw $e;
+            }
+            $submitted = $request->only(array_keys(self::FIELDS));
+            $balance = DB::table('stock_balances')
+                ->where('equipment_type_id', $existing->id)
+                ->orderBy('id')
+                ->first(['location_id', 'quantity']);
+            $samePayload = $existing->name === ($submitted['name'] ?? null)
+                && $existing->category === ($submitted['category'] ?? null)
+                && $existing->specification === ($submitted['specification'] ?? null)
+                && $balance !== null
+                && (int) $balance->location_id === (int) $data['location_id']
+                && (int) $balance->quantity === (int) $data['quantity'];
+            if (!$samePayload) {
+                return redirect('/equipment/create')
+                    ->withErrors(['token' => 'Biểu mẫu cũ đã được ghi cho một loại thiết bị trước đó nên hệ thống giữ nguyên dữ liệu cũ. Vui lòng kiểm tra lại và gửi dưới dạng yêu cầu mới.'])
+                    ->withInput($request->except('token'));
             }
             return redirect('/equipment')->with('status', 'Yêu cầu này đã được ghi trước đó.');
         }
