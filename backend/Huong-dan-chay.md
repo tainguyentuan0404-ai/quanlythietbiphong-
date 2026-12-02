@@ -66,7 +66,7 @@ php artisan serve --host=127.0.0.1
 Mở địa chỉ mà PowerShell hiển thị và đăng nhập. Giữ cửa sổ này mở khi dùng ứng dụng; nhấn **Ctrl+C** khi muốn dừng.
 
 1. Vào **Thiết bị**, tìm `TB-L001`. Với dữ liệu mẫu ban đầu, micro có 7 chiếc ở tủ A và 3 ở tủ B.
-2. Vào **Kiểm kê**, nhập mã `TB-L001` để mở chi tiết loại micro. Khi lập đợt cho riêng tủ A, kiểm tra số hồ sơ của micro tại tủ đó.
+2. Vào **Kiểm kê**, nhập mã `TB-L001` hoặc bấm **Quét QR** bằng camera để mở chi tiết loại micro. Khi lập đợt cho riêng tủ A, có thể nhập tay hoặc bấm **Quét QR** để định vị dòng micro trong tủ; camera tự tắt sau khi quét hoặc khi bấm **Đóng camera**. Trình duyệt thiếu camera hoặc từ chối quyền vẫn nhập mã tay bình thường. Phần giải mã QR ngoại tuyến dùng thư viện đóng gói tại chỗ `jsQR` v1.4.0 (MIT License, Copyright (c) 2017 Cosmo Wolfe).
 
 ## Khi cần chạy kiểm thử
 

@@ -334,4 +334,72 @@ class InventoryTest extends TestCase
             ->assertSee('Micro báo cáo tuần 4')
             ->assertSee('5');
     }
+
+    public function test_qr_scanner_markup_multi_condition_selection_and_idempotent_lookup(): void
+    {
+        $typeId = $this->createTypeWithBalances();
+        $qrCode = (string) DB::table('equipment_types')->where('id', $typeId)->value('qr_code');
+
+        $this->actingAs($this->staff)
+            ->get('/inventory-sessions')
+            ->assertOk()
+            ->assertSee('data-qr-open', false)
+            ->assertSee('data-qr-box', false)
+            ->assertSee('/jsqr.min.js', false)
+            ->assertSee('/qr-scanner.js', false);
+
+        $index = $this->get('/inventory-sessions')->assertOk();
+        $this->post('/inventory-sessions', $this->sessionInput($this->locationA, $index->viewData('token')))->assertRedirect();
+        $sessionId = (int) DB::table('inventory_sessions')->where('location_id', $this->locationA)->value('id');
+
+        $items = DB::table('inventory_items')->where('session_id', $sessionId)->get();
+        $goodItem = $items->firstWhere('physical_condition', 'good');
+        $damagedItem = $items->firstWhere('physical_condition', 'damaged');
+
+        $this->get('/inventory-sessions/'.$sessionId)
+            ->assertOk()
+            ->assertSee('data-qr-open', false)
+            ->assertSee('data-qr-box', false)
+            ->assertSee('/jsqr.min.js', false)
+            ->assertSee('/qr-scanner.js', false)
+            ->assertSee('id="item-row-'.$goodItem->id.'"', false)
+            ->assertSee('id="item-row-'.$damagedItem->id.'"', false);
+
+        $this->get('/qr?code='.$qrCode.'&session_id='.$sessionId)
+            ->assertRedirect('/inventory-sessions/'.$sessionId.'?highlight='.$typeId);
+
+        $this->get('/inventory-sessions/'.$sessionId.'?highlight='.$typeId)
+            ->assertOk()
+            ->assertSee('data-pick-item="item-row-'.$goodItem->id.'"', false)
+            ->assertSee('data-pick-item="item-row-'.$damagedItem->id.'"', false);
+
+        $this->patch('/inventory-sessions/'.$sessionId.'/items/'.$goodItem->id, [
+            'counted_quantity' => 3,
+            'revision' => $this->itemRevisionFromShow($sessionId, $goodItem->id),
+        ])->assertRedirect('/inventory-sessions/'.$sessionId);
+
+        $this->get('/qr?code='.$qrCode.'&session_id='.$sessionId)
+            ->assertRedirect('/inventory-sessions/'.$sessionId.'?highlight='.$typeId);
+        $this->get('/qr?code='.$qrCode.'&session_id='.$sessionId)
+            ->assertRedirect('/inventory-sessions/'.$sessionId.'?highlight='.$typeId);
+
+        $this->assertDatabaseHas('inventory_items', [
+            'id' => $goodItem->id,
+            'counted_quantity' => 3,
+        ]);
+
+        $this->patch('/inventory-sessions/'.$sessionId.'/items/'.$damagedItem->id, [
+            'counted_quantity' => 1,
+            'revision' => $this->itemRevisionFromShow($sessionId, $damagedItem->id),
+        ])->assertRedirect('/inventory-sessions/'.$sessionId);
+
+        $this->post('/inventory-sessions/'.$sessionId.'/close')->assertRedirect('/inventory-sessions/'.$sessionId);
+
+        $this->get('/qr?code='.$qrCode.'&session_id='.$sessionId)
+            ->assertRedirect('/inventory-sessions/'.$sessionId.'?highlight='.$typeId);
+        $this->get('/inventory-sessions/'.$sessionId.'?highlight='.$typeId)
+            ->assertOk()
+            ->assertSee('Đã hoàn tất (chỉ xem)')
+            ->assertDontSee('name="counted_quantity"', false);
+    }
 }

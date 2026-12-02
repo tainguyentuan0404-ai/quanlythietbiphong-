@@ -13,8 +13,17 @@
 <section class="panel"><h2>Lịch sử thay đổi</h2>
     <ul class="history">
         @forelse($history as $event)
+            @php
+                $details = json_decode($event->details_json ?? '{}', true) ?: [];
+                $eventQty = $event->action === 'create'
+                    ? ($details['quantity'] ?? null)
+                    : ($event->action === 'opening' ? $event->opening_quantity : null);
+                $eventLocId = $details['location_id'] ?? $event->balance_location_id ?? null;
+                $eventLocLabel = $eventLocId ? ($locationLabels[$eventLocId] ?? null) : null;
+            @endphp
             <li><strong>{{ ['opening' => 'Nhập tồn đầu', 'create' => 'Thêm loại thiết bị', 'update' => 'Sửa thông tin'][$event->action] ?? $event->action }}</strong>
-                @if($event->action === 'create') · {{ data_get(json_decode($event->details_json ?? '{}'), 'quantity', 0) }} chiếc @endif
+                @if($eventQty !== null) · {{ (int) $eventQty }} chiếc @endif
+                @if($eventLocLabel) · {{ $eventLocLabel }} @endif
                 <small>{{ $event->full_name ?? 'Hệ thống' }} · {{ \Illuminate\Support\Carbon::parse($event->happened_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i:s') }}</small>
             </li>
         @empty<li>Chưa có lịch sử cho loại này.</li>@endforelse

@@ -30,8 +30,15 @@ class EquipmentController
         if (isset($filter['room'])) {
             $rows->where('r.id', $filter['room']);
         }
+        $items = $rows->get();
+        $summary = [
+            'types' => $items->pluck('code')->unique()->count(),
+            'ready' => (int) $items->sum('ready'),
+            'loaned' => (int) $items->sum('loaned'),
+            'maintenance' => (int) $items->sum('maintenance'),
+        ];
         return view('equipment.index', [
-            'rows' => $rows->get(), 'rooms' => DB::table('rooms')->orderBy('name')->get(),
+            'rows' => $items, 'summary' => $summary, 'rooms' => DB::table('rooms')->orderBy('name')->get(),
         ]);
     }
 
@@ -105,13 +112,42 @@ class EquipmentController
         $equipment = DB::table('equipment_types')->find($id);
         abort_unless($equipment, 404);
         $balanceIds = DB::table('stock_balances')->where('equipment_type_id', $id)->select('id');
-        $history = DB::table('activity_logs as a')->leftJoin('users as u', 'u.id', '=', 'a.actor_id')
+        $openings = DB::table('stock_movements')
+            ->where('event_kind', 'opening')
+            ->whereIn('to_balance_id', $balanceIds)
+            ->groupBy('to_balance_id')
+            ->selectRaw('to_balance_id, SUM(quantity) AS opening_quantity');
+        $history = DB::table('activity_logs as a')
+            ->leftJoin('users as u', 'u.id', '=', 'a.actor_id')
+            ->leftJoin('stock_balances as sb', function ($join) {
+                $join->on('sb.id', '=', 'a.subject_id')->where('a.subject_type', 'stock_balance');
+            })
+            ->leftJoinSub($openings, 'op', function ($join) {
+                $join->on('op.to_balance_id', '=', 'sb.id')->where('a.action', 'opening');
+            })
             ->where(function ($query) use ($id, $balanceIds) {
                 $query->where(fn ($q) => $q->where('a.subject_type', 'equipment_type')->where('a.subject_id', $id))
                     ->orWhere(fn ($q) => $q->where('a.subject_type', 'stock_balance')->whereIn('a.subject_id', $balanceIds));
-            })->orderByDesc('a.happened_at')->orderByDesc('a.id')->get(['a.action', 'a.happened_at', 'u.full_name', 'a.details_json']);
+            })
+            ->orderByDesc('a.happened_at')
+            ->orderByDesc('a.id')
+            ->get([
+                'a.action',
+                'a.happened_at',
+                'u.full_name',
+                'a.details_json',
+                'sb.location_id as balance_location_id',
+                'op.opening_quantity',
+            ]);
+        $locationLabels = DB::table('locations as l')
+            ->join('rooms as r', 'r.id', '=', 'l.room_id')
+            ->selectRaw("l.id, CONCAT(r.name, ' / ', l.name) AS label")
+            ->pluck('label', 'l.id');
         return view('equipment.show', [
-            'equipment' => $equipment, 'rows' => EquipmentStock::byLocation()->where('e.id', $id)->get(), 'history' => $history,
+            'equipment' => $equipment,
+            'rows' => EquipmentStock::byLocation()->where('e.id', $id)->get(),
+            'history' => $history,
+            'locationLabels' => $locationLabels,
         ]);
     }
 

@@ -1,17 +1,38 @@
-<div class="scroll"><table>
+<div class="scroll"><table class="{{ $showType ? 'stock-list-table' : 'stock-detail-table' }}">
     <thead><tr>
-        @if($showType)<th>Mã loại</th><th>Thiết bị</th>@endif
-        <th>Phòng / vị trí</th><th class="num">Tại vị trí</th><th class="num">Sẵn sàng</th><th class="num">Đang mượn</th><th class="num">Bảo trì</th>
+        @if($showType)<th>Thiết bị</th>@endif
+        <th>Tủ / phòng</th>
+        <th class="num{{ $showType ? ' col-extra' : '' }}">Tại vị trí</th>
+        <th class="num col-ready">Sẵn sàng</th>
+        <th class="num{{ $showType ? ' col-extra' : '' }}">Đang mượn</th>
+        <th class="num{{ $showType ? ' col-extra' : '' }}">Bảo trì</th>
     </tr></thead>
     <tbody>
         @forelse($rows as $row)
             <tr>
-                @if($showType)<td class="code">{{ $row->code }}</td><td><a href="/equipment/{{ $row->id }}">{{ $row->name }}</a><small>{{ $row->category }}</small></td>@endif
-                <td>{{ $row->room }}<small>{{ $row->location }}</small></td>
-                <td class="num">{{ $row->on_site }}</td><td class="num">{{ $row->ready }}</td><td class="num">{{ $row->loaned }}</td><td class="num">{{ $row->maintenance }}</td>
+                @if($showType)
+                    <td>
+                        <a class="equip-name" href="/equipment/{{ $row->id }}">{{ $row->name }}</a>
+                        <small class="equip-meta"><span class="code">{{ $row->code }}</span>@if($row->category) · {{ $row->category }}@endif</small>
+                    </td>
+                @endif
+                <td><span class="loc-name">{{ $row->location }}</span><small class="room-name">{{ $row->room }}</small></td>
+                <td class="num{{ $showType ? ' col-extra' : '' }}">{{ $row->on_site }}</td>
+                <td class="num col-ready">{{ $row->ready }}</td>
+                <td class="num{{ $showType ? ' col-extra' : '' }}">{{ $row->loaned }}</td>
+                <td class="num{{ $showType ? ' col-extra' : '' }}">{{ $row->maintenance }}</td>
             </tr>
         @empty
-            <tr><td colspan="{{ $showType ? 7 : 5 }}">Chưa có dữ liệu phù hợp.</td></tr>
+            <tr><td colspan="{{ $showType ? 6 : 5 }}">Chưa có dữ liệu phù hợp.</td></tr>
         @endforelse
     </tbody>
+    @if(!$showType && $rows->isNotEmpty())
+        <tfoot><tr>
+            <th>Tổng theo loại ({{ $rows->count() }} vị trí)</th>
+            <th class="num">{{ $rows->sum('on_site') }}</th>
+            <th class="num col-ready">{{ $rows->sum('ready') }}</th>
+            <th class="num">{{ $rows->sum('loaned') }}</th>
+            <th class="num">{{ $rows->sum('maintenance') }}</th>
+        </tr></tfoot>
+    @endif
 </table></div>

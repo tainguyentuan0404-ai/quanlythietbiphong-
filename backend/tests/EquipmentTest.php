@@ -159,4 +159,107 @@ class EquipmentTest extends TestCase
         self::assertSame(0, DB::table('stock_balances')->where('location_id', $this->location)->count());
         self::assertSame(0, DB::table('stock_movements')->where('idempotency_key', 'opening-'.$code)->count());
     }
+
+    public function test_detail_page_sums_multi_cabinet_stock_and_shows_location_in_opening_history(): void
+    {
+        $roomId = (int) DB::table('locations')->where('id', $this->location)->value('room_id');
+        $locationB = DB::table('locations')->insertGetId([
+            'room_id' => $roomId,
+            'code' => 'B-SUM',
+            'name' => 'Tủ B đối chiếu',
+        ]);
+        $code = 'TB-'.strtoupper((string) Str::ulid());
+        $typeId = DB::table('equipment_types')->insertGetId([
+            'code' => $code,
+            'name' => 'Micro hai tủ',
+            'category' => 'Âm thanh',
+            'qr_code' => $code,
+        ]);
+        $balA = DB::table('stock_balances')->insertGetId([
+            'equipment_type_id' => $typeId,
+            'location_id' => $this->location,
+            'physical_condition' => 'good',
+            'use_state' => 'ready',
+            'quantity' => 7,
+        ]);
+        $balB = DB::table('stock_balances')->insertGetId([
+            'equipment_type_id' => $typeId,
+            'location_id' => $locationB,
+            'physical_condition' => 'good',
+            'use_state' => 'ready',
+            'quantity' => 3,
+        ]);
+        $now = now('UTC');
+        DB::table('stock_movements')->insert([
+            ['to_balance_id' => $balA, 'quantity' => 7, 'event_kind' => 'opening', 'actor_id' => $this->staff->id, 'idempotency_key' => 'op-a-'.$code, 'happened_at' => $now],
+            ['to_balance_id' => $balB, 'quantity' => 3, 'event_kind' => 'opening', 'actor_id' => $this->staff->id, 'idempotency_key' => 'op-b-'.$code, 'happened_at' => $now],
+        ]);
+        DB::table('activity_logs')->insert([
+            ['actor_id' => $this->staff->id, 'subject_type' => 'stock_balance', 'subject_id' => $balA, 'action' => 'opening', 'happened_at' => $now],
+            ['actor_id' => $this->staff->id, 'subject_type' => 'stock_balance', 'subject_id' => $balB, 'action' => 'opening', 'happened_at' => $now],
+        ]);
+
+        $this->actingAs($this->staff)
+            ->get('/equipment/'.$typeId)
+            ->assertOk()
+            ->assertSee('Tổng theo loại (2 vị trí)')
+            ->assertSee('10')
+            ->assertSee('7 chiếc')
+            ->assertSee('Tủ thử nghiệm')
+            ->assertSee('3 chiếc')
+            ->assertSee('Tủ B đối chiếu');
+    }
+
+    public function test_index_displays_distinct_type_summary_and_grouped_location_table(): void
+    {
+        $roomId = (int) DB::table('locations')->where('id', $this->location)->value('room_id');
+        $locationB = DB::table('locations')->insertGetId([
+            'room_id' => $roomId,
+            'code' => 'B-IDX',
+            'name' => 'Tủ B',
+        ]);
+        $micCode = 'TB-'.strtoupper((string) Str::ulid());
+        $micId = DB::table('equipment_types')->insertGetId([
+            'code' => $micCode,
+            'name' => 'Micro tổng hợp',
+            'category' => 'Âm thanh',
+            'qr_code' => $micCode,
+        ]);
+        $adapterCode = 'TB-'.strtoupper((string) Str::ulid());
+        $adapterId = DB::table('equipment_types')->insertGetId([
+            'code' => $adapterCode,
+            'name' => 'Đầu chuyển tổng hợp',
+            'category' => 'Phụ kiện',
+            'qr_code' => $adapterCode,
+        ]);
+        DB::table('stock_balances')->insert([
+            ['equipment_type_id' => $micId, 'location_id' => $this->location, 'physical_condition' => 'good', 'use_state' => 'ready', 'quantity' => 7],
+            ['equipment_type_id' => $micId, 'location_id' => $locationB, 'physical_condition' => 'good', 'use_state' => 'ready', 'quantity' => 3],
+            ['equipment_type_id' => $adapterId, 'location_id' => $this->location, 'physical_condition' => 'good', 'use_state' => 'ready', 'quantity' => 5],
+        ]);
+
+        $response = $this->actingAs($this->staff)
+            ->get('/equipment')
+            ->assertOk()
+            ->assertSee('Tồn thiết bị theo vị trí')
+            ->assertSee('Loại thiết bị')
+            ->assertSee('Sẵn sàng')
+            ->assertSee('Đang mượn')
+            ->assertSee('Bảo trì')
+            ->assertSee('Micro tổng hợp')
+            ->assertSee($micCode)
+            ->assertSee('Đầu chuyển tổng hợp')
+            ->assertSee('Tủ thử nghiệm')
+            ->assertSee('Tủ B')
+            ->assertSee('7')
+            ->assertSee('3')
+            ->assertSee('5');
+
+        self::assertSame([
+            'types' => 2,
+            'ready' => 15,
+            'loaned' => 0,
+            'maintenance' => 0,
+        ], $response->viewData('summary'));
+    }
 }
