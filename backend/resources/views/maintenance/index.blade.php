@@ -1,0 +1,145 @@
+@extends('layout')
+@section('title', 'Báo hỏng & Bảo trì')
+@section('content')
+<div class="heading">
+    <div>
+        <h1>Báo hỏng &amp; Bảo trì</h1>
+        <p class="muted">Theo dõi báo cáo sự cố và kết quả công việc bảo trì đã được ghi nhận.</p>
+    </div>
+    <div class="filters">
+        @if($canManage)
+            <a class="button" href="{{ route('maintenance.jobs.index') }}">Lịch công việc bảo trì</a>
+            <a class="button" href="{{ route('maintenance.loss-cases.index') }}">Theo dõi thiết bị thất lạc</a>
+        @endif
+        <a class="button primary" href="{{ route('maintenance.reports.create') }}">Báo hỏng thiết bị</a>
+    </div>
+</div>
+
+<div class="summary-grid" aria-label="Thống kê báo hỏng và bảo trì">
+    <div class="summary-card">
+        <div class="summary-value">{{ $reportCount }}</div>
+        <div class="summary-label">Tổng báo cáo sự cố</div>
+    </div>
+    <div class="summary-card">
+        <div class="summary-value">{{ $awaitingAcceptanceCount }}</div>
+        <div class="summary-label">Công việc chưa nghiệm thu</div>
+    </div>
+    <div class="summary-card">
+        <div class="summary-value">{{ $acceptedThisMonthCount }}</div>
+        <div class="summary-label">Công việc nghiệm thu trong tháng</div>
+    </div>
+    <div class="summary-card">
+        <div class="summary-value">{{ $retiredQuantity }}</div>
+        <div class="summary-label">Số lượng ghi nhận thanh lý</div>
+    </div>
+</div>
+
+<section class="panel">
+    <div class="heading">
+        <h2>Danh sách báo hỏng &amp; công việc bảo trì</h2>
+        <span class="muted">{{ $jobCount }} công việc bảo trì</span>
+    </div>
+    <form class="filters" method="get" action="{{ route('maintenance.index') }}">
+        <label>Tìm kiếm
+            <input type="search" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Mã, tên thiết bị, người báo, mô tả">
+        </label>
+        <label>Trạng thái báo cáo
+            <select name="status">
+                <option value="">Tất cả trạng thái</option>
+                @foreach($statuses as $status)
+                    <option value="{{ $status }}" @selected(($filters['status'] ?? '') === $status)>{{ ['open' => 'Chờ tiếp nhận', 'in_progress' => 'Đang xử lý', 'closed' => 'Đã xử lý'][$status] ?? $status }}</option>
+                @endforeach
+            </select>
+        </label>
+        <button class="primary" type="submit">Lọc</button>
+        <a href="{{ route('maintenance.index') }}">Đặt lại</a>
+    </form>
+
+    <div class="scroll">
+        <table>
+            <thead>
+                <tr>
+                    <th>Mã báo cáo</th>
+                    <th>Thiết bị sự cố</th>
+                    <th>Người báo / thời điểm</th>
+                    <th>Nguồn / vị trí</th>
+                    <th>Trạng thái báo cáo</th>
+                    <th>Công việc bảo trì gần nhất</th>
+                    <th>Mô tả sự cố</th>
+                </tr>
+            </thead>
+            <tbody>
+                @forelse($reports as $report)
+                    <tr>
+                        <td><a class="code" href="{{ route('maintenance.reports.show', $report->id) }}">#{{ $report->id }}</a></td>
+                        <td>
+                            <span class="code">{{ $report->equipment_code }}</span>
+                            <small>{{ $report->equipment_name }} · {{ $report->quantity }} chiếc</small>
+                        </td>
+                        <td>
+                            {{ $report->reporter_name }}
+                            <small>{{ \Illuminate\Support\Carbon::parse($report->reported_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</small>
+                        </td>
+                        <td>
+                            @if($report->handover_item_id)
+                                Dòng bàn giao #{{ $report->handover_item_id }}
+                                @if($report->request_id)
+                                    <small><a href="{{ route('borrowing.show', $report->request_id) }}">Phiếu #{{ $report->request_id }}</a> · {{ $report->borrower_name }}</small>
+                                @endif
+                            @elseif($report->return_item_id)
+                                Dòng trả #{{ $report->return_item_id }}
+                                @if($report->request_id)
+                                    <small><a href="{{ route('borrowing.show', $report->request_id) }}">Phiếu #{{ $report->request_id }}</a> · {{ $report->borrower_name }}</small>
+                                @endif
+                                @if($report->location_name)
+                                    <small>{{ $report->room_name }} / {{ $report->location_name }}</small>
+                                @endif
+                            @elseif($report->location_name)
+                                {{ $report->room_name }}<small>{{ $report->location_name }}</small>
+                            @else
+                                Không có thông tin vị trí
+                            @endif
+                        </td>
+                        <td><span class="tag status-tag {{ in_array($report->status, ['open', 'in_progress'], true) ? 'tag-warn' : 'tag-ok' }}">{{ ['open' => 'Chờ tiếp nhận', 'in_progress' => 'Đang xử lý', 'closed' => 'Đã xử lý'][$report->status] ?? $report->status }}</span></td>
+                        <td>
+                            @if($report->maintenance_job_id)
+                                @if($canManage)
+                                    <a href="{{ route('maintenance.jobs.show', $report->maintenance_job_id) }}">#{{ $report->maintenance_job_id }}</a> · {{ $report->job_status }}
+                                @else
+                                    #{{ $report->maintenance_job_id }} · {{ $report->job_status }}
+                                @endif
+                                <small>Kỹ thuật viên: {{ $report->technician_name ?? 'Chưa phân công' }}</small>
+                                @if($report->started_at)
+                                    <small>Bắt đầu: {{ \Illuminate\Support\Carbon::parse($report->started_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</small>
+                                @endif
+                                @if($report->accepted_at)
+                                    <small>Nghiệm thu: {{ \Illuminate\Support\Carbon::parse($report->accepted_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</small>
+                                @endif
+                            @else
+                                <span class="muted">Chưa có công việc bảo trì</span>
+                            @endif
+                        </td>
+                        <td>{{ $report->description }}</td>
+                    </tr>
+                @empty
+                    <tr>
+                        <td colspan="7">
+                            <div class="empty-state">
+                                <strong>Chưa có báo cáo hỏng hoặc bảo trì phù hợp</strong>
+                                <span class="muted">Danh sách sẽ hiển thị dữ liệu khi có sự cố được ghi nhận trong hệ thống.</span>
+                            </div>
+                        </td>
+                    </tr>
+                @endforelse
+            </tbody>
+        </table>
+    </div>
+    <div class="pagination-summary">
+        <span>
+            Hiển thị {{ $reports->firstItem() ?? 0 }}–{{ $reports->lastItem() ?? 0 }}
+            trong {{ $reports->total() }} báo cáo
+        </span>
+        {{ $reports->links() }}
+    </div>
+</section>
+@endsection
