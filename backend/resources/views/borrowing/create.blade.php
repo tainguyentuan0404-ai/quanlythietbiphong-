@@ -9,8 +9,9 @@
     <a class="button" href="{{ route('borrowing.index') }}">Quay lại danh sách</a>
 </div>
 
-<form class="panel borrowing-form" method="post" action="{{ route('borrowing.store') }}">
+<form class="panel borrowing-form" id="borrowing-form" method="post" action="{{ route('borrowing.store') }}">
     @csrf
+    <input type="hidden" name="token" value="{{ $token }}">
     <div class="borrowing-schedule">
         <label>Thời gian nhận
             <input type="datetime-local" name="pickup_at" value="{{ old('pickup_at') }}" required>
@@ -78,13 +79,17 @@
     @endif
 
     <div class="borrowing-form-actions">
-        <button class="primary" type="submit">Gửi phiếu đăng ký</button>
+        <button class="primary" id="borrowing-submit" type="submit">Gửi phiếu đăng ký</button>
         <a href="{{ route('borrowing.index') }}">Hủy</a>
     </div>
+    <p id="borrowing-submit-status" class="muted" role="status" aria-live="polite" hidden>Đang gửi phiếu, vui lòng chờ...</p>
 </form>
 
 <script>
 (() => {
+    const form = document.getElementById('borrowing-form');
+    const submitButton = document.getElementById('borrowing-submit');
+    const submitStatus = document.getElementById('borrowing-submit-status');
     const availability = @json($availability);
     const initialItems = @json($initialItems);
     const list = document.getElementById('borrow-item-list');
@@ -143,6 +148,12 @@
     });
 
     document.getElementById('add-borrow-item').addEventListener('click', () => addRow());
+    form.addEventListener('submit', () => {
+        submitButton.disabled = true;
+        submitButton.textContent = 'Đang gửi...';
+        form.setAttribute('aria-busy', 'true');
+        submitStatus.hidden = false;
+    });
     initialItems.forEach(addRow);
     if (initialItems.length === 0) addRow();
 })();

@@ -6,6 +6,7 @@ use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class BorrowingController
@@ -50,6 +51,7 @@ class BorrowingController
             'locations' => $locations,
             'availability' => $availability,
             'initialItems' => old('items', [['equipment_type_id' => '', 'source_location_id' => '', 'quantity' => 1]]),
+            'token' => old('token', (string) Str::ulid()),
         ]);
     }
 
@@ -59,6 +61,7 @@ class BorrowingController
         abort_unless($user->canAccessBorrowing(), 403);
 
         $data = $request->validate([
+            'token' => ['required', 'ulid'],
             'pickup_at' => ['required', 'date_format:Y-m-d\TH:i'],
             'due_at' => ['required', 'date_format:Y-m-d\TH:i', 'after:pickup_at'],
             'purpose' => ['required', 'in:teaching,practice'],
@@ -119,18 +122,58 @@ class BorrowingController
         $locationIds = array_values(array_unique(array_column($linesByPair, 'source_location_id')));
         sort($equipmentTypeIds, SORT_NUMERIC);
         sort($locationIds, SORT_NUMERIC);
+        $token = strtoupper($data['token']);
         $pickupAt = Carbon::createFromFormat('Y-m-d\TH:i', $data['pickup_at'], 'Asia/Ho_Chi_Minh')->utc();
         $dueAt = Carbon::createFromFormat('Y-m-d\TH:i', $data['due_at'], 'Asia/Ho_Chi_Minh')->utc();
+        $fingerprintItems = array_map(fn ($line) => [
+            'equipment_type_id' => $line['equipment_type_id'],
+            'source_location_id' => $line['source_location_id'],
+            'quantity' => $line['quantity'],
+        ], array_values($linesByPair));
+        $payloadFingerprint = hash('sha256', json_encode([
+            'pickup_at' => $pickupAt->format('Y-m-d H:i:s'),
+            'due_at' => $dueAt->format('Y-m-d H:i:s'),
+            'purpose' => $data['purpose'],
+            'items' => $fingerprintItems,
+        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
 
-        $requestId = DB::transaction(function () use (
+        [$requestId, $alreadySubmitted, $idempotencyError] = DB::transaction(function () use (
             $user,
             $data,
             $linesByPair,
             $equipmentTypeIds,
             $locationIds,
             $pickupAt,
-            $dueAt
+            $dueAt,
+            $token,
+            $payloadFingerprint
         ) {
+            $lockedUser = DB::table('users')
+                ->where('id', $user->id)
+                ->lockForUpdate()
+                ->first(['id']);
+            abort_unless($lockedUser, 403);
+
+            $existingSubmission = DB::table('activity_logs')
+                ->where('actor_id', $user->id)
+                ->where('subject_type', 'borrow_request')
+                ->where('action', 'submit')
+                ->where('details_json->token', $token)
+                ->first(['subject_id', 'details_json']);
+
+            if ($existingSubmission) {
+                $details = json_decode((string) $existingSubmission->details_json, true, 512, JSON_THROW_ON_ERROR);
+                if (!hash_equals((string) ($details['payload_hash'] ?? ''), $payloadFingerprint)) {
+                    return [
+                        null,
+                        false,
+                        'Mã yêu cầu này đã được dùng cho nội dung khác. Hệ thống giữ nguyên phiếu cũ; hãy gửi lại bằng biểu mẫu mới.',
+                    ];
+                }
+
+                return [(int) $existingSubmission->subject_id, true, null];
+            }
+
             $activeEquipmentTypeIds = DB::table('equipment_types')
                 ->whereIn('id', $equipmentTypeIds)
                 ->where('is_active', true)
@@ -200,8 +243,30 @@ class BorrowingController
             }
             DB::table('borrow_request_items')->insert($items);
 
-            return $requestId;
+            DB::table('activity_logs')->insert([
+                'actor_id' => $user->id,
+                'subject_type' => 'borrow_request',
+                'subject_id' => $requestId,
+                'action' => 'submit',
+                'details_json' => json_encode([
+                    'token' => $token,
+                    'payload_hash' => $payloadFingerprint,
+                ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                'happened_at' => $now,
+            ]);
+
+            return [$requestId, false, null];
         });
+
+        if ($idempotencyError !== null) {
+            return redirect()->route('borrowing.create')
+                ->withErrors(['token' => $idempotencyError])
+                ->withInput($request->except(['token', '_token']));
+        }
+        if ($alreadySubmitted) {
+            return redirect()->route('borrowing.show', $requestId)
+                ->with('status', 'Yêu cầu này đã được ghi nhận trước đó.');
+        }
 
         return redirect()->route('borrowing.index')->with('status', 'Đã gửi phiếu đăng ký mượn thiết bị.');
     }
@@ -466,6 +531,7 @@ class BorrowingController
                     'request' => 'Phiếu chưa có thiết bị nên không thể duyệt.',
                 ]);
             }
+            $this->lockActiveBorrowingResources($items);
 
             $capacityDetails = [];
             foreach ($items as $item) {
@@ -771,20 +837,33 @@ class BorrowingController
                 ]);
             }
 
+            $resources = $this->lockActiveBorrowingResources($items);
             $balancesByItemId = [];
             foreach ($items as $item) {
-                $balance = DB::table('stock_balances')
+                $equipment = $resources['equipment_types'][(int) $item->equipment_type_id];
+                $location = $resources['locations'][(int) $item->source_location_id];
+                $room = $resources['rooms'][(int) $location->room_id];
+                $resourceLabel = $equipment->code.' · '.$equipment->name.' tại '.$room->name.' / '.$location->name;
+                $buckets = DB::table('stock_balances')
                     ->where('equipment_type_id', $item->equipment_type_id)
                     ->where('location_id', $item->source_location_id)
-                    ->where('physical_condition', 'good')
-                    ->where('use_state', 'ready')
+                    ->orderBy('physical_condition')
+                    ->orderBy('use_state')
                     ->lockForUpdate()
-                    ->first(['id', 'quantity']);
+                    ->get(['id', 'physical_condition', 'use_state', 'quantity']);
+                $balance = $buckets->first(fn ($bucket) =>
+                    $bucket->physical_condition === 'good' && $bucket->use_state === 'ready'
+                );
 
-                if (!$balance || (int) $balance->quantity < (int) $item->quantity) {
+                if (!$balance) {
+                    throw ValidationException::withMessages([
+                        'items' => 'Thiết bị '.$resourceLabel.' không còn ở trạng thái tốt và sẵn sàng (good/ready), không thể bàn giao.',
+                    ]);
+                }
+                if ((int) $balance->quantity < (int) $item->quantity) {
                     $available = (int) ($balance->quantity ?? 0);
                     throw ValidationException::withMessages([
-                        'items' => 'Không đủ thiết bị tốt và sẵn sàng tại đúng vị trí để bàn giao. Yêu cầu: '
+                        'items' => 'Không đủ thiết bị tốt và sẵn sàng của '.$resourceLabel.' tại vị trí đã đăng ký. Yêu cầu: '
                             .(int) $item->quantity.'; hiện còn: '.$available.'.',
                     ]);
                 }
@@ -1763,6 +1842,88 @@ class BorrowingController
             'idempotency_key' => 'return-'.$returnItemId.'-'.$category,
             'happened_at' => $happenedAt,
         ]);
+    }
+
+    private function lockActiveBorrowingResources(iterable $items): array
+    {
+        $equipmentTypeIds = collect($items)->pluck('equipment_type_id')
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+        $locationIds = collect($items)->pluck('source_location_id')
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+
+        $equipmentTypes = DB::table('equipment_types')
+            ->whereIn('id', $equipmentTypeIds)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get(['id', 'code', 'name', 'is_active'])
+            ->keyBy(fn ($equipment) => (int) $equipment->id);
+
+        $locations = DB::table('locations')
+            ->whereIn('id', $locationIds)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get(['id', 'name', 'room_id', 'is_active'])
+            ->keyBy(fn ($location) => (int) $location->id);
+
+        $roomIds = $locations->pluck('room_id')
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+        $rooms = $roomIds === []
+            ? collect()
+            : DB::table('rooms')
+                ->whereIn('id', $roomIds)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get(['id', 'name', 'is_active'])
+                ->keyBy(fn ($room) => (int) $room->id);
+
+        $errors = [];
+        foreach ($equipmentTypeIds as $equipmentTypeId) {
+            $equipment = $equipmentTypes->get($equipmentTypeId);
+            if (!$equipment) {
+                $errors[] = 'Không tìm thấy loại thiết bị mã '.$equipmentTypeId.' trong phiếu.';
+            } elseif (!(bool) $equipment->is_active) {
+                $errors[] = 'Loại thiết bị '.$equipment->code.' · '.$equipment->name.' đã ngừng hoạt động.';
+            }
+        }
+        foreach ($locationIds as $locationId) {
+            $location = $locations->get($locationId);
+            if (!$location) {
+                $errors[] = 'Không tìm thấy vị trí mã '.$locationId.' trong phiếu.';
+                continue;
+            }
+            if (!(bool) $location->is_active) {
+                $errors[] = 'Vị trí '.$location->name.' đã ngừng hoạt động.';
+            }
+
+            $room = $rooms->get((int) $location->room_id);
+            if (!$room) {
+                $errors[] = 'Không tìm thấy phòng của vị trí '.$location->name.'.';
+            } elseif (!(bool) $room->is_active) {
+                $errors[] = 'Phòng '.$room->name.' chứa vị trí '.$location->name.' đã ngừng hoạt động.';
+            }
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages(['items' => implode(' ', $errors)]);
+        }
+
+        return [
+            'equipment_types' => $equipmentTypes->all(),
+            'locations' => $locations->all(),
+            'rooms' => $rooms->all(),
+        ];
     }
 
     private function peakApprovedQuantity(iterable $requests, string $pickupAt, string $dueAt): int
