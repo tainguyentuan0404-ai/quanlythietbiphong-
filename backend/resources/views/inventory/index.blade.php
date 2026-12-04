@@ -7,10 +7,20 @@
 
 <section class="panel">
     <h2>Tra nhanh bằng mã loại / mã QR</h2>
-    <form class="filters" method="get" action="/qr">
+    <form class="filters" method="get" action="/qr" data-qr-form>
         <label>Mã loại hoặc mã QR<input type="search" name="code" value="{{ old('code') }}" placeholder="Ví dụ: TB-L001" required></label>
-        <button class="primary">Tra cứu</button>
+        <button class="primary">@include('partials.icon', ['name' => 'search'])<span>Tra cứu</span></button>
+        <button type="button" data-qr-open>@include('partials.icon', ['name' => 'qr-code-scan'])<span>Quét QR</span></button>
     </form>
+    <div class="qr-box" data-qr-box hidden>
+        <div class="qr-bar">
+            <span data-qr-status></span>
+            <button type="button" data-qr-close>Đóng camera</button>
+        </div>
+        <video class="qr-video" data-qr-video playsinline muted></video>
+        <canvas data-qr-canvas hidden></canvas>
+    </div>
+    <p class="errors" data-qr-error role="alert" hidden></p>
 </section>
 
 @if(auth()->user()->canManageEquipment())
@@ -26,7 +36,7 @@
                 <option value="{{ $location->id }}" @selected(old('location_id') == $location->id)>{{ $location->room }} · {{ $location->name }}</option>
             @endforeach
         </select></label>
-        <button class="primary">Tạo đợt kiểm kê</button>
+        <button class="primary">@include('partials.icon', ['name' => 'plus-lg'])<span>Tạo đợt kiểm kê</span></button>
     </form>
 </section>
 @endif
@@ -70,4 +80,6 @@
         </table>
     </div>
 </section>
+<script src="/jsqr.min.js" defer></script>
+<script src="/qr-scanner.js" defer></script>
 @endsection

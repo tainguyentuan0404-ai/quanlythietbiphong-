@@ -11,6 +11,7 @@ class InventoryController
 {
     public function index(Request $request)
     {
+        abort_unless($request->user()->canManageEquipment(), 403);
         $sessions = DB::table('inventory_sessions as s')
             ->join('locations as l', 'l.id', '=', 's.location_id')
             ->join('rooms as r', 'r.id', '=', 'l.room_id')
@@ -169,6 +170,7 @@ class InventoryController
 
     public function show(Request $request, int $id)
     {
+        abort_unless($request->user()->canManageEquipment(), 403);
         $session = DB::table('inventory_sessions as s')
             ->join('locations as l', 'l.id', '=', 's.location_id')
             ->join('rooms as r', 'r.id', '=', 'l.room_id')
@@ -206,6 +208,10 @@ class InventoryController
         $movementsQuery = DB::table('stock_movements as m')
             ->leftJoin('stock_balances as bf', 'bf.id', '=', 'm.from_balance_id')
             ->leftJoin('stock_balances as bt', 'bt.id', '=', 'm.to_balance_id')
+            ->leftJoin('locations as lf', 'lf.id', '=', 'bf.location_id')
+            ->leftJoin('rooms as rf', 'rf.id', '=', 'lf.room_id')
+            ->leftJoin('locations as lt', 'lt.id', '=', 'bt.location_id')
+            ->leftJoin('rooms as rt', 'rt.id', '=', 'lt.room_id')
             ->leftJoin('equipment_types as ef', 'ef.id', '=', 'bf.equipment_type_id')
             ->leftJoin('equipment_types as et', 'et.id', '=', 'bt.equipment_type_id')
             ->leftJoin('users as u', 'u.id', '=', 'm.actor_id')
@@ -228,6 +234,10 @@ class InventoryController
                 'm.quantity',
                 'm.happened_at',
                 'u.full_name as actor_name',
+                'lf.name as from_location',
+                'rf.name as from_room',
+                'lt.name as to_location',
+                'rt.name as to_room',
                 DB::raw('COALESCE(et.name, ef.name) AS equipment_name'),
                 DB::raw('COALESCE(et.code, ef.code) AS equipment_code'),
             ]);
@@ -350,6 +360,7 @@ class InventoryController
 
     public function lookup(Request $request)
     {
+        abort_unless($request->user()->canManageEquipment(), 403);
         $data = $request->validate([
             'code' => 'required|string|max:128',
             'session_id' => 'nullable|integer|min:1',

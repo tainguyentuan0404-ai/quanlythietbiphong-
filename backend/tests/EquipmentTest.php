@@ -159,4 +159,738 @@ class EquipmentTest extends TestCase
         self::assertSame(0, DB::table('stock_balances')->where('location_id', $this->location)->count());
         self::assertSame(0, DB::table('stock_movements')->where('idempotency_key', 'opening-'.$code)->count());
     }
+
+    public function test_detail_page_sums_multi_cabinet_stock_and_shows_location_in_opening_history(): void
+    {
+        $roomId = (int) DB::table('locations')->where('id', $this->location)->value('room_id');
+        $locationB = DB::table('locations')->insertGetId([
+            'room_id' => $roomId,
+            'code' => 'B-SUM',
+            'name' => 'Tủ B đối chiếu',
+        ]);
+        $code = 'TB-'.strtoupper((string) Str::ulid());
+        $typeId = DB::table('equipment_types')->insertGetId([
+            'code' => $code,
+            'name' => 'Micro hai tủ',
+            'category' => 'Âm thanh',
+            'qr_code' => $code,
+        ]);
+        $balA = DB::table('stock_balances')->insertGetId([
+            'equipment_type_id' => $typeId,
+            'location_id' => $this->location,
+            'physical_condition' => 'good',
+            'use_state' => 'ready',
+            'quantity' => 7,
+        ]);
+        $balB = DB::table('stock_balances')->insertGetId([
+            'equipment_type_id' => $typeId,
+            'location_id' => $locationB,
+            'physical_condition' => 'good',
+            'use_state' => 'ready',
+            'quantity' => 3,
+        ]);
+        $now = now('UTC');
+        DB::table('stock_movements')->insert([
+            ['to_balance_id' => $balA, 'quantity' => 7, 'event_kind' => 'opening', 'actor_id' => $this->staff->id, 'idempotency_key' => 'op-a-'.$code, 'happened_at' => $now],
+            ['to_balance_id' => $balB, 'quantity' => 3, 'event_kind' => 'opening', 'actor_id' => $this->staff->id, 'idempotency_key' => 'op-b-'.$code, 'happened_at' => $now],
+        ]);
+        DB::table('activity_logs')->insert([
+            ['actor_id' => $this->staff->id, 'subject_type' => 'stock_balance', 'subject_id' => $balA, 'action' => 'opening', 'happened_at' => $now],
+            ['actor_id' => $this->staff->id, 'subject_type' => 'stock_balance', 'subject_id' => $balB, 'action' => 'opening', 'happened_at' => $now],
+        ]);
+
+        $this->actingAs($this->staff)
+            ->get('/equipment/'.$typeId)
+            ->assertOk()
+            ->assertSee('Tổng theo loại (2 vị trí)')
+            ->assertSee('10')
+            ->assertSee('7 chiếc')
+            ->assertSee('Tủ thử nghiệm')
+            ->assertSee('3 chiếc')
+            ->assertSee('Tủ B đối chiếu');
+    }
+
+    public function test_index_displays_distinct_type_summary_and_grouped_location_table(): void
+    {
+        $roomId = (int) DB::table('locations')->where('id', $this->location)->value('room_id');
+        $locationB = DB::table('locations')->insertGetId([
+            'room_id' => $roomId,
+            'code' => 'B-IDX',
+            'name' => 'Tủ B',
+        ]);
+        $micCode = 'TB-'.strtoupper((string) Str::ulid());
+        $micId = DB::table('equipment_types')->insertGetId([
+            'code' => $micCode,
+            'name' => 'Micro tổng hợp',
+            'category' => 'Âm thanh',
+            'qr_code' => $micCode,
+        ]);
+        $adapterCode = 'TB-'.strtoupper((string) Str::ulid());
+        $adapterId = DB::table('equipment_types')->insertGetId([
+            'code' => $adapterCode,
+            'name' => 'Đầu chuyển tổng hợp',
+            'category' => 'Phụ kiện',
+            'qr_code' => $adapterCode,
+        ]);
+        DB::table('stock_balances')->insert([
+            ['equipment_type_id' => $micId, 'location_id' => $this->location, 'physical_condition' => 'good', 'use_state' => 'ready', 'quantity' => 7],
+            ['equipment_type_id' => $micId, 'location_id' => $locationB, 'physical_condition' => 'good', 'use_state' => 'ready', 'quantity' => 3],
+            ['equipment_type_id' => $adapterId, 'location_id' => $this->location, 'physical_condition' => 'good', 'use_state' => 'ready', 'quantity' => 5],
+        ]);
+
+        $response = $this->actingAs($this->staff)
+            ->get('/equipment')
+            ->assertOk()
+            ->assertSee('Tồn thiết bị theo vị trí')
+            ->assertSee('Loại thiết bị')
+            ->assertSee('Sẵn sàng')
+            ->assertSee('Đang mượn')
+            ->assertSee('Bảo trì')
+            ->assertSee('Micro tổng hợp')
+            ->assertSee($micCode)
+            ->assertSee('Đầu chuyển tổng hợp')
+            ->assertSee('Tủ thử nghiệm')
+            ->assertSee('Tủ B')
+            ->assertSee('7')
+            ->assertSee('3')
+            ->assertSee('5');
+
+        self::assertSame([
+            'types' => 2,
+            'ready' => 15,
+            'loaned' => 0,
+            'maintenance' => 0,
+        ], $response->viewData('summary'));
+    }
+
+    public function test_login_page_layout_error_display_and_intended_redirect(): void
+    {
+        $guestResponse = $this->get('/login')->assertOk();
+        $guestHtml = $guestResponse->getContent();
+        $guestResponse
+            ->assertSee('Đăng nhập · Quản Lý Thiết Bị')
+            ->assertSee('Quản Lý Thiết Bị')
+            ->assertSee('class="brand-icon"', false)
+            ->assertSee('class="login-backdrop"', false)
+            ->assertSee('Đăng nhập')
+            ->assertSee('Dành cho sinh viên, giảng viên và nhân viên phòng thực hành.')
+            ->assertSee('data-password-toggle', false)
+            ->assertSee('/login.js', false)
+            ->assertDontSee('LabDevice Hub')
+            ->assertDontSee('<header>', false)
+            ->assertDontSee('<aside', false);
+        self::assertStringContainsString('class="login-page"', $guestHtml);
+
+        $this->from('/login')
+            ->post('/login', ['login' => '', 'password' => ''])
+            ->assertRedirect('/login')
+            ->assertSessionHasErrors(['login', 'password']);
+
+        $emptyHtml = $this->from('/login')
+            ->followingRedirects()
+            ->post('/login', ['login' => '', 'password' => ''])
+            ->assertOk()
+            ->assertSee('Vui lòng nhập tên đăng nhập.')
+            ->assertSee('Vui lòng nhập mật khẩu.')
+            ->getContent();
+        self::assertSame(0, substr_count($emptyHtml, 'errors login-alert'));
+
+        $wrongHtml = $this->from('/login')
+            ->followingRedirects()
+            ->post('/login', ['login' => $this->staff->login, 'password' => 'sai-mat-khau-khong-hien-lai'])
+            ->assertOk()
+            ->assertSee($this->staff->login)
+            ->assertDontSee('sai-mat-khau-khong-hien-lai')
+            ->getContent();
+        self::assertSame(1, substr_count($wrongHtml, 'Tên đăng nhập hoặc mật khẩu chưa đúng, hoặc tài khoản đã bị khóa.'));
+        self::assertSame(0, substr_count($wrongHtml, 'id="login-error"'));
+
+        $locked = $this->user('staff');
+        $this->actingAs($locked);
+        $locked->is_active = false;
+        $locked->save();
+        $lockedHtml = $this->followingRedirects()->get('/equipment')->assertOk()->getContent();
+        self::assertSame(1, substr_count($lockedHtml, 'Tài khoản đã bị khóa.'));
+        self::assertSame(1, substr_count($lockedHtml, 'errors login-alert'));
+        self::assertSame(0, substr_count($lockedHtml, 'id="login-error"'));
+
+        $this->get('/inventory-sessions')->assertRedirect('/login');
+        $this->post('/login', ['login' => $this->staff->login, 'password' => 'mat-khau-chi-danh-cho-test'])
+            ->assertRedirect('/inventory-sessions');
+        $this->get('/inventory-sessions')
+            ->assertOk()
+            ->assertSee('· Quản Lý Thiết Bị')
+            ->assertSee('<aside id="app-sidebar"', false)
+            ->assertSee('class="brand-icon"', false)
+            ->assertSee('data-menu-toggle', false)
+            ->assertSee('/nav.js', false)
+            ->assertSee('Đăng xuất')
+            ->assertDontSee('LabDevice Hub');
+        $this->post('/logout')->assertRedirect('/login');
+        $this->get('/inventory-sessions')->assertRedirect('/login');
+
+        $this->flushSession();
+        $borrower = $this->user('borrower');
+        $this->post('/login', ['login' => $borrower->login, 'password' => 'mat-khau-chi-danh-cho-test'])
+            ->assertRedirect('/equipment');
+        $this->get('/equipment')
+            ->assertOk()
+            ->assertSee('· Quản Lý Thiết Bị')
+            ->assertSee('class="brand-icon"', false)
+            ->assertSee('data-menu-toggle', false)
+            ->assertSee('/nav.js', false)
+            ->assertDontSee('LabDevice Hub')
+            ->assertDontSee('Thêm loại thiết bị')
+            ->assertDontSee('/inventory-sessions');
+        $this->post('/equipment', $this->input())->assertForbidden();
+        $this->post('/logout')->assertRedirect('/login');
+
+        $this->get('/inventory-sessions')->assertRedirect('/login');
+        $this->post('/login', ['login' => $borrower->login, 'password' => 'mat-khau-chi-danh-cho-test'])
+            ->assertRedirect('/equipment');
+    }
+
+    public function test_resubmitting_create_form_after_receipt_or_transfer_and_zero_opening_is_idempotent(): void
+    {
+        $this->actingAs($this->staff);
+
+        $data = $this->input();
+        $this->post('/equipment', $data)->assertRedirect();
+        $typeId = (int) DB::table('equipment_types')->where('code', 'TB-'.$data['token'])->value('id');
+
+        $this->post('/equipment/'.$typeId.'/receipts', [
+            'token' => (string) Str::ulid(),
+            'location_id' => $this->location,
+            'quantity' => 3,
+        ])->assertRedirect('/equipment/'.$typeId);
+
+        $this->post('/equipment', $data)
+            ->assertRedirect('/equipment')
+            ->assertSessionHas('status', 'Yêu cầu này đã được ghi trước đó.');
+        self::assertSame(1, DB::table('equipment_types')->where('code', 'TB-'.$data['token'])->count());
+        self::assertSame(10, (int) DB::table('stock_balances')->where('equipment_type_id', $typeId)->where('location_id', $this->location)->value('quantity'));
+
+        $this->post('/equipment', array_replace($data, ['quantity' => 10]))
+            ->assertRedirect('/equipment/create')
+            ->assertSessionHasErrors('token')
+            ->assertSessionMissing('status');
+
+        $zeroData = array_replace($this->input(), ['quantity' => 0]);
+        $this->post('/equipment', $zeroData)->assertRedirect();
+        $zeroId = (int) DB::table('equipment_types')->where('code', 'TB-'.$zeroData['token'])->value('id');
+
+        $this->post('/equipment/'.$zeroId.'/receipts', [
+            'token' => (string) Str::ulid(),
+            'location_id' => $this->location,
+            'quantity' => 4,
+        ])->assertRedirect('/equipment/'.$zeroId);
+
+        $this->post('/equipment', $zeroData)
+            ->assertRedirect('/equipment')
+            ->assertSessionHas('status', 'Yêu cầu này đã được ghi trước đó.');
+        self::assertSame(4, (int) DB::table('stock_balances')->where('equipment_type_id', $zeroId)->where('location_id', $this->location)->value('quantity'));
+
+        $legacyData = $this->input();
+        $this->post('/equipment', $legacyData)->assertRedirect();
+        $legacyId = (int) DB::table('equipment_types')->where('code', 'TB-'.$legacyData['token'])->value('id');
+        DB::table('activity_logs')->where('subject_type', 'equipment_type')->where('subject_id', $legacyId)->where('action', 'create')->delete();
+        $this->post('/equipment/'.$legacyId.'/receipts', [
+            'token' => (string) Str::ulid(),
+            'location_id' => $this->location,
+            'quantity' => 2,
+        ])->assertRedirect('/equipment/'.$legacyId);
+
+        $this->post('/equipment', $legacyData)
+            ->assertRedirect('/equipment')
+            ->assertSessionHas('status', 'Yêu cầu này đã được ghi trước đó.');
+    }
+
+    public function test_detail_edit_modal_prefills_updates_safely_and_keeps_stock(): void
+    {
+        $this->actingAs($this->staff);
+        $data = $this->input();
+        $this->post('/equipment', $data)->assertRedirect();
+        $id = (int) DB::table('equipment_types')->where('code', 'TB-'.$data['token'])->value('id');
+
+        $detail = $this->get('/equipment/'.$id)->assertOk();
+        $detail->assertSee('id="equipment-edit-dialog"', false)
+            ->assertSee('data-open-equipment-modal="equipment-edit-dialog"', false)
+            ->assertSee('name="edit_mode" value="modal"', false)
+            ->assertSee($data['name'])
+            ->assertSee($data['category']);
+
+        $token = (string) $detail->viewData('editToken');
+        $this->patch('/equipment/'.$id, [
+            'edit_mode' => 'modal',
+            'token' => $token,
+            'name' => 'Micro cập nhật qua hộp thoại',
+            'category' => 'Âm thanh mới',
+            'specification' => 'Thông số cập nhật',
+            'quantity' => 999,
+        ])->assertRedirect('/equipment/'.$id)->assertSessionHas('status', 'Đã lưu thông tin thiết bị.');
+
+        $this->assertDatabaseHas('equipment_types', [
+            'id' => $id,
+            'name' => 'Micro cập nhật qua hộp thoại',
+            'category' => 'Âm thanh mới',
+            'specification' => 'Thông số cập nhật',
+        ]);
+        $this->assertDatabaseHas('stock_balances', [
+            'equipment_type_id' => $id,
+            'location_id' => $this->location,
+            'quantity' => 7,
+        ]);
+        $this->get('/equipment/'.$id.'/edit')->assertOk();
+    }
+
+    public function test_vietnamese_validation_errors_on_create_and_edit_dialogs_and_fallbacks(): void
+    {
+        $this->actingAs($this->staff);
+
+        $badCreate = $this->post('/equipment', [
+            'create_mode' => 'modal',
+            'return_q' => 'tim',
+            'return_room' => '9',
+            'token' => (string) Str::ulid(),
+            'name' => '   ',
+            'location_id' => '',
+            'quantity' => -2,
+        ]);
+        $badCreate->assertRedirect('/equipment?q=tim&room=9')
+            ->assertSessionHas('_equipment_modal', 'create')
+            ->assertSessionHasErrors([
+                'name' => 'Nhập tên loại thiết bị.',
+                'location_id' => 'Chọn vị trí lưu giữ.',
+                'quantity' => 'Nhập số lượng nguyên từ 0 trở lên.',
+            ]);
+
+        $tooLongCreate = $this->post('/equipment', [
+            'create_mode' => 'modal',
+            'return_q' => 'tim',
+            'token' => (string) Str::ulid(),
+            'name' => str_repeat('a', 256),
+            'category' => str_repeat('b', 121),
+            'specification' => str_repeat('c', 5001),
+            'location_id' => $this->location,
+            'quantity' => 1,
+        ]);
+        $tooLongCreate->assertRedirect('/equipment?q=tim')
+            ->assertSessionHas('_equipment_modal', 'create')
+            ->assertSessionHasErrors([
+                'name' => 'Tên loại thiết bị tối đa 255 ký tự.',
+                'category' => 'Nhóm thiết bị tối đa 120 ký tự.',
+                'specification' => 'Thông số tối đa 5000 ký tự.',
+            ]);
+
+        $this->from('/equipment/create')
+            ->post('/equipment', [
+                'token' => (string) Str::ulid(),
+                'name' => '',
+                'location_id' => '',
+                'quantity' => -1,
+            ])
+            ->assertRedirect('/equipment/create')
+            ->assertSessionHasErrors([
+                'name' => 'Nhập tên loại thiết bị.',
+                'location_id' => 'Chọn vị trí lưu giữ.',
+                'quantity' => 'Nhập số lượng nguyên từ 0 trở lên.',
+            ]);
+
+        $data = $this->input();
+        $this->post('/equipment', $data)->assertRedirect();
+        $id = (int) DB::table('equipment_types')->where('code', 'TB-'.$data['token'])->value('id');
+        $token = (string) $this->get('/equipment/'.$id)->viewData('editToken');
+
+        $badEdit = $this->post('/equipment/'.$id, [
+            '_method' => 'PATCH',
+            'edit_mode' => 'modal',
+            'token' => $token,
+            'name' => '',
+            'category' => str_repeat('x', 121),
+            'specification' => 'Giữ thông số',
+        ]);
+        $badEdit->assertRedirect('/equipment/'.$id)
+            ->assertSessionHas('_equipment_modal', 'edit')
+            ->assertSessionHasErrors([
+                'name' => 'Nhập tên loại thiết bị.',
+                'category' => 'Nhóm thiết bị tối đa 120 ký tự.',
+            ]);
+
+        $reopened = $this->get('/equipment/'.$id)->assertOk();
+        $reopened->assertSee('data-initial-open="1"', false)
+            ->assertSee('Nhập tên loại thiết bị.')
+            ->assertSee('Giữ thông số');
+    }
+
+    public function test_edit_modal_concurrent_conflict_and_borrower_forbidden(): void
+    {
+        $this->actingAs($this->staff);
+        $data = $this->input();
+        $this->post('/equipment', $data)->assertRedirect();
+        $id = (int) DB::table('equipment_types')->where('code', 'TB-'.$data['token'])->value('id');
+
+        $tokenWindowA = (string) $this->get('/equipment/'.$id)->viewData('editToken');
+        $tokenWindowB = (string) $this->get('/equipment/'.$id)->viewData('editToken');
+
+        $this->patch('/equipment/'.$id, [
+            'edit_mode' => 'modal',
+            'token' => $tokenWindowB,
+            'name' => 'Tên từ cửa sổ B',
+            'category' => $data['category'],
+            'specification' => 'Bản mới nhất',
+        ])->assertRedirect('/equipment/'.$id)->assertSessionHasNoErrors();
+
+        $conflict = $this->patch('/equipment/'.$id, [
+            'edit_mode' => 'modal',
+            'token' => $tokenWindowA,
+            'name' => 'Tên cũ từ cửa sổ A',
+            'category' => $data['category'],
+            'specification' => 'Ghi đè cũ',
+        ]);
+        $conflict->assertRedirect('/equipment/'.$id)
+            ->assertSessionHas('_equipment_modal', 'edit')
+            ->assertSessionHasErrors(['token' => 'Thông tin đã thay đổi. Mở lại biểu mẫu để xem bản mới nhất.']);
+
+        $this->get('/equipment/'.$id)
+            ->assertOk()
+            ->assertSee('data-initial-open="1"', false)
+            ->assertSee('Thông tin đã thay đổi. Mở lại biểu mẫu để xem bản mới nhất.')
+            ->assertSee('Tải bản mới nhất');
+
+        $this->assertDatabaseHas('equipment_types', [
+            'id' => $id,
+            'name' => 'Tên từ cửa sổ B',
+            'specification' => 'Bản mới nhất',
+        ]);
+
+        $borrower = $this->user('borrower');
+        $this->actingAs($borrower);
+        $this->get('/equipment/'.$id)
+            ->assertOk()
+            ->assertDontSee('id="equipment-edit-dialog"', false)
+            ->assertDontSee('data-open-equipment-modal="equipment-edit-dialog"', false)
+            ->assertDontSee('/equipment/'.$id.'/edit')
+            ->assertDontSee('Lưu nhập thêm')
+            ->assertDontSee('Xác nhận chuyển tủ');
+        $this->get('/equipment/'.$id.'/edit')->assertForbidden();
+        $this->patch('/equipment/'.$id, ['edit_mode' => 'modal', 'token' => $tokenWindowB, 'name' => 'Hack'])->assertForbidden();
+        $this->patch('/equipment/'.$id, ['token' => $tokenWindowB, 'name' => 'Hack'])->assertForbidden();
+    }
+
+    public function test_edit_dialog_keeps_revision_token_after_failed_receipt_and_transfer(): void
+    {
+        $this->actingAs($this->staff);
+        $roomId = (int) DB::table('locations')->where('id', $this->location)->value('room_id');
+        $locationB = DB::table('locations')->insertGetId([
+            'room_id' => $roomId,
+            'code' => 'B-EDIT',
+            'name' => 'Tủ B giữ tồn',
+        ]);
+        $data = $this->input();
+        $this->post('/equipment', $data)->assertRedirect();
+        $id = (int) DB::table('equipment_types')->where('code', 'TB-'.$data['token'])->value('id');
+        $qrCode = 'TB-'.$data['token'];
+
+        $this->post('/equipment/'.$id.'/receipts', [
+            'form_kind' => 'receipt',
+            'token' => (string) Str::ulid(),
+            'location_id' => $locationB,
+            'quantity' => 3,
+        ])->assertRedirect('/equipment/'.$id);
+
+        $badReceiptToken = (string) Str::ulid();
+        $this->from('/equipment/'.$id)->post('/equipment/'.$id.'/receipts', [
+            'form_kind' => 'receipt',
+            'token' => $badReceiptToken,
+            'location_id' => $this->location,
+            'quantity' => 0,
+        ])->assertRedirect('/equipment/'.$id)->assertSessionHasErrors('quantity');
+
+        $afterReceipt = $this->get('/equipment/'.$id)->assertOk();
+        $afterReceipt->assertDontSee('data-initial-open="1"', false);
+        $modalTokenAfterReceipt = $this->extractHiddenInput(
+            $afterReceipt->getContent(),
+            '//dialog[@id="equipment-edit-dialog"]//form//input[@type="hidden" and @name="token"]'
+        );
+
+        $this->patch('/equipment/'.$id, [
+            'edit_mode' => 'modal',
+            'token' => $modalTokenAfterReceipt,
+            'name' => 'Micro đổi tên sau lỗi nhập kho',
+            'category' => 'Âm thanh',
+            'specification' => 'Giữ nguyên',
+        ])->assertRedirect('/equipment/'.$id)
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('status', 'Đã lưu thông tin thiết bị.');
+
+        self::assertSame(64, strlen($modalTokenAfterReceipt));
+        self::assertSame((string) $afterReceipt->viewData('editToken'), $modalTokenAfterReceipt);
+        $this->assertDatabaseHas('equipment_types', [
+            'id' => $id,
+            'name' => 'Micro đổi tên sau lỗi nhập kho',
+            'qr_code' => $qrCode,
+        ]);
+        $this->assertDatabaseHas('stock_balances', [
+            'equipment_type_id' => $id,
+            'location_id' => $this->location,
+            'quantity' => 7,
+        ]);
+        $this->assertDatabaseHas('stock_balances', [
+            'equipment_type_id' => $id,
+            'location_id' => $locationB,
+            'quantity' => 3,
+        ]);
+
+        $badTransferToken = (string) Str::ulid();
+        $this->from('/equipment/'.$id)->post('/equipment/'.$id.'/transfers', [
+            'form_kind' => 'transfer',
+            'token' => $badTransferToken,
+            'from_location_id' => $this->location,
+            'to_location_id' => $this->location,
+            'quantity' => 1,
+        ])->assertRedirect('/equipment/'.$id)->assertSessionHasErrors('to_location_id');
+
+        $afterTransfer = $this->get('/equipment/'.$id)->assertOk();
+        $afterTransfer->assertDontSee('data-initial-open="1"', false);
+        $modalTokenAfterTransfer = $this->extractHiddenInput(
+            $afterTransfer->getContent(),
+            '//dialog[@id="equipment-edit-dialog"]//form//input[@type="hidden" and @name="token"]'
+        );
+        self::assertSame(64, strlen($modalTokenAfterTransfer));
+        self::assertSame((string) $afterTransfer->viewData('editToken'), $modalTokenAfterTransfer);
+
+        $this->patch('/equipment/'.$id, [
+            'edit_mode' => 'modal',
+            'token' => $modalTokenAfterTransfer,
+            'name' => 'Micro đổi tên sau lỗi chuyển tủ',
+            'category' => 'Âm thanh',
+            'specification' => 'Giữ nguyên',
+        ])->assertRedirect('/equipment/'.$id)
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('status', 'Đã lưu thông tin thiết bị.');
+
+        $this->assertDatabaseHas('equipment_types', [
+            'id' => $id,
+            'name' => 'Micro đổi tên sau lỗi chuyển tủ',
+            'qr_code' => $qrCode,
+        ]);
+        $this->assertDatabaseHas('stock_balances', [
+            'equipment_type_id' => $id,
+            'location_id' => $this->location,
+            'quantity' => 7,
+        ]);
+        $this->assertDatabaseHas('stock_balances', [
+            'equipment_type_id' => $id,
+            'location_id' => $locationB,
+            'quantity' => 3,
+        ]);
+
+        $this->from('/equipment/'.$id.'/edit')->post('/equipment/'.$id.'/receipts', [
+            'form_kind' => 'receipt',
+            'token' => (string) Str::ulid(),
+            'location_id' => $this->location,
+            'quantity' => 0,
+        ])->assertRedirect('/equipment/'.$id.'/edit')->assertSessionHasErrors('quantity');
+
+        $directEdit = $this->get('/equipment/'.$id.'/edit')->assertOk();
+        $directToken = $this->extractHiddenInput(
+            $directEdit->getContent(),
+            '//form[@method="post"]//input[@type="hidden" and @name="token"]'
+        );
+        self::assertSame(64, strlen($directToken));
+        self::assertSame((string) $directEdit->viewData('token'), $directToken);
+
+        $this->patch('/equipment/'.$id, [
+            'token' => $directToken,
+            'name' => 'Micro đổi tên trang sửa trực tiếp',
+            'category' => 'Âm thanh',
+            'specification' => 'Giữ nguyên',
+        ])->assertRedirect('/equipment/'.$id)
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('status', 'Đã lưu thông tin thiết bị.');
+
+        $this->assertDatabaseHas('equipment_types', [
+            'id' => $id,
+            'name' => 'Micro đổi tên trang sửa trực tiếp',
+            'qr_code' => $qrCode,
+        ]);
+
+        $replayReceiptToken = (string) Str::ulid();
+        $this->post('/equipment/'.$id.'/receipts', [
+            'form_kind' => 'receipt',
+            'token' => $replayReceiptToken,
+            'location_id' => $this->location,
+            'quantity' => 1,
+        ])->assertRedirect('/equipment/'.$id);
+
+        $this->from('/equipment/'.$id)->post('/equipment/'.$id.'/receipts', [
+            'form_kind' => 'receipt',
+            'token' => $replayReceiptToken,
+            'location_id' => $this->location,
+            'quantity' => 2,
+        ])->assertRedirect('/equipment/'.$id)->assertSessionHasErrors('token');
+
+        $afterMismatch = $this->get('/equipment/'.$id)->assertOk();
+        $afterMismatch->assertDontSee('data-initial-open="1"', false)
+            ->assertDontSee('class="equipment-modal-conflict"', false);
+        $modalTokenAfterMismatch = $this->extractHiddenInput(
+            $afterMismatch->getContent(),
+            '//dialog[@id="equipment-edit-dialog"]//form//input[@type="hidden" and @name="token"]'
+        );
+        self::assertSame((string) $afterMismatch->viewData('editToken'), $modalTokenAfterMismatch);
+
+        $this->patch('/equipment/'.$id, [
+            'edit_mode' => 'modal',
+            'token' => $modalTokenAfterMismatch,
+            'name' => 'Micro đổi tên sau trùng mã kho',
+            'category' => 'Âm thanh',
+            'specification' => 'Giữ nguyên',
+        ])->assertRedirect('/equipment/'.$id)
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('status', 'Đã lưu thông tin thiết bị.');
+
+        $this->assertDatabaseHas('stock_balances', [
+            'equipment_type_id' => $id,
+            'location_id' => $this->location,
+            'quantity' => 8,
+        ]);
+        $this->assertDatabaseHas('stock_balances', [
+            'equipment_type_id' => $id,
+            'location_id' => $locationB,
+            'quantity' => 3,
+        ]);
+    }
+
+    public function test_edit_validation_retry_preserves_original_token_and_detects_concurrent_update(): void
+    {
+        $this->actingAs($this->staff);
+        $data = $this->input();
+        $this->post('/equipment', $data)->assertRedirect();
+        $id = (int) DB::table('equipment_types')->where('code', 'TB-'.$data['token'])->value('id');
+
+        $windowADetail = $this->get('/equipment/'.$id)->assertOk();
+        $tokenA = $this->extractHiddenInput(
+            $windowADetail->getContent(),
+            '//dialog[@id="equipment-edit-dialog"]//form//input[@type="hidden" and @name="token"]'
+        );
+        self::assertSame(64, strlen($tokenA));
+
+        $this->post('/equipment/'.$id, [
+            '_method' => 'PATCH',
+            'edit_mode' => 'modal',
+            'token' => $tokenA,
+            'name' => '',
+            'category' => 'Âm thanh',
+            'specification' => 'Nháp từ cửa sổ A',
+        ])->assertRedirect('/equipment/'.$id)
+            ->assertSessionHas('_equipment_modal', 'edit')
+            ->assertSessionHasErrors(['name' => 'Nhập tên loại thiết bị.']);
+
+        $tokenB = (string) $this->get('/equipment/'.$id)->viewData('editToken');
+        $this->patch('/equipment/'.$id, [
+            'edit_mode' => 'modal',
+            'token' => $tokenB,
+            'name' => 'Bản mới từ cửa sổ B',
+            'category' => 'Âm thanh B',
+            'specification' => 'Thông số B',
+        ])->assertRedirect('/equipment/'.$id)->assertSessionHasNoErrors();
+
+        $this->patch('/equipment/'.$id, [
+            'edit_mode' => 'modal',
+            'token' => $tokenA,
+            'name' => '',
+            'category' => 'Âm thanh',
+            'specification' => 'Nháp từ cửa sổ A',
+        ])->assertRedirect('/equipment/'.$id)
+            ->assertSessionHas('_equipment_modal', 'edit')
+            ->assertSessionHasErrors(['name' => 'Nhập tên loại thiết bị.']);
+
+        $reopenedA = $this->get('/equipment/'.$id)->assertOk();
+        $reopenedA->assertSee('data-initial-open="1"', false)
+            ->assertSee('Nhập tên loại thiết bị.')
+            ->assertSee('Nháp từ cửa sổ A');
+        $retainedTokenA = $this->extractHiddenInput(
+            $reopenedA->getContent(),
+            '//dialog[@id="equipment-edit-dialog"]//form//input[@type="hidden" and @name="token"]'
+        );
+        self::assertSame($tokenA, $retainedTokenA);
+        self::assertNotSame((string) $reopenedA->viewData('editToken'), $retainedTokenA);
+
+        $this->patch('/equipment/'.$id, [
+            'edit_mode' => 'modal',
+            'token' => $retainedTokenA,
+            'name' => 'Tên sửa lại của A',
+            'category' => 'Âm thanh',
+            'specification' => 'Nháp từ cửa sổ A',
+        ])->assertRedirect('/equipment/'.$id)
+            ->assertSessionHas('_equipment_modal', 'edit')
+            ->assertSessionHasErrors(['token' => 'Thông tin đã thay đổi. Mở lại biểu mẫu để xem bản mới nhất.']);
+
+        $this->assertDatabaseHas('equipment_types', [
+            'id' => $id,
+            'name' => 'Bản mới từ cửa sổ B',
+            'category' => 'Âm thanh B',
+            'specification' => 'Thông số B',
+        ]);
+
+        $directLoadA = $this->get('/equipment/'.$id.'/edit')->assertOk();
+        $directTokenA = $this->extractHiddenInput(
+            $directLoadA->getContent(),
+            '//form[@method="post"]//input[@type="hidden" and @name="token"]'
+        );
+
+        $directTokenB = (string) $this->get('/equipment/'.$id.'/edit')->viewData('token');
+        $this->patch('/equipment/'.$id, [
+            'token' => $directTokenB,
+            'name' => 'Bản mới B trước trực tiếp',
+            'category' => 'Âm thanh B2',
+            'specification' => 'Thông số B2',
+        ])->assertRedirect('/equipment/'.$id)->assertSessionHasNoErrors();
+
+        $this->from('/equipment/'.$id.'/edit')->patch('/equipment/'.$id, [
+            'token' => $directTokenA,
+            'name' => '',
+            'category' => 'Âm thanh',
+            'specification' => 'Nháp trực tiếp A',
+        ])->assertRedirect('/equipment/'.$id.'/edit')
+            ->assertSessionHasErrors(['name' => 'Nhập tên loại thiết bị.']);
+
+        $directRetryView = $this->get('/equipment/'.$id.'/edit')->assertOk();
+        $directRetryView->assertSee('Nháp trực tiếp A');
+        $retainedDirectTokenA = $this->extractHiddenInput(
+            $directRetryView->getContent(),
+            '//form[@method="post"]//input[@type="hidden" and @name="token"]'
+        );
+        self::assertSame($directTokenA, $retainedDirectTokenA);
+
+        $this->from('/equipment/'.$id.'/edit')->patch('/equipment/'.$id, [
+            'token' => $retainedDirectTokenA,
+            'name' => 'Tên trực tiếp của A',
+            'category' => 'Âm thanh',
+            'specification' => 'Nháp trực tiếp A',
+        ])->assertRedirect('/equipment/'.$id.'/edit')
+            ->assertSessionHasErrors(['token' => 'Thông tin đã thay đổi. Mở lại biểu mẫu để xem bản mới nhất.']);
+
+        $this->assertDatabaseHas('equipment_types', [
+            'id' => $id,
+            'name' => 'Bản mới B trước trực tiếp',
+            'category' => 'Âm thanh B2',
+            'specification' => 'Thông số B2',
+        ]);
+    }
+
+    private function extractHiddenInput(string $html, string $xpathQuery): string
+    {
+        $dom = new \DOMDocument();
+        libxml_use_internal_errors(true);
+        $dom->loadHTML('<?xml encoding="utf-8" ?>'.$html);
+        libxml_clear_errors();
+        $xpath = new \DOMXPath($dom);
+        $nodes = $xpath->query($xpathQuery);
+        self::assertNotFalse($nodes);
+        self::assertSame(1, $nodes->length);
+        $node = $nodes->item(0);
+        self::assertInstanceOf(\DOMElement::class, $node);
+        return $node->getAttribute('value');
+    }
 }

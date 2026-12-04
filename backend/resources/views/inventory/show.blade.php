@@ -4,14 +4,15 @@
 @php
     $conditionLabels = ['good' => 'Tốt', 'damaged' => 'Hỏng', 'unknown' => 'Chưa rõ'];
     $resolutionLabels = ['pending' => 'Chưa đếm', 'matched' => 'Khớp hồ sơ', 'discrepancy' => 'Có chênh lệch'];
-    $eventLabels = ['opening' => 'Nhập tồn đầu', 'handover' => 'Bàn giao mượn', 'return_good' => 'Trả tốt', 'return_damaged' => 'Trả hỏng', 'maintenance_start' => 'Bắt đầu sửa', 'maintenance_accept' => 'Nghiệm thu sửa'];
+    $eventLabels = ['opening' => 'Nhập tồn đầu', 'receipt' => 'Nhập thêm', 'transfer' => 'Chuyển tủ', 'handover' => 'Bàn giao mượn', 'return_good' => 'Trả tốt', 'return_damaged' => 'Trả hỏng', 'maintenance_start' => 'Bắt đầu sửa', 'maintenance_accept' => 'Nghiệm thu sửa'];
     $totalItems = $items->count();
     $countedItems = $items->whereNotNull('counted_quantity')->count();
     $discrepancyItems = $items->filter(fn ($i) => $i->difference !== null && $i->difference !== 0)->count();
     $canEdit = $session->status === 'draft' && auth()->user()->canManageEquipment();
+    $highlightedItems = $highlight ? $items->where('equipment_type_id', $highlight)->values() : collect();
 @endphp
 
-<p><a href="/inventory-sessions">Danh sách đợt kiểm kê</a></p>
+<p><a class="button" href="/inventory-sessions">@include('partials.icon', ['name' => 'arrow-left'])<span>Danh sách đợt kiểm kê</span></a></p>
 
 <div class="heading">
     <div>
@@ -32,12 +33,22 @@
 <section class="panel">
     <h2>Tra nhanh loại thiết bị trong đợt</h2>
     <p class="hint">Phạm vi đếm: số lượng hiện có tại {{ $session->location }} theo từng tình trạng (gồm sẵn sàng và bị khóa chờ xử lý). Hoàn tất kiểm kê chỉ lưu biên bản đối soát và không tự chỉnh tồn kho.</p>
-    <form class="filters" method="get" action="/qr">
+    <form class="filters" method="get" action="/qr" data-qr-form>
         <input type="hidden" name="session_id" value="{{ $session->id }}">
         <label>Mã loại hoặc mã QR<input type="search" name="code" placeholder="Nhập hoặc quét mã loại" required></label>
-        <button class="primary">Định vị dòng</button>
+        <button class="primary">@include('partials.icon', ['name' => 'search'])<span>Định vị dòng</span></button>
+        <button type="button" data-qr-open>@include('partials.icon', ['name' => 'qr-code-scan'])<span>Quét QR</span></button>
         @if($highlight)<a href="/inventory-sessions/{{ $session->id }}">Bỏ đánh dấu</a>@endif
     </form>
+    <div class="qr-box" data-qr-box hidden>
+        <div class="qr-bar">
+            <span data-qr-status></span>
+            <button type="button" data-qr-close>Đóng camera</button>
+        </div>
+        <video class="qr-video" data-qr-video playsinline muted></video>
+        <canvas data-qr-canvas hidden></canvas>
+    </div>
+    <p class="errors" data-qr-error role="alert" hidden></p>
 </section>
 
 @if($movements->isNotEmpty())
@@ -50,6 +61,13 @@
                 <strong>{{ $eventLabels[$move->event_kind] ?? $move->event_kind }}</strong> ·
                 {{ $move->equipment_name }} (<span class="code">{{ $move->equipment_code }}</span>) ·
                 Số lượng: {{ $move->quantity }}
+                @if($move->from_location && $move->to_location)
+                    · {{ $move->from_room }} / {{ $move->from_location }} → {{ $move->to_room }} / {{ $move->to_location }}
+                @elseif($move->to_location)
+                    · {{ $move->to_room }} / {{ $move->to_location }}
+                @elseif($move->from_location)
+                    · {{ $move->from_room }} / {{ $move->from_location }}
+                @endif
                 <small>{{ $move->actor_name ?? 'Hệ thống' }} · {{ \Illuminate\Support\Carbon::parse($move->happened_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i:s') }}</small>
             </li>
         @endforeach
@@ -63,10 +81,20 @@
         @if($canEdit)
             <form method="post" action="/inventory-sessions/{{ $session->id }}/close">
                 @csrf
-                <button class="primary">Hoàn tất đợt kiểm kê</button>
+                <button class="primary">@include('partials.icon', ['name' => 'clipboard-check'])<span>Hoàn tất đợt kiểm kê</span></button>
             </form>
         @endif
     </div>
+    @if($highlightedItems->count() > 1)
+        <div class="condition-picks" role="region" aria-label="Chọn dòng tình trạng">
+            <span>Loại này có {{ $highlightedItems->count() }} dòng tình trạng tại tủ, chọn đúng dòng để nhập số đếm:</span>
+            @foreach($highlightedItems as $hi)
+                <a class="button" href="#item-row-{{ $hi->id }}" data-pick-item="item-row-{{ $hi->id }}">
+                    {{ $conditionLabels[$hi->physical_condition] ?? $hi->physical_condition }} (Hồ sơ: {{ $hi->expected_quantity }})
+                </a>
+            @endforeach
+        </div>
+    @endif
     <div class="scroll">
         <table>
             <thead>
@@ -82,7 +110,7 @@
             </thead>
             <tbody>
                 @foreach($items as $item)
-                    <tr class="{{ $highlight === (int) $item->equipment_type_id ? 'row-highlight' : '' }}">
+                    <tr id="item-row-{{ $item->id }}" class="{{ $highlight === (int) $item->equipment_type_id ? 'row-highlight' : '' }}">
                         <td class="code">{{ $item->code }}</td>
                         <td>
                             <a href="/equipment/{{ $item->equipment_type_id }}">{{ $item->name }}</a>
@@ -127,4 +155,6 @@
         </table>
     </div>
 </section>
+<script src="/jsqr.min.js" defer></script>
+<script src="/qr-scanner.js" defer></script>
 @endsection
