@@ -18,6 +18,15 @@
                 <a class="{{ request()->is('equipment*') ? 'active' : '' }}" href="/equipment">Thiết bị</a>
                 <a class="{{ request()->is('inventory*') ? 'active' : '' }}" href="/inventory-sessions">Kiểm kê</a>
             </details>
+            @if(auth()->user()->canAccessBorrowing())
+                <a class="{{ request()->is('borrowing*') ? 'active' : '' }}" href="{{ route('borrowing.index') }}">Mượn trả thiết bị</a>
+            @endif
+            @if(auth()->user()->canManageEquipment() || auth()->user()->canAccessBorrowing())
+                <a class="{{ request()->is('maintenance*') ? 'active' : '' }}" href="{{ route('maintenance.index') }}">Báo hỏng &amp; Bảo trì</a>
+            @endif
+            @if(auth()->user()->canAccessBorrowing())
+                <a class="{{ request()->is('history*') ? 'active' : '' }}" href="{{ route('history.index') }}">Lịch sử &amp; Báo cáo</a>
+            @endif
         </nav>
     </aside>
     @endauth

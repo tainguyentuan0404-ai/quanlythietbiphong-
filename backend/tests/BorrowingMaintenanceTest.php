@@ -1,0 +1,3055 @@
+<?php
+
+namespace Tests;
+
+use App\EquipmentStock;
+use App\Models\User;
+use Illuminate\Foundation\Testing\TestCase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+
+class BorrowingMaintenanceTest extends TestCase
+{
+    private User $staff;
+    private User $borrower;
+    private int $equipmentTypeId;
+    private int $locationId;
+    private int $balanceId;
+    private bool $inTransaction = false;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        self::assertTrue(app()->environment('testing'));
+        self::assertSame('lvtn_test', DB::selectOne('SELECT DATABASE() AS db')->db);
+        DB::beginTransaction();
+        $this->inTransaction = true;
+
+        $this->staff = $this->user('staff');
+        $this->borrower = $this->user('borrower');
+        $roomId = DB::table('rooms')->insertGetId([
+            'code' => (string) Str::ulid(),
+            'name' => 'Phòng thử nghiệm',
+        ]);
+        $this->locationId = DB::table('locations')->insertGetId([
+            'room_id' => $roomId,
+            'code' => 'A',
+            'name' => 'Tủ thử nghiệm',
+        ]);
+        $this->equipmentTypeId = DB::table('equipment_types')->insertGetId([
+            'code' => 'TB-'.strtoupper((string) Str::ulid()),
+            'name' => 'Thiết bị kiểm thử',
+            'qr_code' => (string) Str::ulid(),
+        ]);
+        $this->balanceId = DB::table('stock_balances')->insertGetId([
+            'equipment_type_id' => $this->equipmentTypeId,
+            'location_id' => $this->locationId,
+            'physical_condition' => 'good',
+            'use_state' => 'ready',
+            'quantity' => 1,
+        ]);
+    }
+
+    protected function tearDown(): void
+    {
+        if ($this->inTransaction) {
+            DB::rollBack();
+        }
+        parent::tearDown();
+    }
+
+    private function user(string $role): User
+    {
+        DB::table('roles')->insertOrIgnore(['code' => $role, 'name' => $role]);
+        $id = DB::table('users')->insertGetId([
+            'role_id' => DB::table('roles')->where('code', $role)->value('id'),
+            'login' => (string) Str::ulid(),
+            'full_name' => 'Người dùng '.$role,
+            'password_hash' => Hash::make('mat-khau-chi-danh-cho-test'),
+            'is_active' => true,
+        ]);
+
+        return User::findOrFail($id);
+    }
+
+    private function createBorrowRequest(
+        int $borrowerId,
+        ?Carbon $submittedAt = null,
+        string $status = 'submitted',
+        ?Carbon $dueAt = null,
+        ?Carbon $pickupAt = null,
+        int $quantity = 1
+    ): int
+    {
+        $now = now('UTC');
+        $dueAt = $dueAt ?? $now->copy()->addHours(4);
+        $pickupAt = $pickupAt ?? $dueAt->copy()->subHours(3);
+        $reviewed = in_array($status, ['approved', 'handed_over'], true);
+        $requestId = DB::table('borrow_requests')->insertGetId([
+            'borrower_id' => $borrowerId,
+            'pickup_at' => $pickupAt,
+            'due_at' => $dueAt,
+            'purpose' => 'practice',
+            'purpose_confirmed_at' => $now,
+            'status' => $status,
+            'submitted_at' => $submittedAt ?? $now,
+            'reviewed_by' => $reviewed ? $this->staff->id : null,
+            'reviewed_at' => $reviewed ? $now : null,
+        ]);
+        DB::table('borrow_request_items')->insert([
+            'request_id' => $requestId,
+            'equipment_type_id' => $this->equipmentTypeId,
+            'source_location_id' => $this->locationId,
+            'quantity' => $quantity,
+        ]);
+
+        return $requestId;
+    }
+
+    private function createHandover(int $requestId, int $borrowerId): int
+    {
+        return DB::table('handovers')->insertGetId([
+            'request_id' => $requestId,
+            'handed_by' => $this->staff->id,
+            'received_by' => $borrowerId,
+            'handed_at' => now('UTC'),
+            'status' => 'handed_over',
+        ]);
+    }
+
+    private function createHandoverItem(
+        int $handoverId,
+        int $requestId,
+        string $condition = 'Tốt, đầy đủ phụ kiện',
+        int $quantity = 1
+    ): int
+    {
+        $requestItemId = DB::table('borrow_request_items')
+            ->where('request_id', $requestId)
+            ->value('id');
+
+        return DB::table('handover_items')->insertGetId([
+            'handover_id' => $handoverId,
+            'request_item_id' => $requestItemId,
+            'source_balance_id' => $this->balanceId,
+            'quantity' => $quantity,
+            'condition_at_handover' => $condition,
+        ]);
+    }
+
+    private function createReturnRequest(int $handoverId, ?int $requesterId = null): int
+    {
+        return DB::table('return_records')->insertGetId([
+            'handover_id' => $handoverId,
+            'requested_by' => $requesterId ?? $this->borrower->id,
+            'requested_at' => now('UTC'),
+            'status' => 'requested',
+        ]);
+    }
+
+    private function createConfirmedMissingReturn(int $quantity): array
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over', quantity: $quantity);
+        $handoverId = $this->createHandover($requestId, $this->borrower->id);
+        $handoverItemId = $this->createHandoverItem($handoverId, $requestId, quantity: $quantity);
+        DB::table('stock_balances')->where('id', $this->balanceId)->update(['quantity' => 0]);
+        $returnRecordId = $this->createReturnRequest($handoverId);
+        $this->actingAs($this->staff)
+            ->post(route('borrowing.return.receive.store', $requestId), [
+                'items' => [[
+                    'handover_item_id' => $handoverItemId,
+                    'good_quantity' => 0,
+                    'damaged_quantity' => 0,
+                    'missing_quantity' => $quantity,
+                ]],
+            ])
+            ->assertRedirect(route('borrowing.show', $requestId))
+            ->assertSessionHas('status');
+        $returnItemId = (int) DB::table('return_items')
+            ->where('return_record_id', $returnRecordId)
+            ->value('id');
+        $lossCaseId = (int) DB::table('loss_cases')
+            ->where('return_item_id', $returnItemId)
+            ->value('id');
+
+        return [
+            'request_id' => $requestId,
+            'return_record_id' => $returnRecordId,
+            'return_item_id' => $returnItemId,
+            'loss_case_id' => $lossCaseId,
+        ];
+    }
+
+    private function borrowingPayload(array $items): array
+    {
+        $pickupAt = now('Asia/Ho_Chi_Minh')->addDay()->startOfMinute();
+
+        return [
+            'token' => (string) Str::ulid(),
+            'pickup_at' => $pickupAt->format('Y-m-d\TH:i'),
+            'due_at' => $pickupAt->copy()->addHours(2)->format('Y-m-d\TH:i'),
+            'purpose' => 'practice',
+            'purpose_confirmed' => '1',
+            'items' => $items,
+        ];
+    }
+
+    public function test_borrower_sees_only_own_requests_and_empty_state(): void
+    {
+        $this->actingAs($this->borrower)
+            ->get('/borrowing')
+            ->assertOk()
+            ->assertSee('Chưa có phiếu mượn phù hợp');
+
+        $otherBorrower = $this->user('borrower');
+        $ownRequestId = $this->createBorrowRequest($this->borrower->id);
+        $otherRequestId = $this->createBorrowRequest($otherBorrower->id);
+
+        $this->actingAs($this->borrower)
+            ->get('/borrowing')
+            ->assertOk()
+            ->assertViewHas('requests', function ($requests) use ($ownRequestId, $otherRequestId) {
+                return $requests->pluck('id')->all() === [$ownRequestId]
+                    && !$requests->pluck('id')->contains($otherRequestId);
+            });
+    }
+
+    public function test_searches_by_request_id_borrower_and_equipment_and_filters_submission_dates(): void
+    {
+        $from = now('Asia/Ho_Chi_Minh')->subDays(3)->startOfDay()->utc();
+        $to = now('Asia/Ho_Chi_Minh')->subDay()->endOfDay()->utc();
+        $firstId = $this->createBorrowRequest($this->borrower->id, $from->copy());
+        $lastId = $this->createBorrowRequest($this->borrower->id, $to->copy());
+        $outsideId = $this->createBorrowRequest($this->borrower->id, $from->copy()->subSecond());
+
+        $this->actingAs($this->borrower)
+            ->get('/borrowing?q='.rawurlencode('Thiết bị kiểm thử'))
+            ->assertOk()
+            ->assertViewHas('requests', function ($requests) use ($firstId, $lastId, $outsideId) {
+                return $requests->total() === 3
+                    && $requests->getCollection()->pluck('id')->contains($firstId)
+                    && $requests->getCollection()->pluck('id')->contains($lastId)
+                    && !$requests->getCollection()->pluck('id')->contains($outsideId);
+            });
+
+        $this->get('/borrowing?q='.rawurlencode((string) $firstId))
+            ->assertOk()
+            ->assertViewHas('requests', fn ($requests) => $requests->total() === 1
+                && (int) $requests->getCollection()->first()->id === $firstId);
+
+        $this->get('/borrowing?q='.rawurlencode('Người dùng borrower'))
+            ->assertOk()
+            ->assertViewHas('requests', fn ($requests) => $requests->total() === 3);
+
+        $fromDate = $from->copy()->tz('Asia/Ho_Chi_Minh')->toDateString();
+        $toDate = $to->copy()->tz('Asia/Ho_Chi_Minh')->toDateString();
+        $this->get('/borrowing?from='.$fromDate.'&to='.$toDate)
+            ->assertOk()
+            ->assertViewHas('requests', function ($requests) use ($firstId, $lastId, $outsideId) {
+                $ids = $requests->getCollection()->pluck('id');
+                return $requests->total() === 2
+                    && $ids->contains($firstId)
+                    && $ids->contains($lastId)
+                    && !$ids->contains($outsideId);
+            });
+    }
+
+    public function test_status_counts_and_returned_filter_use_confirmed_return_records(): void
+    {
+        $this->createBorrowRequest($this->borrower->id);
+        $this->createBorrowRequest($this->borrower->id, status: 'approved');
+
+        $activeId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over');
+        $activeHandoverId = $this->createHandover($activeId, $this->borrower->id);
+        DB::table('return_records')->insert([
+            'handover_id' => $activeHandoverId,
+            'requested_by' => $this->borrower->id,
+            'requested_at' => now('UTC'),
+            'received_by' => null,
+            'received_at' => null,
+            'status' => 'requested',
+        ]);
+
+        $overdueId = $this->createBorrowRequest(
+            $this->borrower->id,
+            status: 'handed_over',
+            dueAt: now('UTC')->subHour()
+        );
+        $this->createHandover($overdueId, $this->borrower->id);
+
+        $returnedId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over');
+        $returnedHandoverId = $this->createHandover($returnedId, $this->borrower->id);
+        DB::table('return_records')->insert([
+            'handover_id' => $returnedHandoverId,
+            'requested_by' => $this->borrower->id,
+            'requested_at' => now('UTC')->subMinute(),
+            'received_by' => $this->staff->id,
+            'received_at' => now('UTC'),
+            'status' => 'confirmed',
+        ]);
+
+        $this->actingAs($this->borrower)
+            ->get('/borrowing?status=returned')
+            ->assertOk()
+            ->assertSee('Đã hoàn trả')
+            ->assertViewHas('requests', fn ($requests) => $requests->total() === 1
+                && (int) $requests->getCollection()->first()->id === $returnedId)
+            ->assertViewHas('pendingCount', 1)
+            ->assertViewHas('approvedCount', 1)
+            ->assertViewHas('activeCount', 1)
+            ->assertViewHas('returnedCount', 1)
+            ->assertViewHas('overdueCount', 1);
+
+        $this->get('/borrowing?status=handed_over')
+            ->assertOk()
+            ->assertViewHas('requests', fn ($requests) => $requests->total() === 1
+                && (int) $requests->getCollection()->first()->id === $activeId);
+
+        $this->get('/borrowing?status=overdue')
+            ->assertOk()
+            ->assertViewHas('requests', fn ($requests) => $requests->total() === 1
+                && (int) $requests->getCollection()->first()->id === $overdueId);
+    }
+
+    public function test_overdue_filter_respects_on_time_return_requests_and_confirmation(): void
+    {
+        $now = now('UTC');
+        $unrequestedOverdueId = $this->createBorrowRequest(
+            $this->borrower->id,
+            status: 'handed_over',
+            dueAt: $now->copy()->subHours(3)
+        );
+        $this->createHandover($unrequestedOverdueId, $this->borrower->id);
+
+        $onTimePendingId = $this->createBorrowRequest(
+            $this->borrower->id,
+            status: 'handed_over',
+            dueAt: $now->copy()->subHours(2)
+        );
+        $onTimeHandoverId = $this->createHandover($onTimePendingId, $this->borrower->id);
+        $onTimeReturnId = $this->createReturnRequest($onTimeHandoverId);
+        DB::table('return_records')->where('id', $onTimeReturnId)->update([
+            'requested_at' => $now->copy()->subHours(2)->subMinute(),
+        ]);
+
+        $latePendingId = $this->createBorrowRequest(
+            $this->borrower->id,
+            status: 'handed_over',
+            dueAt: $now->copy()->subHours(2)
+        );
+        $lateHandoverId = $this->createHandover($latePendingId, $this->borrower->id);
+        $lateReturnId = $this->createReturnRequest($lateHandoverId);
+        DB::table('return_records')->where('id', $lateReturnId)->update([
+            'requested_at' => $now->copy()->subHours(2)->addMinute(),
+        ]);
+
+        $confirmedOverdueId = $this->createBorrowRequest(
+            $this->borrower->id,
+            status: 'handed_over',
+            dueAt: $now->copy()->subHours(4)
+        );
+        $confirmedHandoverId = $this->createHandover($confirmedOverdueId, $this->borrower->id);
+        $confirmedReturnId = $this->createReturnRequest($confirmedHandoverId);
+        DB::table('return_records')->where('id', $confirmedReturnId)->update([
+            'received_by' => $this->staff->id,
+            'received_at' => $now,
+            'status' => 'confirmed',
+        ]);
+
+        $this->actingAs($this->staff)
+            ->get('/borrowing?status=overdue')
+            ->assertOk()
+            ->assertViewHas('overdueCount', 2)
+            ->assertViewHas('onTimePendingReturnCount', 1)
+            ->assertViewHas('requests', fn ($requests) => $requests->total() === 2
+                && $requests->getCollection()->pluck('id')->contains($unrequestedOverdueId)
+                && $requests->getCollection()->pluck('id')->contains($latePendingId)
+                && !$requests->getCollection()->pluck('id')->contains($onTimePendingId)
+                && !$requests->getCollection()->pluck('id')->contains($confirmedOverdueId))
+            ->assertSee('Quá hạn')
+            ->assertSee(route('borrowing.show', $latePendingId));
+
+        $this->get(route('borrowing.show', $onTimePendingId))
+            ->assertOk()
+            ->assertSee('Yêu cầu trả đã gửi đúng hạn')
+            ->assertSee('chưa tính quá hạn');
+    }
+
+    public function test_borrowing_list_is_paginated_and_keeps_search_filters(): void
+    {
+        $from = now('UTC')->subYear()->toDateString();
+        for ($i = 0; $i < 16; $i++) {
+            $this->createBorrowRequest($this->borrower->id, now('UTC')->addSeconds($i));
+        }
+
+        $this->actingAs($this->borrower)
+            ->get('/borrowing?q=borrower&from='.$from.'&page=1')
+            ->assertOk()
+            ->assertViewHas('requests', function ($requests) use ($from) {
+                $nextPageUrl = $requests->url(2);
+                return $requests->total() === 16
+                    && $requests->count() === 15
+                    && $requests->currentPage() === 1
+                    && str_contains($nextPageUrl, 'q=borrower')
+                    && str_contains($nextPageUrl, 'from='.$from);
+            });
+
+        $this->get('/borrowing?q=borrower&from='.$from.'&page=2')
+            ->assertOk()
+            ->assertViewHas('requests', fn ($requests) => $requests->total() === 16
+                && $requests->count() === 1
+                && $requests->currentPage() === 2);
+    }
+
+    public function test_borrower_detail_url_is_scoped_but_staff_can_view_other_borrowers(): void
+    {
+        $ownRequestId = $this->createBorrowRequest($this->borrower->id);
+        $otherBorrower = $this->user('borrower');
+        $otherRequestId = $this->createBorrowRequest($otherBorrower->id);
+
+        $this->actingAs($this->borrower)
+            ->get('/borrowing/'.$ownRequestId)
+            ->assertOk()
+            ->assertSee('Chi tiết phiếu mượn')
+            ->assertSee('Thiết bị kiểm thử')
+            ->assertSee('Phòng thử nghiệm / Tủ thử nghiệm');
+
+        $this->get('/borrowing/'.$otherRequestId)->assertNotFound();
+        $this->actingAs($this->staff)->get('/borrowing/'.$otherRequestId)->assertOk();
+    }
+
+    public function test_detail_displays_handover_return_and_request_activity_history(): void
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over');
+        $handoverId = $this->createHandover($requestId, $this->borrower->id);
+        $requestItemId = DB::table('borrow_request_items')
+            ->where('request_id', $requestId)
+            ->value('id');
+        $handoverItemId = DB::table('handover_items')->insertGetId([
+            'handover_id' => $handoverId,
+            'request_item_id' => $requestItemId,
+            'source_balance_id' => $this->balanceId,
+            'quantity' => 1,
+            'condition_at_handover' => 'Tốt, đầy đủ phụ kiện',
+        ]);
+        $returnRecordId = DB::table('return_records')->insertGetId([
+            'handover_id' => $handoverId,
+            'requested_by' => $this->borrower->id,
+            'requested_at' => now('UTC')->subMinutes(5),
+            'received_by' => $this->staff->id,
+            'received_at' => now('UTC'),
+            'status' => 'confirmed',
+        ]);
+        DB::table('return_items')->insert([
+            'return_record_id' => $returnRecordId,
+            'handover_item_id' => $handoverItemId,
+            'good_quantity' => 1,
+            'damaged_quantity' => 0,
+            'missing_quantity' => 0,
+            'destination_location_id' => $this->locationId,
+        ]);
+        DB::table('activity_logs')->insert([
+            [
+                'actor_id' => $this->borrower->id,
+                'subject_type' => 'borrow_request',
+                'subject_id' => $requestId,
+                'action' => 'submit',
+                'details_json' => json_encode(['purpose' => 'practice'], JSON_THROW_ON_ERROR),
+                'happened_at' => now('UTC')->subMinutes(10),
+            ],
+            [
+                'actor_id' => $this->staff->id,
+                'subject_type' => 'handover',
+                'subject_id' => $handoverId,
+                'action' => 'handover',
+                'details_json' => null,
+                'happened_at' => now('UTC')->subMinutes(5),
+            ],
+            [
+                'actor_id' => $this->staff->id,
+                'subject_type' => 'return_record',
+                'subject_id' => $returnRecordId,
+                'action' => 'return',
+                'details_json' => null,
+                'happened_at' => now('UTC'),
+            ],
+        ]);
+
+        $this->actingAs($this->borrower)
+            ->get('/borrowing/'.$requestId)
+            ->assertOk()
+            ->assertSee('Đã hoàn trả')
+            ->assertSee('Tốt, đầy đủ phụ kiện')
+            ->assertSee('Đã xác nhận trả')
+            ->assertSee('Người dùng staff')
+            ->assertSee('Vị trí nhập lại')
+            ->assertSee('Gửi phiếu')
+            ->assertSee('Bàn giao thiết bị')
+            ->assertSee('Xử lý trả thiết bị')
+            ->assertSee('purpose: practice');
+    }
+
+    public function test_borrower_can_submit_multi_item_request_without_stock_decrement(): void
+    {
+        $secondEquipmentId = DB::table('equipment_types')->insertGetId([
+            'code' => 'TB-'.strtoupper((string) Str::ulid()),
+            'name' => 'Thiết bị thứ hai',
+            'qr_code' => (string) Str::ulid(),
+        ]);
+        DB::table('stock_balances')->insert([
+            'equipment_type_id' => $secondEquipmentId,
+            'location_id' => $this->locationId,
+            'physical_condition' => 'good',
+            'use_state' => 'ready',
+            'quantity' => 3,
+        ]);
+
+        $this->actingAs($this->borrower)
+            ->get('/borrowing/create')
+            ->assertOk()
+            ->assertSee('Đăng ký mượn thiết bị')
+            ->assertViewHas('availability', fn ($availability) => $availability[$this->equipmentTypeId.':'.$this->locationId] === 1
+                && $availability[$secondEquipmentId.':'.$this->locationId] === 3);
+
+        $payload = $this->borrowingPayload([
+            [
+                'equipment_type_id' => $this->equipmentTypeId,
+                'source_location_id' => $this->locationId,
+                'quantity' => 1,
+            ],
+            [
+                'equipment_type_id' => $secondEquipmentId,
+                'source_location_id' => $this->locationId,
+                'quantity' => 2,
+            ],
+        ]);
+        $payload['purpose'] = 'teaching';
+        $payload['borrower_id'] = $this->staff->id;
+
+        $this->post('/borrowing', $payload)
+            ->assertRedirect(route('borrowing.index'))
+            ->assertSessionHas('status', 'Đã gửi phiếu đăng ký mượn thiết bị.');
+
+        $borrowRequest = DB::table('borrow_requests')->where('borrower_id', $this->borrower->id)->first();
+        $this->assertNotNull($borrowRequest);
+        $this->assertSame('submitted', $borrowRequest->status);
+        $this->assertSame('teaching', $borrowRequest->purpose);
+        $this->assertNotNull($borrowRequest->purpose_confirmed_at);
+        $this->assertSame(
+            $payload['pickup_at'],
+            Carbon::parse($borrowRequest->pickup_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('Y-m-d\TH:i')
+        );
+        $this->assertSame($this->borrower->id, (int) $borrowRequest->borrower_id);
+        $this->assertEqualsCanonicalizing(
+            [
+                $this->equipmentTypeId.':'.$this->locationId.':1',
+                $secondEquipmentId.':'.$this->locationId.':2',
+            ],
+            DB::table('borrow_request_items')
+                ->where('request_id', $borrowRequest->id)
+                ->get()
+                ->map(fn ($item) => $item->equipment_type_id.':'.$item->source_location_id.':'.$item->quantity)
+                ->all()
+        );
+        $this->assertSame(1, (int) DB::table('stock_balances')
+            ->where('equipment_type_id', $this->equipmentTypeId)
+            ->where('location_id', $this->locationId)
+            ->value('quantity'));
+        $this->assertSame(3, (int) DB::table('stock_balances')
+            ->where('equipment_type_id', $secondEquipmentId)
+            ->where('location_id', $this->locationId)
+            ->value('quantity'));
+    }
+
+    public function test_borrowing_form_issues_token_and_validation_retry_keeps_it(): void
+    {
+        $form = $this->actingAs($this->borrower)->get('/borrowing/create')->assertOk();
+        $token = $form->viewData('token');
+        self::assertTrue(Str::isUlid($token));
+        $nextForm = $this->get('/borrowing/create')->assertOk();
+        self::assertNotSame($token, $nextForm->viewData('token'));
+
+        $payload = $this->borrowingPayload([[
+            'equipment_type_id' => $this->equipmentTypeId,
+            'source_location_id' => $this->locationId,
+            'quantity' => 2,
+        ]]);
+        $payload['token'] = $token;
+
+        $this->from('/borrowing/create')
+            ->post('/borrowing', $payload)
+            ->assertRedirect('/borrowing/create')
+            ->assertSessionHasErrors('items.0.quantity');
+        $this->get('/borrowing/create')
+            ->assertOk()
+            ->assertViewHas('token', $token);
+
+        $payload['items'][0]['quantity'] = 1;
+        $this->post('/borrowing', $payload)
+            ->assertRedirect(route('borrowing.index'))
+            ->assertSessionHas('status', 'Đã gửi phiếu đăng ký mượn thiết bị.');
+
+        self::assertSame(1, DB::table('borrow_requests')->where('borrower_id', $this->borrower->id)->count());
+        self::assertSame(1, DB::table('borrow_request_items')->count());
+    }
+
+    public function test_replaying_same_borrow_submission_token_creates_one_request_and_item(): void
+    {
+        $payload = $this->borrowingPayload([[
+            'equipment_type_id' => $this->equipmentTypeId,
+            'source_location_id' => $this->locationId,
+            'quantity' => 1,
+        ]]);
+        $this->actingAs($this->borrower)
+            ->post('/borrowing', $payload)
+            ->assertRedirect(route('borrowing.index'));
+
+        $requestId = (int) DB::table('activity_logs')
+            ->where('actor_id', $this->borrower->id)
+            ->where('subject_type', 'borrow_request')
+            ->where('action', 'submit')
+            ->where('details_json->token', strtoupper($payload['token']))
+            ->value('subject_id');
+        self::assertGreaterThan(0, $requestId);
+
+        $this->post('/borrowing', $payload)
+            ->assertRedirect(route('borrowing.show', $requestId))
+            ->assertSessionHas('status', 'Yêu cầu này đã được ghi nhận trước đó.');
+
+        self::assertSame(1, DB::table('borrow_requests')->where('borrower_id', $this->borrower->id)->count());
+        self::assertSame(1, DB::table('borrow_request_items')->where('request_id', $requestId)->count());
+        self::assertSame(1, DB::table('activity_logs')
+            ->where('actor_id', $this->borrower->id)
+            ->where('subject_type', 'borrow_request')
+            ->where('action', 'submit')
+            ->where('details_json->token', strtoupper($payload['token']))
+            ->count());
+    }
+
+    public function test_borrow_submission_uses_user_row_lock_and_repeated_post_remains_idempotent(): void
+    {
+        $queries = [];
+        DB::listen(function ($query) use (&$queries) {
+            $queries[] = strtolower($query->sql);
+        });
+
+        $payload = $this->borrowingPayload([[
+            'equipment_type_id' => $this->equipmentTypeId,
+            'source_location_id' => $this->locationId,
+            'quantity' => 1,
+        ]]);
+        $this->actingAs($this->borrower)
+            ->post('/borrowing', $payload)
+            ->assertRedirect(route('borrowing.index'));
+        $this->post('/borrowing', $payload)->assertRedirect();
+
+        self::assertTrue(collect($queries)->contains(fn ($sql) =>
+            str_contains($sql, 'from `users`') && str_contains($sql, 'for update')
+        ), 'Submission must lock the borrower row to serialize concurrent requests using the same token.');
+        self::assertSame(1, DB::table('borrow_requests')->where('borrower_id', $this->borrower->id)->count());
+        self::assertSame(1, DB::table('borrow_request_items')->count());
+    }
+
+    public function test_same_borrow_token_with_changed_payload_is_rejected_without_overwriting_request(): void
+    {
+        $payload = $this->borrowingPayload([[
+            'equipment_type_id' => $this->equipmentTypeId,
+            'source_location_id' => $this->locationId,
+            'quantity' => 1,
+        ]]);
+        $this->actingAs($this->borrower)
+            ->post('/borrowing', $payload)
+            ->assertRedirect(route('borrowing.index'));
+        $originalRequest = DB::table('borrow_requests')->first();
+
+        $modifiedPayload = $payload;
+        $modifiedPayload['purpose'] = 'teaching';
+        $this->post('/borrowing', $modifiedPayload)
+            ->assertRedirect(route('borrowing.create'))
+            ->assertSessionHasErrors('token');
+
+        $freshForm = $this->get('/borrowing/create')->assertOk();
+        self::assertNotSame($payload['token'], $freshForm->viewData('token'));
+        self::assertSame(1, DB::table('borrow_requests')->count());
+        self::assertSame('practice', DB::table('borrow_requests')->where('id', $originalRequest->id)->value('purpose'));
+        self::assertSame(1, DB::table('borrow_request_items')->count());
+    }
+
+    public function test_independent_borrow_submissions_with_distinct_tokens_create_distinct_requests(): void
+    {
+        $payload = $this->borrowingPayload([[
+            'equipment_type_id' => $this->equipmentTypeId,
+            'source_location_id' => $this->locationId,
+            'quantity' => 1,
+        ]]);
+        $secondPayload = $payload;
+        $secondPayload['token'] = (string) Str::ulid();
+
+        $this->actingAs($this->borrower)
+            ->post('/borrowing', $payload)
+            ->assertRedirect(route('borrowing.index'));
+        $this->post('/borrowing', $secondPayload)
+            ->assertRedirect(route('borrowing.index'));
+
+        self::assertSame(2, DB::table('borrow_requests')->where('borrower_id', $this->borrower->id)->count());
+        self::assertSame(2, DB::table('borrow_request_items')->count());
+        self::assertSame(2, DB::table('activity_logs')
+            ->where('actor_id', $this->borrower->id)
+            ->where('subject_type', 'borrow_request')
+            ->where('action', 'submit')
+            ->count());
+    }
+
+    public function test_store_rejects_duplicate_rows_and_requests_over_available_stock(): void
+    {
+        DB::table('stock_balances')->insert([
+            'equipment_type_id' => $this->equipmentTypeId,
+            'location_id' => $this->locationId,
+            'physical_condition' => 'damaged',
+            'use_state' => 'blocked',
+            'quantity' => 5,
+        ]);
+        $line = [
+            'equipment_type_id' => $this->equipmentTypeId,
+            'source_location_id' => $this->locationId,
+            'quantity' => 1,
+        ];
+        $this->actingAs($this->borrower)
+            ->get('/borrowing/create')
+            ->assertViewHas('availability', fn ($availability) => $availability[$this->equipmentTypeId.':'.$this->locationId] === 1);
+
+        $duplicatePayload = $this->borrowingPayload([$line, $line]);
+        $this->post('/borrowing', $duplicatePayload)
+            ->assertSessionHasErrors('items.1.source_location_id');
+
+        $excessPayload = $this->borrowingPayload([array_replace($line, ['quantity' => 2])]);
+        $this->post('/borrowing', $excessPayload)
+            ->assertSessionHasErrors('items.0.quantity');
+
+        $invalidPayload = $this->borrowingPayload([$line]);
+        $invalidPayload['purpose'] = 'other';
+        $invalidPayload['due_at'] = $invalidPayload['pickup_at'];
+        $this->post('/borrowing', $invalidPayload)
+            ->assertSessionHasErrors(['purpose', 'due_at']);
+
+        DB::table('equipment_types')->where('id', $this->equipmentTypeId)->update(['is_active' => false]);
+        $this->post('/borrowing', $this->borrowingPayload([$line]))
+            ->assertSessionHasErrors('items');
+        DB::table('equipment_types')->where('id', $this->equipmentTypeId)->update(['is_active' => true]);
+        DB::table('locations')->where('id', $this->locationId)->update(['is_active' => false]);
+        $this->post('/borrowing', $this->borrowingPayload([$line]))
+            ->assertSessionHasErrors('items');
+
+        $this->assertSame(0, DB::table('borrow_requests')
+            ->where('borrower_id', $this->borrower->id)
+            ->count());
+    }
+
+    public function test_staff_can_approve_submitted_request_and_audit_without_changing_stock(): void
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id);
+        $initialQuantity = (int) DB::table('stock_balances')->where('id', $this->balanceId)->value('quantity');
+
+        $this->actingAs($this->staff)
+            ->from(route('borrowing.show', $requestId))
+            ->post(route('borrowing.approve', $requestId))
+            ->assertRedirect(route('borrowing.show', $requestId))
+            ->assertSessionHas('status');
+
+        $borrowRequest = DB::table('borrow_requests')->where('id', $requestId)->first();
+        $this->assertSame('approved', $borrowRequest->status);
+        $this->assertSame($this->staff->id, (int) $borrowRequest->reviewed_by);
+        $this->assertNotNull($borrowRequest->reviewed_at);
+        $this->assertSame($initialQuantity, (int) DB::table('stock_balances')->where('id', $this->balanceId)->value('quantity'));
+        $this->assertDatabaseHas('activity_logs', [
+            'actor_id' => $this->staff->id,
+            'subject_type' => 'borrow_request',
+            'subject_id' => $requestId,
+            'action' => 'approve',
+        ]);
+
+        $this->from(route('borrowing.show', $requestId))
+            ->post(route('borrowing.approve', $requestId))
+            ->assertRedirect(route('borrowing.show', $requestId))
+            ->assertSessionHasErrors('request');
+        $this->assertSame(1, DB::table('activity_logs')
+            ->where('subject_type', 'borrow_request')
+            ->where('subject_id', $requestId)
+            ->where('action', 'approve')
+            ->count());
+    }
+
+    public function test_approval_rejects_overlapping_demand_beyond_peak_ready_stock(): void
+    {
+        DB::table('stock_balances')->where('id', $this->balanceId)->update(['quantity' => 2]);
+        $pickupAt = now('UTC')->addDay()->startOfHour();
+        $this->createBorrowRequest(
+            $this->borrower->id,
+            status: 'approved',
+            dueAt: $pickupAt->copy()->addHours(2),
+            pickupAt: $pickupAt
+        );
+        $this->createBorrowRequest(
+            $this->borrower->id,
+            status: 'approved',
+            dueAt: $pickupAt->copy()->addHours(2),
+            pickupAt: $pickupAt
+        );
+        $requestId = $this->createBorrowRequest(
+            $this->borrower->id,
+            dueAt: $pickupAt->copy()->addHours(2),
+            pickupAt: $pickupAt
+        );
+
+        $this->actingAs($this->staff)
+            ->from(route('borrowing.show', $requestId))
+            ->post(route('borrowing.approve', $requestId))
+            ->assertRedirect(route('borrowing.show', $requestId))
+            ->assertSessionHasErrors('request');
+
+        $this->assertSame('submitted', DB::table('borrow_requests')->where('id', $requestId)->value('status'));
+        $this->assertSame(0, DB::table('activity_logs')
+            ->where('subject_type', 'borrow_request')
+            ->where('subject_id', $requestId)
+            ->count());
+    }
+
+    public function test_approval_uses_peak_overlap_and_allows_touching_time_intervals(): void
+    {
+        DB::table('stock_balances')->where('id', $this->balanceId)->update(['quantity' => 2]);
+        $pickupAt = now('UTC')->addDay()->startOfHour();
+        $this->createBorrowRequest(
+            $this->borrower->id,
+            status: 'approved',
+            dueAt: $pickupAt->copy()->addHour(),
+            pickupAt: $pickupAt
+        );
+        $this->createBorrowRequest(
+            $this->borrower->id,
+            status: 'approved',
+            dueAt: $pickupAt->copy()->addHours(2),
+            pickupAt: $pickupAt->copy()->addHour()
+        );
+        $requestId = $this->createBorrowRequest(
+            $this->borrower->id,
+            dueAt: $pickupAt->copy()->addHours(2),
+            pickupAt: $pickupAt
+        );
+
+        $this->actingAs($this->staff)
+            ->from(route('borrowing.show', $requestId))
+            ->post(route('borrowing.approve', $requestId))
+            ->assertRedirect(route('borrowing.show', $requestId))
+            ->assertSessionHas('status');
+
+        $this->assertSame('approved', DB::table('borrow_requests')->where('id', $requestId)->value('status'));
+    }
+
+    public function test_rejection_requires_a_reason_and_records_review_and_activity(): void
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id);
+
+        $this->actingAs($this->staff)
+            ->from(route('borrowing.show', $requestId))
+            ->post(route('borrowing.reject', $requestId))
+            ->assertRedirect(route('borrowing.show', $requestId))
+            ->assertSessionHasErrors('rejection_reason');
+
+        $this->post(route('borrowing.reject', $requestId), ['rejection_reason' => 'Thiết bị không còn phù hợp.'])
+            ->assertRedirect(route('borrowing.show', $requestId))
+            ->assertSessionHas('status');
+
+        $borrowRequest = DB::table('borrow_requests')->where('id', $requestId)->first();
+        $this->assertSame('rejected', $borrowRequest->status);
+        $this->assertSame('Thiết bị không còn phù hợp.', $borrowRequest->rejection_reason);
+        $this->assertSame($this->staff->id, (int) $borrowRequest->reviewed_by);
+        $this->assertNotNull($borrowRequest->reviewed_at);
+        $this->assertDatabaseHas('activity_logs', [
+            'actor_id' => $this->staff->id,
+            'subject_type' => 'borrow_request',
+            'subject_id' => $requestId,
+            'action' => 'reject',
+        ]);
+
+        $this->from(route('borrowing.show', $requestId))
+            ->post(route('borrowing.reject', $requestId), ['rejection_reason' => 'Lý do khác.'])
+            ->assertRedirect(route('borrowing.show', $requestId))
+            ->assertSessionHasErrors('request');
+    }
+
+    public function test_cancellation_obeys_owner_staff_and_handover_rules(): void
+    {
+        $ownRequestId = $this->createBorrowRequest($this->borrower->id);
+        $this->actingAs($this->borrower)
+            ->from(route('borrowing.show', $ownRequestId))
+            ->post(route('borrowing.cancel', $ownRequestId))
+            ->assertRedirect(route('borrowing.show', $ownRequestId))
+            ->assertSessionHas('status');
+        $this->assertSame('cancelled', DB::table('borrow_requests')->where('id', $ownRequestId)->value('status'));
+        $this->assertDatabaseHas('activity_logs', [
+            'actor_id' => $this->borrower->id,
+            'subject_type' => 'borrow_request',
+            'subject_id' => $ownRequestId,
+            'action' => 'cancel',
+        ]);
+        $this->from(route('borrowing.show', $ownRequestId))
+            ->post(route('borrowing.cancel', $ownRequestId))
+            ->assertRedirect(route('borrowing.show', $ownRequestId))
+            ->assertSessionHasErrors('request');
+
+        $approvedRequestId = $this->createBorrowRequest($this->borrower->id, status: 'approved');
+        $this->actingAs($this->borrower)
+            ->from(route('borrowing.show', $approvedRequestId))
+            ->post(route('borrowing.cancel', $approvedRequestId))
+            ->assertRedirect(route('borrowing.show', $approvedRequestId))
+            ->assertSessionHasErrors('request');
+        $this->assertSame('approved', DB::table('borrow_requests')->where('id', $approvedRequestId)->value('status'));
+
+        $this->actingAs($this->staff)
+            ->from(route('borrowing.show', $approvedRequestId))
+            ->post(route('borrowing.cancel', $approvedRequestId))
+            ->assertRedirect(route('borrowing.show', $approvedRequestId))
+            ->assertSessionHas('status');
+        $this->assertSame('cancelled', DB::table('borrow_requests')->where('id', $approvedRequestId)->value('status'));
+
+        $otherBorrower = $this->user('borrower');
+        $otherRequestId = $this->createBorrowRequest($otherBorrower->id);
+        $this->actingAs($this->borrower)
+            ->post(route('borrowing.cancel', $otherRequestId))
+            ->assertNotFound();
+
+        $handedOverRequestId = $this->createBorrowRequest($this->borrower->id, status: 'approved');
+        $this->createHandover($handedOverRequestId, $this->borrower->id);
+        $this->actingAs($this->staff)
+            ->from(route('borrowing.show', $handedOverRequestId))
+            ->post(route('borrowing.cancel', $handedOverRequestId))
+            ->assertRedirect(route('borrowing.show', $handedOverRequestId))
+            ->assertSessionHasErrors('request');
+        $this->assertSame('approved', DB::table('borrow_requests')->where('id', $handedOverRequestId)->value('status'));
+    }
+
+    public function test_staff_handover_updates_request_stock_movement_and_equipment_stock(): void
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'approved');
+        $requestItem = DB::table('borrow_request_items')->where('request_id', $requestId)->first();
+        $payload = [
+            'items' => [[
+                'request_item_id' => $requestItem->id,
+                'condition_at_handover' => 'Tốt, đầy đủ phụ kiện.',
+            ]],
+        ];
+
+        $this->actingAs($this->staff)
+            ->get(route('borrowing.handover.create', $requestId))
+            ->assertOk()
+            ->assertSee($this->borrower->full_name)
+            ->assertSee('Tồn tốt, sẵn sàng hiện tại');
+
+        $this->post(route('borrowing.handover.store', $requestId), $payload)
+            ->assertRedirect(route('borrowing.show', $requestId))
+            ->assertSessionHas('status');
+
+        $handover = DB::table('handovers')->where('request_id', $requestId)->first();
+        $this->assertNotNull($handover);
+        $this->assertSame($this->staff->id, (int) $handover->handed_by);
+        $this->assertSame($this->borrower->id, (int) $handover->received_by);
+        $this->assertSame('handed_over', $handover->status);
+        $this->assertNotNull($handover->handed_at);
+
+        $handoverItem = DB::table('handover_items')->where('handover_id', $handover->id)->first();
+        $this->assertSame((int) $requestItem->id, (int) $handoverItem->request_item_id);
+        $this->assertSame($this->balanceId, (int) $handoverItem->source_balance_id);
+        $this->assertSame(1, (int) $handoverItem->quantity);
+        $this->assertSame('Tốt, đầy đủ phụ kiện.', $handoverItem->condition_at_handover);
+        $this->assertSame('handed_over', DB::table('borrow_requests')->where('id', $requestId)->value('status'));
+        $this->assertSame(0, (int) DB::table('stock_balances')->where('id', $this->balanceId)->value('quantity'));
+
+        $this->assertDatabaseHas('stock_movements', [
+            'from_balance_id' => $this->balanceId,
+            'to_balance_id' => null,
+            'quantity' => 1,
+            'event_kind' => 'handover',
+            'handover_item_id' => $handoverItem->id,
+            'actor_id' => $this->staff->id,
+            'idempotency_key' => 'handover-'.$handoverItem->id,
+        ]);
+        $this->assertDatabaseHas('activity_logs', [
+            'actor_id' => $this->staff->id,
+            'subject_type' => 'handover',
+            'subject_id' => $handover->id,
+            'action' => 'handover',
+        ]);
+
+        $equipmentStock = EquipmentStock::byLocation()
+            ->where('e.id', $this->equipmentTypeId)
+            ->where('l.id', $this->locationId)
+            ->first();
+        $this->assertSame(0, (int) $equipmentStock->on_site);
+        $this->assertSame(0, (int) $equipmentStock->ready);
+        $this->assertSame(1, (int) $equipmentStock->loaned);
+    }
+
+    public function test_approval_rechecks_equipment_location_and_room_activity(): void
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id);
+        DB::table('equipment_types')->where('id', $this->equipmentTypeId)->update(['is_active' => false]);
+        $this->actingAs($this->staff)
+            ->from(route('borrowing.show', $requestId))
+            ->post(route('borrowing.approve', $requestId))
+            ->assertRedirect(route('borrowing.show', $requestId))
+            ->assertSessionHasErrors('items');
+        self::assertSame('submitted', DB::table('borrow_requests')->where('id', $requestId)->value('status'));
+        DB::table('equipment_types')->where('id', $this->equipmentTypeId)->update(['is_active' => true]);
+
+        $requestId = $this->createBorrowRequest($this->borrower->id);
+        DB::table('locations')->where('id', $this->locationId)->update(['is_active' => false]);
+        $this->post(route('borrowing.approve', $requestId))
+            ->assertRedirect(route('borrowing.show', $requestId))
+            ->assertSessionHasErrors('items');
+        self::assertSame('submitted', DB::table('borrow_requests')->where('id', $requestId)->value('status'));
+        DB::table('locations')->where('id', $this->locationId)->update(['is_active' => true]);
+
+        $roomId = DB::table('locations')->where('id', $this->locationId)->value('room_id');
+        $requestId = $this->createBorrowRequest($this->borrower->id);
+        DB::table('rooms')->where('id', $roomId)->update(['is_active' => false]);
+        $this->post(route('borrowing.approve', $requestId))
+            ->assertRedirect(route('borrowing.show', $requestId))
+            ->assertSessionHasErrors('items');
+        self::assertSame('submitted', DB::table('borrow_requests')->where('id', $requestId)->value('status'));
+        self::assertSame(0, DB::table('activity_logs')
+            ->where('subject_type', 'borrow_request')
+            ->where('action', 'approve')
+            ->count());
+    }
+
+    public function test_handover_rechecks_active_equipment_location_and_room_after_approval(): void
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id);
+        $this->actingAs($this->staff)
+            ->post(route('borrowing.approve', $requestId))
+            ->assertRedirect(route('borrowing.show', $requestId))
+            ->assertSessionHas('status');
+        self::assertSame('approved', DB::table('borrow_requests')->where('id', $requestId)->value('status'));
+        self::assertSame(1, (int) DB::table('stock_balances')->where('id', $this->balanceId)->value('quantity'));
+
+        $requestItem = DB::table('borrow_request_items')->where('request_id', $requestId)->first();
+        $payload = ['items' => [[
+            'request_item_id' => $requestItem->id,
+            'condition_at_handover' => 'Tốt.',
+        ]]];
+
+        DB::table('equipment_types')->where('id', $this->equipmentTypeId)->update(['is_active' => false]);
+        $this->assertHandoverRejectedWithoutChanges($requestId, $payload, 'đã ngừng hoạt động');
+        DB::table('equipment_types')->where('id', $this->equipmentTypeId)->update(['is_active' => true]);
+
+        DB::table('locations')->where('id', $this->locationId)->update(['is_active' => false]);
+        $this->assertHandoverRejectedWithoutChanges($requestId, $payload, 'Vị trí');
+        DB::table('locations')->where('id', $this->locationId)->update(['is_active' => true]);
+
+        $roomId = DB::table('locations')->where('id', $this->locationId)->value('room_id');
+        DB::table('rooms')->where('id', $roomId)->update(['is_active' => false]);
+        $this->assertHandoverRejectedWithoutChanges($requestId, $payload, 'Phòng');
+    }
+
+    public function test_handover_rechecks_ready_stock_condition_and_quantity_after_approval(): void
+    {
+        $cases = [
+            ['physical_condition' => 'damaged', 'use_state' => 'blocked', 'quantity' => 1, 'message' => 'good/ready'],
+            ['physical_condition' => 'damaged', 'use_state' => 'maintenance', 'quantity' => 1, 'message' => 'good/ready'],
+            ['physical_condition' => 'good', 'use_state' => 'ready', 'quantity' => 0, 'message' => 'hiện còn: 0'],
+        ];
+
+        foreach ($cases as $case) {
+            $requestId = $this->createBorrowRequest($this->borrower->id, status: 'approved');
+            $requestItem = DB::table('borrow_request_items')->where('request_id', $requestId)->first();
+            $payload = ['items' => [[
+                'request_item_id' => $requestItem->id,
+                'condition_at_handover' => 'Tốt.',
+            ]]];
+            DB::table('stock_balances')->where('id', $this->balanceId)->update([
+                'physical_condition' => $case['physical_condition'],
+                'use_state' => $case['use_state'],
+                'quantity' => $case['quantity'],
+            ]);
+
+            $this->assertHandoverRejectedWithoutChanges($requestId, $payload, $case['message']);
+
+            DB::table('stock_balances')->where('id', $this->balanceId)->update([
+                'physical_condition' => 'good',
+                'use_state' => 'ready',
+                'quantity' => 1,
+            ]);
+        }
+    }
+
+    public function test_handover_is_atomic_when_one_of_multiple_equipment_types_is_inactive(): void
+    {
+        $secondEquipmentId = DB::table('equipment_types')->insertGetId([
+            'code' => 'TB-'.strtoupper((string) Str::ulid()),
+            'name' => 'Thiết bị thứ hai',
+            'qr_code' => (string) Str::ulid(),
+        ]);
+        $secondBalanceId = DB::table('stock_balances')->insertGetId([
+            'equipment_type_id' => $secondEquipmentId,
+            'location_id' => $this->locationId,
+            'physical_condition' => 'good',
+            'use_state' => 'ready',
+            'quantity' => 2,
+        ]);
+        $requestId = $this->createBorrowRequest($this->borrower->id);
+        $secondRequestItemId = DB::table('borrow_request_items')->insertGetId([
+            'request_id' => $requestId,
+            'equipment_type_id' => $secondEquipmentId,
+            'source_location_id' => $this->locationId,
+            'quantity' => 1,
+        ]);
+        $requestItems = DB::table('borrow_request_items')->where('request_id', $requestId)->orderBy('id')->get();
+        $payload = ['items' => $requestItems->map(fn ($item) => [
+            'request_item_id' => $item->id,
+            'condition_at_handover' => 'Tốt.',
+        ])->all()];
+        $this->actingAs($this->staff)
+            ->post(route('borrowing.approve', $requestId))
+            ->assertRedirect(route('borrowing.show', $requestId))
+            ->assertSessionHas('status');
+        self::assertSame('approved', DB::table('borrow_requests')->where('id', $requestId)->value('status'));
+
+        DB::table('equipment_types')->where('id', $secondEquipmentId)->update(['is_active' => false]);
+        $this->assertHandoverRejectedWithoutChanges($requestId, $payload, 'Thiết bị thứ hai');
+
+        self::assertSame(1, (int) DB::table('stock_balances')->where('id', $this->balanceId)->value('quantity'));
+        self::assertSame(2, (int) DB::table('stock_balances')->where('id', $secondBalanceId)->value('quantity'));
+        self::assertSame(2, DB::table('borrow_request_items')->where('request_id', $requestId)->count());
+        self::assertGreaterThan(0, $secondRequestItemId);
+    }
+
+    public function test_handover_rejects_insufficient_or_not_ready_stock_without_partial_changes(): void
+    {
+        $insufficientRequestId = $this->createBorrowRequest(
+            $this->borrower->id,
+            status: 'approved',
+            quantity: 2
+        );
+        $insufficientItemId = DB::table('borrow_request_items')
+            ->where('request_id', $insufficientRequestId)
+            ->value('id');
+
+        $this->actingAs($this->staff)
+            ->from(route('borrowing.handover.create', $insufficientRequestId))
+            ->post(route('borrowing.handover.store', $insufficientRequestId), [
+                'items' => [[
+                    'request_item_id' => $insufficientItemId,
+                    'condition_at_handover' => 'Tốt.',
+                ]],
+            ])
+            ->assertRedirect(route('borrowing.handover.create', $insufficientRequestId))
+            ->assertSessionHasErrors('items');
+
+        $this->assertSame('approved', DB::table('borrow_requests')->where('id', $insufficientRequestId)->value('status'));
+        $this->assertSame(1, (int) DB::table('stock_balances')->where('id', $this->balanceId)->value('quantity'));
+        $this->assertSame(0, DB::table('handovers')->where('request_id', $insufficientRequestId)->count());
+        $this->assertSame(0, DB::table('stock_movements')->where('event_kind', 'handover')->count());
+
+        DB::table('stock_balances')->where('id', $this->balanceId)->update(['use_state' => 'blocked']);
+        $notReadyRequestId = $this->createBorrowRequest($this->borrower->id, status: 'approved');
+        $notReadyItemId = DB::table('borrow_request_items')
+            ->where('request_id', $notReadyRequestId)
+            ->value('id');
+
+        $this->from(route('borrowing.handover.create', $notReadyRequestId))
+            ->post(route('borrowing.handover.store', $notReadyRequestId), [
+                'items' => [[
+                    'request_item_id' => $notReadyItemId,
+                    'condition_at_handover' => 'Tốt.',
+                ]],
+            ])
+            ->assertRedirect(route('borrowing.handover.create', $notReadyRequestId))
+            ->assertSessionHasErrors('items');
+
+        $this->assertSame('approved', DB::table('borrow_requests')->where('id', $notReadyRequestId)->value('status'));
+        $this->assertSame(1, (int) DB::table('stock_balances')->where('id', $this->balanceId)->value('quantity'));
+        $this->assertSame(0, DB::table('handovers')->count());
+        $this->assertSame(0, DB::table('stock_movements')->where('event_kind', 'handover')->count());
+    }
+
+    public function test_handover_cannot_be_repeated_or_requested_by_borrower(): void
+    {
+        $submittedRequestId = $this->createBorrowRequest($this->borrower->id);
+        $submittedItemId = DB::table('borrow_request_items')
+            ->where('request_id', $submittedRequestId)
+            ->value('id');
+        $this->actingAs($this->staff)
+            ->from(route('borrowing.show', $submittedRequestId))
+            ->post(route('borrowing.handover.store', $submittedRequestId), [
+                'items' => [[
+                    'request_item_id' => $submittedItemId,
+                    'condition_at_handover' => 'Tốt.',
+                ]],
+            ])
+            ->assertRedirect(route('borrowing.show', $submittedRequestId))
+            ->assertSessionHasErrors('request');
+        $this->assertSame('submitted', DB::table('borrow_requests')->where('id', $submittedRequestId)->value('status'));
+        $this->assertSame(0, DB::table('handovers')->where('request_id', $submittedRequestId)->count());
+
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'approved');
+        $requestItemId = DB::table('borrow_request_items')->where('request_id', $requestId)->value('id');
+        $payload = [
+            'items' => [[
+                'request_item_id' => $requestItemId,
+                'condition_at_handover' => 'Tốt.',
+            ]],
+        ];
+
+        $this->actingAs($this->borrower)
+            ->get(route('borrowing.handover.create', $requestId))
+            ->assertForbidden();
+        $this->post(route('borrowing.handover.store', $requestId), $payload)
+            ->assertForbidden();
+
+        $this->actingAs($this->staff)
+            ->post(route('borrowing.handover.store', $requestId), $payload)
+            ->assertRedirect(route('borrowing.show', $requestId))
+            ->assertSessionHas('status');
+        $this->from(route('borrowing.show', $requestId))
+            ->post(route('borrowing.handover.store', $requestId), $payload)
+            ->assertRedirect(route('borrowing.show', $requestId))
+            ->assertSessionHasErrors('request');
+
+        $this->assertSame(1, DB::table('handovers')->where('request_id', $requestId)->count());
+        $this->assertSame(1, DB::table('stock_movements')->where('event_kind', 'handover')->count());
+        $this->assertSame(0, (int) DB::table('stock_balances')->where('id', $this->balanceId)->value('quantity'));
+    }
+
+    private function assertHandoverRejectedWithoutChanges(int $requestId, array $payload, string $expectedMessage): void
+    {
+        $balancesBefore = DB::table('stock_balances')
+            ->orderBy('id')
+            ->get(['id', 'quantity'])
+            ->map(fn ($balance) => [(int) $balance->id, (int) $balance->quantity])
+            ->all();
+        $handoverCountBefore = DB::table('handovers')->count();
+        $handoverItemCountBefore = DB::table('handover_items')->count();
+        $movementCountBefore = DB::table('stock_movements')->where('event_kind', 'handover')->count();
+        $activityCountBefore = DB::table('activity_logs')
+            ->where('subject_type', 'handover')
+            ->where('action', 'handover')
+            ->count();
+
+        $this->actingAs($this->staff)
+            ->from(route('borrowing.handover.create', $requestId))
+            ->post(route('borrowing.handover.store', $requestId), $payload)
+            ->assertRedirect(route('borrowing.handover.create', $requestId))
+            ->assertSessionHasErrors('items');
+
+        $errors = session('errors')->getBag('default')->get('items');
+        self::assertStringContainsString($expectedMessage, implode(' ', $errors));
+        self::assertSame('approved', DB::table('borrow_requests')->where('id', $requestId)->value('status'));
+        self::assertSame($balancesBefore, DB::table('stock_balances')
+            ->orderBy('id')
+            ->get(['id', 'quantity'])
+            ->map(fn ($balance) => [(int) $balance->id, (int) $balance->quantity])
+            ->all());
+        self::assertSame($handoverCountBefore, DB::table('handovers')->count());
+        self::assertSame($handoverItemCountBefore, DB::table('handover_items')->count());
+        self::assertSame($movementCountBefore, DB::table('stock_movements')->where('event_kind', 'handover')->count());
+        self::assertSame($activityCountBefore, DB::table('activity_logs')
+            ->where('subject_type', 'handover')
+            ->where('action', 'handover')
+            ->count());
+    }
+
+    public function test_borrower_can_request_return_without_stock_change_and_staff_sees_queue(): void
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over');
+        $handoverId = $this->createHandover($requestId, $this->borrower->id);
+        $this->createHandoverItem($handoverId, $requestId);
+        $initialQuantity = (int) DB::table('stock_balances')->where('id', $this->balanceId)->value('quantity');
+
+        $this->actingAs($this->borrower)
+            ->get(route('borrowing.return.create', $requestId))
+            ->assertOk()
+            ->assertSee('Danh sách thiết bị đã nhận')
+            ->assertSee('Thiết bị kiểm thử')
+            ->assertSee('Tốt, đầy đủ phụ kiện');
+
+        $this->post(route('borrowing.return.store', $requestId), ['confirm_return' => '1'])
+            ->assertRedirect(route('borrowing.show', $requestId))
+            ->assertSessionHas('status');
+
+        $returnRecord = DB::table('return_records')->where('handover_id', $handoverId)->first();
+        $this->assertNotNull($returnRecord);
+        $this->assertSame($this->borrower->id, (int) $returnRecord->requested_by);
+        $this->assertNotNull($returnRecord->requested_at);
+        $this->assertSame('requested', $returnRecord->status);
+        $this->assertNull($returnRecord->received_by);
+        $this->assertNull($returnRecord->received_at);
+        $this->assertSame('handed_over', DB::table('borrow_requests')->where('id', $requestId)->value('status'));
+        $this->assertSame($initialQuantity, (int) DB::table('stock_balances')->where('id', $this->balanceId)->value('quantity'));
+        $this->assertDatabaseHas('activity_logs', [
+            'actor_id' => $this->borrower->id,
+            'subject_type' => 'return_record',
+            'subject_id' => $returnRecord->id,
+            'action' => 'return',
+        ]);
+
+        $this->get(route('borrowing.show', $requestId))
+            ->assertOk()
+            ->assertSee('Chờ tiếp nhận trả thiết bị')
+            ->assertDontSee('Yêu cầu trả thiết bị');
+        $this->actingAs($this->staff)
+            ->get(route('borrowing.index'))
+            ->assertOk()
+            ->assertSee('Yêu cầu trả chờ tiếp nhận')
+            ->assertSee('Thiết bị kiểm thử')
+            ->assertSee($this->borrower->full_name);
+        $this->actingAs($this->borrower)
+            ->get(route('borrowing.index'))
+            ->assertOk()
+            ->assertDontSee('Yêu cầu trả chờ tiếp nhận');
+    }
+
+    public function test_staff_can_request_return_on_behalf_of_the_borrower(): void
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over');
+        $handoverId = $this->createHandover($requestId, $this->borrower->id);
+        $this->createHandoverItem($handoverId, $requestId);
+
+        $this->actingAs($this->staff)
+            ->post(route('borrowing.return.store', $requestId), ['confirm_return' => '1'])
+            ->assertRedirect(route('borrowing.show', $requestId))
+            ->assertSessionHas('status');
+
+        $this->assertDatabaseHas('return_records', [
+            'handover_id' => $handoverId,
+            'requested_by' => $this->staff->id,
+            'status' => 'requested',
+        ]);
+    }
+
+    public function test_return_request_checks_owner_handover_state_and_confirmation(): void
+    {
+        $otherBorrower = $this->user('borrower');
+        $otherRequestId = $this->createBorrowRequest($otherBorrower->id, status: 'handed_over');
+        $otherHandoverId = $this->createHandover($otherRequestId, $otherBorrower->id);
+        $this->createHandoverItem($otherHandoverId, $otherRequestId);
+
+        $this->actingAs($this->borrower)
+            ->get(route('borrowing.return.create', $otherRequestId))
+            ->assertNotFound();
+        $this->post(route('borrowing.return.store', $otherRequestId), ['confirm_return' => '1'])
+            ->assertNotFound();
+        $this->assertSame(0, DB::table('return_records')->where('handover_id', $otherHandoverId)->count());
+
+        $submittedRequestId = $this->createBorrowRequest($this->borrower->id);
+        $this->post(route('borrowing.return.store', $submittedRequestId), ['confirm_return' => '1'])
+            ->assertRedirect(route('borrowing.show', $submittedRequestId))
+            ->assertSessionHasErrors('request');
+        $this->assertSame(0, DB::table('return_records')->count());
+
+        $handedOverRequestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over');
+        $handoverId = $this->createHandover($handedOverRequestId, $this->borrower->id);
+        $this->createHandoverItem($handoverId, $handedOverRequestId);
+        $this->from(route('borrowing.return.create', $handedOverRequestId))
+            ->post(route('borrowing.return.store', $handedOverRequestId), [])
+            ->assertRedirect(route('borrowing.return.create', $handedOverRequestId))
+            ->assertSessionHasErrors('confirm_return');
+        $this->assertSame(0, DB::table('return_records')->where('handover_id', $handoverId)->count());
+    }
+
+    public function test_return_request_cannot_be_duplicated_for_one_handover(): void
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over');
+        $handoverId = $this->createHandover($requestId, $this->borrower->id);
+        $this->createHandoverItem($handoverId, $requestId);
+
+        $this->actingAs($this->borrower)
+            ->post(route('borrowing.return.store', $requestId), ['confirm_return' => '1'])
+            ->assertRedirect(route('borrowing.show', $requestId))
+            ->assertSessionHas('status');
+        $this->from(route('borrowing.show', $requestId))
+            ->post(route('borrowing.return.store', $requestId), ['confirm_return' => '1'])
+            ->assertRedirect(route('borrowing.show', $requestId))
+            ->assertSessionHasErrors('request');
+
+        $this->assertSame(1, DB::table('return_records')->where('handover_id', $handoverId)->count());
+        $this->assertSame(1, DB::table('activity_logs')
+            ->where('subject_type', 'return_record')
+            ->where('subject_id', DB::table('return_records')->where('handover_id', $handoverId)->value('id'))
+            ->where('action', 'return')
+            ->count());
+    }
+
+    public function test_failed_return_activity_log_rolls_back_return_record(): void
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over');
+        $handoverId = $this->createHandover($requestId, $this->borrower->id);
+        $this->createHandoverItem($handoverId, $requestId);
+        $shouldFail = true;
+        DB::connection()->beforeExecuting(function (string $query) use (&$shouldFail) {
+            if ($shouldFail && str_contains($query, 'insert into `activity_logs`')) {
+                $shouldFail = false;
+                throw new \RuntimeException('Simulated return activity log failure');
+            }
+        });
+
+        $this->withoutExceptionHandling();
+        try {
+            $this->actingAs($this->borrower)->post(route('borrowing.return.store', $requestId), [
+                'confirm_return' => '1',
+            ]);
+            self::fail('Expected RuntimeException was not thrown.');
+        } catch (\RuntimeException $exception) {
+            self::assertSame('Simulated return activity log failure', $exception->getMessage());
+        }
+
+        $this->assertSame(0, DB::table('return_records')->where('handover_id', $handoverId)->count());
+        $this->assertSame(0, DB::table('activity_logs')
+            ->where('subject_type', 'return_record')
+            ->where('details_json->request_id', $requestId)
+            ->count());
+    }
+
+    public function test_staff_confirms_good_return_and_updates_stock_and_equipment_totals(): void
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over', quantity: 2);
+        $handoverId = $this->createHandover($requestId, $this->borrower->id);
+        $handoverItemId = $this->createHandoverItem($handoverId, $requestId, quantity: 2);
+        DB::table('stock_balances')->where('id', $this->balanceId)->update(['quantity' => 0]);
+        $returnRecordId = $this->createReturnRequest($handoverId);
+        $payload = [
+            'items' => [[
+                'handover_item_id' => $handoverItemId,
+                'good_quantity' => 2,
+                'damaged_quantity' => 0,
+                'missing_quantity' => 0,
+                'destination_location_id' => $this->locationId,
+            ]],
+        ];
+
+        $this->actingAs($this->staff)
+            ->get(route('borrowing.return.receive.create', $requestId))
+            ->assertOk()
+            ->assertSee('Số lượng đã bàn giao')
+            ->assertSee('Tiếp nhận trả');
+        $this->post(route('borrowing.return.receive.store', $requestId), $payload)
+            ->assertRedirect(route('borrowing.show', $requestId))
+            ->assertSessionHas('status');
+
+        $this->assertDatabaseHas('return_records', [
+            'id' => $returnRecordId,
+            'status' => 'confirmed',
+            'received_by' => $this->staff->id,
+        ]);
+        self::assertNotNull(DB::table('return_records')->where('id', $returnRecordId)->value('received_at'));
+        $returnItem = DB::table('return_items')->where('return_record_id', $returnRecordId)->first();
+        self::assertSame($handoverItemId, (int) $returnItem->handover_item_id);
+        self::assertSame(2, (int) $returnItem->good_quantity);
+        self::assertSame(0, (int) $returnItem->damaged_quantity);
+        self::assertSame(0, (int) $returnItem->missing_quantity);
+        self::assertSame($this->locationId, (int) $returnItem->destination_location_id);
+        self::assertSame(2, (int) DB::table('stock_balances')->where('id', $this->balanceId)->value('quantity'));
+        $this->assertDatabaseHas('stock_movements', [
+            'from_balance_id' => null,
+            'to_balance_id' => $this->balanceId,
+            'quantity' => 2,
+            'event_kind' => 'return',
+            'return_item_id' => $returnItem->id,
+            'actor_id' => $this->staff->id,
+            'idempotency_key' => 'return-'.$returnItem->id.'-good',
+        ]);
+        $this->assertDatabaseHas('activity_logs', [
+            'actor_id' => $this->staff->id,
+            'subject_type' => 'return_record',
+            'subject_id' => $returnRecordId,
+            'action' => 'return_confirm',
+        ]);
+        self::assertSame('handed_over', DB::table('borrow_requests')->where('id', $requestId)->value('status'));
+
+        $equipmentStock = EquipmentStock::byLocation()
+            ->where('e.id', $this->equipmentTypeId)
+            ->where('l.id', $this->locationId)
+            ->first();
+        self::assertSame(2, (int) $equipmentStock->on_site);
+        self::assertSame(2, (int) $equipmentStock->ready);
+        self::assertSame(0, (int) $equipmentStock->loaned);
+    }
+
+    public function test_staff_can_confirm_return_after_equipment_type_is_deactivated(): void
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over');
+        $handoverId = $this->createHandover($requestId, $this->borrower->id);
+        $handoverItemId = $this->createHandoverItem($handoverId, $requestId);
+        DB::table('stock_balances')->where('id', $this->balanceId)->update(['quantity' => 0]);
+        $returnRecordId = $this->createReturnRequest($handoverId);
+        DB::table('equipment_types')->where('id', $this->equipmentTypeId)->update(['is_active' => false]);
+
+        $this->actingAs($this->staff)
+            ->post(route('borrowing.return.receive.store', $requestId), [
+                'items' => [[
+                    'handover_item_id' => $handoverItemId,
+                    'good_quantity' => 1,
+                    'damaged_quantity' => 0,
+                    'missing_quantity' => 0,
+                    'destination_location_id' => $this->locationId,
+                ]],
+            ])
+            ->assertRedirect(route('borrowing.show', $requestId))
+            ->assertSessionHas('status');
+
+        self::assertSame('confirmed', DB::table('return_records')->where('id', $returnRecordId)->value('status'));
+        self::assertSame(1, DB::table('return_items')->where('return_record_id', $returnRecordId)->count());
+        self::assertSame(1, (int) DB::table('stock_balances')->where('id', $this->balanceId)->value('quantity'));
+        self::assertSame(1, DB::table('stock_movements')
+            ->where('event_kind', 'return')
+            ->where('return_item_id', DB::table('return_items')->where('return_record_id', $returnRecordId)->value('id'))
+            ->count());
+        self::assertSame('handed_over', DB::table('borrow_requests')->where('id', $requestId)->value('status'));
+    }
+
+    public function test_return_with_damaged_and_missing_equipment_uses_blocked_bucket_and_excludes_lost_stock(): void
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over', quantity: 4);
+        $handoverId = $this->createHandover($requestId, $this->borrower->id);
+        $handoverItemId = $this->createHandoverItem($handoverId, $requestId, quantity: 4);
+        DB::table('stock_balances')->where('id', $this->balanceId)->update(['quantity' => 0]);
+        $returnRecordId = $this->createReturnRequest($handoverId);
+
+        $confirmationPayload = [
+            'items' => [[
+                'handover_item_id' => $handoverItemId,
+                'good_quantity' => 1,
+                'damaged_quantity' => 1,
+                'missing_quantity' => 2,
+                'destination_location_id' => $this->locationId,
+                'damage_description' => 'Vỏ thiết bị bị nứt.',
+            ]],
+        ];
+        $this->actingAs($this->staff)
+            ->post(route('borrowing.return.receive.store', $requestId), $confirmationPayload)
+            ->assertRedirect(route('borrowing.show', $requestId))
+            ->assertSessionHas('status');
+
+        $damagedBalance = DB::table('stock_balances')
+            ->where('equipment_type_id', $this->equipmentTypeId)
+            ->where('location_id', $this->locationId)
+            ->where('physical_condition', 'damaged')
+            ->where('use_state', 'blocked')
+            ->first();
+        self::assertNotNull($damagedBalance);
+        self::assertSame(1, (int) $damagedBalance->quantity);
+        self::assertSame(1, (int) DB::table('stock_balances')->where('id', $this->balanceId)->value('quantity'));
+        self::assertSame(2, DB::table('stock_movements')->where('event_kind', 'return')->count());
+        $returnItem = DB::table('return_items')->where('return_record_id', $returnRecordId)->first();
+        self::assertSame(2, (int) $returnItem->missing_quantity);
+        self::assertSame(1, (int) $returnItem->good_quantity);
+        self::assertSame(1, (int) $returnItem->damaged_quantity);
+        $damageReport = DB::table('damage_reports')->where('return_item_id', $returnItem->id)->first();
+        self::assertNotNull($damageReport);
+        self::assertSame($this->equipmentTypeId, (int) $damageReport->equipment_type_id);
+        self::assertSame(1, (int) $damageReport->quantity);
+        self::assertSame((int) $damagedBalance->id, (int) $damageReport->source_balance_id);
+        self::assertSame($this->staff->id, (int) $damageReport->reporter_id);
+        self::assertSame('Vỏ thiết bị bị nứt.', $damageReport->description);
+        self::assertSame('open', $damageReport->status);
+        self::assertNotNull($damageReport->reported_at);
+        $this->assertDatabaseHas('stock_movements', [
+            'return_item_id' => $returnItem->id,
+            'damage_report_id' => $damageReport->id,
+            'event_kind' => 'return',
+        ]);
+        $lossCase = DB::table('loss_cases')->where('return_item_id', $returnItem->id)->first();
+        self::assertNotNull($lossCase);
+        self::assertSame(2, (int) $lossCase->quantity);
+        self::assertSame('open', $lossCase->status);
+        self::assertSame(0, (int) $lossCase->recovered_quantity);
+        self::assertSame(0, (int) $lossCase->written_off_quantity);
+        self::assertNull($lossCase->resolved_by);
+        self::assertNull($lossCase->resolved_at);
+        $this->assertDatabaseHas('activity_logs', [
+            'subject_type' => 'damage_report',
+            'subject_id' => $damageReport->id,
+            'action' => 'report',
+        ]);
+        $this->assertDatabaseHas('activity_logs', [
+            'subject_type' => 'loss_case',
+            'subject_id' => $lossCase->id,
+            'action' => 'open',
+        ]);
+
+        $this->from(route('borrowing.show', $requestId))
+            ->post(route('borrowing.return.receive.store', $requestId), $confirmationPayload)
+            ->assertRedirect(route('borrowing.show', $requestId))
+            ->assertSessionHasErrors('request');
+        self::assertSame(1, DB::table('damage_reports')->where('return_item_id', $returnItem->id)->count());
+        self::assertSame(1, DB::table('loss_cases')->where('return_item_id', $returnItem->id)->count());
+        self::assertSame(1, DB::table('return_items')->where('return_record_id', $returnRecordId)->count());
+        self::assertSame(2, DB::table('stock_movements')->where('event_kind', 'return')->count());
+        $this->get(route('borrowing.show', $requestId))
+            ->assertOk()
+            ->assertSee('Vỏ thiết bị bị nứt.')
+            ->assertSee('Hồ sơ thất lạc')
+            ->assertSee(route('maintenance.loss-cases.show', $lossCase->id));
+
+        $equipmentStock = EquipmentStock::byLocation()
+            ->where('e.id', $this->equipmentTypeId)
+            ->where('l.id', $this->locationId)
+            ->first();
+        self::assertSame(2, (int) $equipmentStock->on_site);
+        self::assertSame(1, (int) $equipmentStock->ready);
+        self::assertSame(0, (int) $equipmentStock->loaned);
+    }
+
+    public function test_all_missing_return_does_not_require_a_location_or_add_stock(): void
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over', quantity: 2);
+        $handoverId = $this->createHandover($requestId, $this->borrower->id);
+        $handoverItemId = $this->createHandoverItem($handoverId, $requestId, quantity: 2);
+        DB::table('stock_balances')->where('id', $this->balanceId)->update(['quantity' => 0]);
+        $returnRecordId = $this->createReturnRequest($handoverId);
+
+        $this->actingAs($this->staff)->post(route('borrowing.return.receive.store', $requestId), [
+            'items' => [[
+                'handover_item_id' => $handoverItemId,
+                'good_quantity' => 0,
+                'damaged_quantity' => 0,
+                'missing_quantity' => 2,
+            ]],
+        ])->assertRedirect(route('borrowing.show', $requestId))->assertSessionHas('status');
+
+        $returnItem = DB::table('return_items')->where('return_record_id', $returnRecordId)->first();
+        self::assertNull($returnItem->destination_location_id);
+        self::assertSame(2, (int) $returnItem->missing_quantity);
+        $lossCase = DB::table('loss_cases')->where('return_item_id', $returnItem->id)->first();
+        self::assertNotNull($lossCase);
+        self::assertSame(2, (int) $lossCase->quantity);
+        self::assertSame('open', $lossCase->status);
+        self::assertNull($lossCase->resolved_at);
+        self::assertSame(0, DB::table('stock_movements')->where('event_kind', 'return')->count());
+        self::assertSame(0, (int) DB::table('stock_balances')->where('id', $this->balanceId)->value('quantity'));
+
+        $equipmentStock = EquipmentStock::byLocation()
+            ->where('e.id', $this->equipmentTypeId)
+            ->where('l.id', $this->locationId)
+            ->first();
+        self::assertSame(0, (int) $equipmentStock->on_site);
+        self::assertSame(0, (int) $equipmentStock->loaned);
+    }
+
+    public function test_return_confirmation_rejects_negative_totals_missing_or_inactive_destination(): void
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over', quantity: 3);
+        $handoverId = $this->createHandover($requestId, $this->borrower->id);
+        $handoverItemId = $this->createHandoverItem($handoverId, $requestId, quantity: 3);
+        DB::table('stock_balances')->where('id', $this->balanceId)->update(['quantity' => 0]);
+        $returnRecordId = $this->createReturnRequest($handoverId);
+        $url = route('borrowing.return.receive.store', $requestId);
+
+        $this->actingAs($this->staff)->from(route('borrowing.return.receive.create', $requestId))
+            ->post($url, ['items' => [[
+                'handover_item_id' => $handoverItemId,
+                'good_quantity' => -1,
+                'damaged_quantity' => 0,
+                'missing_quantity' => 4,
+            ]]])->assertRedirect(route('borrowing.return.receive.create', $requestId))
+            ->assertSessionHasErrors('items.0.good_quantity');
+
+        $this->from(route('borrowing.return.receive.create', $requestId))
+            ->post($url, ['items' => [[
+                'handover_item_id' => $handoverItemId,
+                'good_quantity' => 1,
+                'damaged_quantity' => 0,
+                'missing_quantity' => 0,
+            ]]])->assertRedirect(route('borrowing.return.receive.create', $requestId))
+            ->assertSessionHasErrors('items.0.good_quantity');
+
+        $this->from(route('borrowing.return.receive.create', $requestId))
+            ->post($url, ['items' => [[
+                'handover_item_id' => $handoverItemId,
+                'good_quantity' => 0,
+                'damaged_quantity' => 1,
+                'missing_quantity' => 2,
+                'destination_location_id' => $this->locationId,
+            ]]])->assertRedirect(route('borrowing.return.receive.create', $requestId))
+            ->assertSessionHasErrors('items.0.damage_description');
+
+        DB::table('locations')->where('id', $this->locationId)->update(['is_active' => false]);
+        $this->from(route('borrowing.return.receive.create', $requestId))
+            ->post($url, ['items' => [[
+                'handover_item_id' => $handoverItemId,
+                'good_quantity' => 1,
+                'damaged_quantity' => 0,
+                'missing_quantity' => 2,
+                'destination_location_id' => $this->locationId,
+            ]]])->assertRedirect(route('borrowing.return.receive.create', $requestId))
+            ->assertSessionHasErrors('items');
+
+        self::assertSame('requested', DB::table('return_records')->where('id', $returnRecordId)->value('status'));
+        self::assertSame(0, DB::table('return_items')->where('return_record_id', $returnRecordId)->count());
+        self::assertSame(0, DB::table('stock_movements')->where('event_kind', 'return')->count());
+        self::assertSame(0, (int) DB::table('stock_balances')->where('id', $this->balanceId)->value('quantity'));
+    }
+
+    public function test_return_confirmation_is_authorized_and_cannot_be_repeated(): void
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over');
+        $handoverId = $this->createHandover($requestId, $this->borrower->id);
+        $handoverItemId = $this->createHandoverItem($handoverId, $requestId);
+        DB::table('stock_balances')->where('id', $this->balanceId)->update(['quantity' => 0]);
+        $returnRecordId = $this->createReturnRequest($handoverId);
+        $payload = ['items' => [[
+            'handover_item_id' => $handoverItemId,
+            'good_quantity' => 1,
+            'damaged_quantity' => 0,
+            'missing_quantity' => 0,
+            'destination_location_id' => $this->locationId,
+        ]]];
+
+        $this->actingAs($this->borrower)
+            ->get(route('borrowing.return.receive.create', $requestId))
+            ->assertForbidden();
+        $this->post(route('borrowing.return.receive.store', $requestId), $payload)->assertForbidden();
+
+        $this->actingAs($this->staff)
+            ->post(route('borrowing.return.receive.store', $requestId), $payload)
+            ->assertRedirect(route('borrowing.show', $requestId))
+            ->assertSessionHas('status');
+        $this->from(route('borrowing.show', $requestId))
+            ->post(route('borrowing.return.receive.store', $requestId), $payload)
+            ->assertRedirect(route('borrowing.show', $requestId))
+            ->assertSessionHasErrors('request');
+
+        self::assertSame('confirmed', DB::table('return_records')->where('id', $returnRecordId)->value('status'));
+        self::assertSame(1, DB::table('return_items')->where('return_record_id', $returnRecordId)->count());
+        self::assertSame(1, DB::table('stock_movements')->where('event_kind', 'return')->count());
+        self::assertSame(1, DB::table('activity_logs')
+            ->where('subject_type', 'return_record')
+            ->where('subject_id', $returnRecordId)
+            ->where('action', 'return_confirm')
+            ->count());
+        self::assertSame(1, (int) DB::table('stock_balances')->where('id', $this->balanceId)->value('quantity'));
+    }
+
+    public function test_failed_return_stock_movement_rolls_back_every_confirmation_change(): void
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over');
+        $handoverId = $this->createHandover($requestId, $this->borrower->id);
+        $handoverItemId = $this->createHandoverItem($handoverId, $requestId);
+        DB::table('stock_balances')->where('id', $this->balanceId)->update(['quantity' => 0]);
+        $returnRecordId = $this->createReturnRequest($handoverId);
+        $shouldFail = true;
+        DB::connection()->beforeExecuting(function (string $query) use (&$shouldFail) {
+            if ($shouldFail && str_contains($query, 'insert into `stock_movements`')) {
+                $shouldFail = false;
+                throw new \RuntimeException('Simulated return stock movement failure');
+            }
+        });
+
+        $this->withoutExceptionHandling();
+        try {
+            $this->actingAs($this->staff)->post(route('borrowing.return.receive.store', $requestId), [
+                'items' => [[
+                    'handover_item_id' => $handoverItemId,
+                    'good_quantity' => 0,
+                    'damaged_quantity' => 1,
+                    'missing_quantity' => 0,
+                    'destination_location_id' => $this->locationId,
+                    'damage_description' => 'Vỏ thiết bị bị nứt.',
+                ]],
+            ]);
+            self::fail('Expected RuntimeException was not thrown.');
+        } catch (\RuntimeException $exception) {
+            self::assertSame('Simulated return stock movement failure', $exception->getMessage());
+        }
+
+        self::assertSame('requested', DB::table('return_records')->where('id', $returnRecordId)->value('status'));
+        self::assertSame(0, DB::table('return_items')->where('return_record_id', $returnRecordId)->count());
+        self::assertSame(0, DB::table('stock_movements')->where('event_kind', 'return')->count());
+        self::assertSame(0, DB::table('activity_logs')
+            ->where('subject_type', 'return_record')
+            ->where('subject_id', $returnRecordId)
+            ->where('action', 'return_confirm')
+            ->count());
+        self::assertSame(0, (int) DB::table('stock_balances')->where('id', $this->balanceId)->value('quantity'));
+        self::assertSame(0, DB::table('stock_balances')
+            ->where('equipment_type_id', $this->equipmentTypeId)
+            ->where('location_id', $this->locationId)
+            ->where('physical_condition', 'damaged')
+            ->where('use_state', 'blocked')
+            ->count());
+    }
+
+    public function test_staff_can_track_loss_cases_but_borrowers_cannot_open_management_pages(): void
+    {
+        $context = $this->createConfirmedMissingReturn(2);
+
+        $this->actingAs($this->staff)
+            ->get(route('maintenance.loss-cases.index'))
+            ->assertOk()
+            ->assertSee('Theo dõi thiết bị thất lạc')
+            ->assertSee('Thiết bị kiểm thử')
+            ->assertSee('#'.$context['loss_case_id']);
+        $this->get(route('maintenance.loss-cases.show', $context['loss_case_id']))
+            ->assertOk()
+            ->assertSee('Số lượng thất lạc')
+            ->assertSee('2');
+
+        $this->actingAs($this->borrower)
+            ->get(route('maintenance.loss-cases.index'))
+            ->assertForbidden();
+        $this->get(route('maintenance.loss-cases.show', $context['loss_case_id']))
+            ->assertForbidden();
+        $this->post(route('maintenance.loss-cases.resolve', $context['loss_case_id']), [
+            'recovered_quantity' => 1,
+            'written_off_quantity' => 0,
+            'destination_location_id' => $this->locationId,
+            'physical_condition' => 'good',
+        ])->assertForbidden();
+    }
+
+    public function test_loss_case_cumulative_resolution_is_idempotent_and_closes_only_when_complete(): void
+    {
+        $context = $this->createConfirmedMissingReturn(3);
+        $resolveUrl = route('maintenance.loss-cases.resolve', $context['loss_case_id']);
+        $partial = [
+            'recovered_quantity' => 1,
+            'written_off_quantity' => 0,
+            'destination_location_id' => $this->locationId,
+            'physical_condition' => 'good',
+        ];
+
+        $this->actingAs($this->staff)->post($resolveUrl, $partial)
+            ->assertRedirect(route('maintenance.loss-cases.show', $context['loss_case_id']))
+            ->assertSessionHas('status');
+        $this->assertDatabaseHas('loss_cases', [
+            'id' => $context['loss_case_id'],
+            'status' => 'open',
+            'recovered_quantity' => 1,
+            'written_off_quantity' => 0,
+            'resolved_by' => null,
+            'resolved_at' => null,
+        ]);
+        self::assertSame(1, (int) DB::table('stock_balances')->where('id', $this->balanceId)->value('quantity'));
+        self::assertSame(1, DB::table('stock_movements')->where('event_kind', 'loss_recovery')->count());
+
+        $this->from(route('maintenance.loss-cases.show', $context['loss_case_id']))
+            ->post($resolveUrl, $partial)
+            ->assertRedirect(route('maintenance.loss-cases.show', $context['loss_case_id']))
+            ->assertSessionHas('status');
+        self::assertSame(1, DB::table('stock_movements')->where('event_kind', 'loss_recovery')->count());
+        self::assertSame(1, DB::table('activity_logs')
+            ->where('subject_type', 'loss_case')
+            ->where('subject_id', $context['loss_case_id'])
+            ->where('action', 'recover')
+            ->count());
+
+        $this->post($resolveUrl, [
+            'recovered_quantity' => 1,
+            'written_off_quantity' => 2,
+        ])->assertRedirect(route('maintenance.loss-cases.show', $context['loss_case_id']))
+            ->assertSessionHas('status');
+        $closed = DB::table('loss_cases')->where('id', $context['loss_case_id'])->first();
+        self::assertSame('closed', $closed->status);
+        self::assertSame(1, (int) $closed->recovered_quantity);
+        self::assertSame(2, (int) $closed->written_off_quantity);
+        self::assertSame($this->staff->id, (int) $closed->resolved_by);
+        self::assertNotNull($closed->resolved_at);
+        self::assertSame(1, (int) DB::table('stock_balances')->where('id', $this->balanceId)->value('quantity'));
+        self::assertSame(1, DB::table('stock_movements')->where('event_kind', 'loss_recovery')->count());
+        self::assertSame(1, DB::table('activity_logs')
+            ->where('subject_type', 'loss_case')
+            ->where('subject_id', $context['loss_case_id'])
+            ->where('action', 'close')
+            ->count());
+
+        $this->from(route('maintenance.loss-cases.show', $context['loss_case_id']))
+            ->post($resolveUrl, [
+                'recovered_quantity' => 1,
+                'written_off_quantity' => 2,
+            ])->assertRedirect(route('maintenance.loss-cases.show', $context['loss_case_id']))
+            ->assertSessionHasErrors('loss_case');
+        self::assertSame(1, DB::table('stock_movements')->where('event_kind', 'loss_recovery')->count());
+    }
+
+    public function test_damaged_recovery_adds_blocked_stock_and_creates_report_once(): void
+    {
+        $context = $this->createConfirmedMissingReturn(2);
+        $payload = [
+            'recovered_quantity' => 1,
+            'written_off_quantity' => 0,
+            'destination_location_id' => $this->locationId,
+            'physical_condition' => 'damaged',
+            'damage_description' => 'Thiết bị thất lạc được thu hồi nhưng vỏ đã nứt.',
+        ];
+
+        $this->actingAs($this->staff)
+            ->post(route('maintenance.loss-cases.resolve', $context['loss_case_id']), $payload)
+            ->assertRedirect(route('maintenance.loss-cases.show', $context['loss_case_id']))
+            ->assertSessionHas('status');
+
+        $damagedBalance = DB::table('stock_balances')
+            ->where('equipment_type_id', $this->equipmentTypeId)
+            ->where('location_id', $this->locationId)
+            ->where('physical_condition', 'damaged')
+            ->where('use_state', 'blocked')
+            ->first();
+        self::assertNotNull($damagedBalance);
+        self::assertSame(1, (int) $damagedBalance->quantity);
+        self::assertSame(0, (int) DB::table('stock_balances')->where('id', $this->balanceId)->value('quantity'));
+        $damageReport = DB::table('damage_reports')->where('return_item_id', $context['return_item_id'])->first();
+        self::assertNotNull($damageReport);
+        self::assertSame(1, (int) $damageReport->quantity);
+        self::assertSame($this->staff->id, (int) $damageReport->reporter_id);
+        self::assertSame((int) $damagedBalance->id, (int) $damageReport->source_balance_id);
+        self::assertSame('Thiết bị thất lạc được thu hồi nhưng vỏ đã nứt.', $damageReport->description);
+        self::assertDatabaseHas('stock_movements', [
+            'to_balance_id' => $damagedBalance->id,
+            'return_item_id' => $context['return_item_id'],
+            'quantity' => 1,
+            'event_kind' => 'loss_recovery',
+            'idempotency_key' => 'loss-recovery-'.$context['loss_case_id'].'-1',
+        ]);
+
+        $this->from(route('maintenance.loss-cases.show', $context['loss_case_id']))
+            ->post(route('maintenance.loss-cases.resolve', $context['loss_case_id']), $payload)
+            ->assertRedirect(route('maintenance.loss-cases.show', $context['loss_case_id']))
+            ->assertSessionHas('status');
+        self::assertSame(1, DB::table('damage_reports')->where('return_item_id', $context['return_item_id'])->count());
+        self::assertSame(1, DB::table('stock_movements')->where('event_kind', 'loss_recovery')->count());
+        self::assertSame(1, (int) DB::table('stock_balances')->where('id', $damagedBalance->id)->value('quantity'));
+    }
+
+    public function test_damaged_loss_recovery_can_be_scheduled_at_its_recovery_location(): void
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over', quantity: 2);
+        $handoverId = $this->createHandover($requestId, $this->borrower->id);
+        $handoverItemId = $this->createHandoverItem($handoverId, $requestId, quantity: 2);
+        DB::table('stock_balances')->where('id', $this->balanceId)->update(['quantity' => 0]);
+        $returnRecordId = $this->createReturnRequest($handoverId);
+        $this->actingAs($this->staff)
+            ->post(route('borrowing.return.receive.store', $requestId), [
+                'items' => [[
+                    'handover_item_id' => $handoverItemId,
+                    'good_quantity' => 1,
+                    'damaged_quantity' => 0,
+                    'missing_quantity' => 1,
+                    'destination_location_id' => $this->locationId,
+                ]],
+            ])
+            ->assertRedirect(route('borrowing.show', $requestId));
+        $returnItemId = (int) DB::table('return_items')
+            ->where('return_record_id', $returnRecordId)
+            ->value('id');
+        $lossCaseId = (int) DB::table('loss_cases')
+            ->where('return_item_id', $returnItemId)
+            ->value('id');
+
+        $recoveryRoomId = DB::table('rooms')->insertGetId([
+            'code' => (string) Str::ulid(),
+            'name' => 'Phòng thu hồi thử nghiệm',
+        ]);
+        $recoveryLocationId = DB::table('locations')->insertGetId([
+            'room_id' => $recoveryRoomId,
+            'code' => 'B',
+            'name' => 'Tủ thu hồi thử nghiệm',
+        ]);
+        $this->post(route('maintenance.loss-cases.resolve', $lossCaseId), [
+            'recovered_quantity' => 1,
+            'written_off_quantity' => 0,
+            'destination_location_id' => $recoveryLocationId,
+            'physical_condition' => 'damaged',
+            'damage_description' => 'Thiết bị thu hồi bị nứt.',
+        ])->assertRedirect(route('maintenance.loss-cases.show', $lossCaseId));
+
+        $damageReport = DB::table('damage_reports')
+            ->where('return_item_id', $returnItemId)
+            ->first();
+        self::assertNotNull($damageReport);
+        $this->post(route('maintenance.jobs.store', $damageReport->id), [
+            'quantity' => 1,
+            'technician_id' => $this->staff->id,
+            'planned_at' => null,
+            'submission_token' => (string) Str::ulid(),
+        ])->assertRedirect();
+        $job = DB::table('maintenance_jobs')
+            ->where('damage_report_id', $damageReport->id)
+            ->first();
+        self::assertNotNull($job);
+        self::assertSame($recoveryLocationId, (int) DB::table('stock_balances')
+            ->where('id', $job->source_balance_id)
+            ->value('location_id'));
+
+        $this->post(route('maintenance.jobs.start', $job->id))
+            ->assertRedirect(route('maintenance.jobs.show', $job->id))
+            ->assertSessionHas('status');
+        self::assertSame(1, (int) DB::table('stock_balances')
+            ->where('location_id', $recoveryLocationId)
+            ->where('physical_condition', 'damaged')
+            ->where('use_state', 'maintenance')
+            ->value('quantity'));
+    }
+
+    public function test_loss_case_rejects_invalid_totals_and_requires_recovery_details(): void
+    {
+        $context = $this->createConfirmedMissingReturn(2);
+        $resolveUrl = route('maintenance.loss-cases.resolve', $context['loss_case_id']);
+
+        $this->actingAs($this->staff)->from(route('maintenance.loss-cases.show', $context['loss_case_id']))
+            ->post($resolveUrl, [
+                'recovered_quantity' => 1,
+                'written_off_quantity' => 0,
+            ])->assertRedirect(route('maintenance.loss-cases.show', $context['loss_case_id']))
+            ->assertSessionHasErrors('destination_location_id');
+
+        $this->from(route('maintenance.loss-cases.show', $context['loss_case_id']))
+            ->post($resolveUrl, [
+                'recovered_quantity' => 1,
+                'written_off_quantity' => 0,
+                'destination_location_id' => $this->locationId,
+                'physical_condition' => 'good',
+            ])->assertRedirect(route('maintenance.loss-cases.show', $context['loss_case_id']))
+            ->assertSessionHas('status');
+
+        $this->from(route('maintenance.loss-cases.show', $context['loss_case_id']))
+            ->post($resolveUrl, [
+                'recovered_quantity' => 0,
+                'written_off_quantity' => 0,
+            ])->assertRedirect(route('maintenance.loss-cases.show', $context['loss_case_id']))
+            ->assertSessionHasErrors('recovered_quantity');
+        $this->from(route('maintenance.loss-cases.show', $context['loss_case_id']))
+            ->post($resolveUrl, [
+                'recovered_quantity' => 1,
+                'written_off_quantity' => 2,
+            ])->assertRedirect(route('maintenance.loss-cases.show', $context['loss_case_id']))
+            ->assertSessionHasErrors('loss_case');
+
+        $lossCase = DB::table('loss_cases')->where('id', $context['loss_case_id'])->first();
+        self::assertSame('open', $lossCase->status);
+        self::assertSame(1, (int) $lossCase->recovered_quantity);
+        self::assertSame(0, (int) $lossCase->written_off_quantity);
+        self::assertSame(1, DB::table('stock_movements')->where('event_kind', 'loss_recovery')->count());
+    }
+
+    public function test_write_off_only_closes_loss_case_without_creating_stock(): void
+    {
+        $context = $this->createConfirmedMissingReturn(1);
+
+        $this->actingAs($this->staff)->post(route('maintenance.loss-cases.resolve', $context['loss_case_id']), [
+            'recovered_quantity' => 0,
+            'written_off_quantity' => 1,
+        ])->assertRedirect(route('maintenance.loss-cases.show', $context['loss_case_id']))
+            ->assertSessionHas('status');
+
+        $lossCase = DB::table('loss_cases')->where('id', $context['loss_case_id'])->first();
+        self::assertSame('closed', $lossCase->status);
+        self::assertSame(0, (int) $lossCase->recovered_quantity);
+        self::assertSame(1, (int) $lossCase->written_off_quantity);
+        self::assertSame($this->staff->id, (int) $lossCase->resolved_by);
+        self::assertNotNull($lossCase->resolved_at);
+        self::assertSame(0, DB::table('stock_movements')->where('event_kind', 'loss_recovery')->count());
+        self::assertSame(0, (int) DB::table('stock_balances')->where('id', $this->balanceId)->value('quantity'));
+    }
+
+    public function test_failed_loss_case_insert_rolls_back_damage_return_and_stock_changes(): void
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over', quantity: 2);
+        $handoverId = $this->createHandover($requestId, $this->borrower->id);
+        $handoverItemId = $this->createHandoverItem($handoverId, $requestId, quantity: 2);
+        DB::table('stock_balances')->where('id', $this->balanceId)->update(['quantity' => 0]);
+        $returnRecordId = $this->createReturnRequest($handoverId);
+        $shouldFail = true;
+        DB::connection()->beforeExecuting(function (string $query) use (&$shouldFail) {
+            if ($shouldFail && str_contains($query, 'insert into `loss_cases`')) {
+                $shouldFail = false;
+                throw new \RuntimeException('Simulated loss case insert failure');
+            }
+        });
+
+        $this->withoutExceptionHandling();
+        try {
+            $this->actingAs($this->staff)->post(route('borrowing.return.receive.store', $requestId), [
+                'items' => [[
+                    'handover_item_id' => $handoverItemId,
+                    'good_quantity' => 0,
+                    'damaged_quantity' => 1,
+                    'missing_quantity' => 1,
+                    'destination_location_id' => $this->locationId,
+                    'damage_description' => 'Thân thiết bị bị nứt.',
+                ]],
+            ]);
+            self::fail('Expected RuntimeException was not thrown.');
+        } catch (\RuntimeException $exception) {
+            self::assertSame('Simulated loss case insert failure', $exception->getMessage());
+        }
+
+        self::assertSame('requested', DB::table('return_records')->where('id', $returnRecordId)->value('status'));
+        self::assertSame(0, DB::table('return_items')->where('return_record_id', $returnRecordId)->count());
+        self::assertSame(0, DB::table('damage_reports')->count());
+        self::assertSame(0, DB::table('loss_cases')->count());
+        self::assertSame(0, DB::table('stock_movements')->where('event_kind', 'return')->count());
+        self::assertSame(0, (int) DB::table('stock_balances')->where('id', $this->balanceId)->value('quantity'));
+        self::assertSame(0, DB::table('stock_balances')
+            ->where('equipment_type_id', $this->equipmentTypeId)
+            ->where('location_id', $this->locationId)
+            ->where('physical_condition', 'damaged')
+            ->where('use_state', 'blocked')
+            ->count());
+    }
+
+    public function test_failed_loss_recovery_movement_rolls_back_case_and_stock(): void
+    {
+        $context = $this->createConfirmedMissingReturn(1);
+        $shouldFail = true;
+        DB::connection()->beforeExecuting(function (string $query) use (&$shouldFail) {
+            if ($shouldFail && str_contains($query, 'insert into `stock_movements`')) {
+                $shouldFail = false;
+                throw new \RuntimeException('Simulated loss recovery movement failure');
+            }
+        });
+
+        $this->withoutExceptionHandling();
+        try {
+            $this->actingAs($this->staff)->post(route('maintenance.loss-cases.resolve', $context['loss_case_id']), [
+                'recovered_quantity' => 1,
+                'written_off_quantity' => 0,
+                'destination_location_id' => $this->locationId,
+                'physical_condition' => 'good',
+            ]);
+            self::fail('Expected RuntimeException was not thrown.');
+        } catch (\RuntimeException $exception) {
+            self::assertSame('Simulated loss recovery movement failure', $exception->getMessage());
+        }
+
+        $lossCase = DB::table('loss_cases')->where('id', $context['loss_case_id'])->first();
+        self::assertSame('open', $lossCase->status);
+        self::assertSame(0, (int) $lossCase->recovered_quantity);
+        self::assertSame(0, (int) $lossCase->written_off_quantity);
+        self::assertSame(0, DB::table('stock_movements')->where('event_kind', 'loss_recovery')->count());
+        self::assertSame(0, (int) DB::table('stock_balances')->where('id', $this->balanceId)->value('quantity'));
+        self::assertSame(0, DB::table('activity_logs')
+            ->where('subject_type', 'loss_case')
+            ->where('subject_id', $context['loss_case_id'])
+            ->where('action', 'recover')
+            ->count());
+    }
+
+    public function test_failed_handover_activity_log_rolls_back_all_changes(): void
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'approved');
+        $requestItemId = DB::table('borrow_request_items')->where('request_id', $requestId)->value('id');
+        $payload = [
+            'items' => [[
+                'request_item_id' => $requestItemId,
+                'condition_at_handover' => 'Tốt.',
+            ]],
+        ];
+        $shouldFail = true;
+        DB::connection()->beforeExecuting(function (string $query) use (&$shouldFail) {
+            if ($shouldFail && str_contains($query, 'insert into `activity_logs`')) {
+                $shouldFail = false;
+                throw new \RuntimeException('Simulated handover activity log failure');
+            }
+        });
+
+        $this->withoutExceptionHandling();
+        try {
+            $this->actingAs($this->staff)->post(route('borrowing.handover.store', $requestId), $payload);
+            self::fail('Expected RuntimeException was not thrown.');
+        } catch (\RuntimeException $exception) {
+            self::assertSame('Simulated handover activity log failure', $exception->getMessage());
+        }
+
+        $this->assertSame('approved', DB::table('borrow_requests')->where('id', $requestId)->value('status'));
+        $this->assertSame(1, (int) DB::table('stock_balances')->where('id', $this->balanceId)->value('quantity'));
+        $this->assertSame(0, DB::table('handovers')->where('request_id', $requestId)->count());
+        $this->assertSame(0, DB::table('handover_items')->count());
+        $this->assertSame(0, DB::table('stock_movements')->where('event_kind', 'handover')->count());
+    }
+
+    public function test_staff_cannot_review_own_request_and_borrower_cannot_review(): void
+    {
+        $staffRequestId = $this->createBorrowRequest($this->staff->id);
+        $this->actingAs($this->staff)
+            ->get(route('borrowing.show', $staffRequestId))
+            ->assertOk()
+            ->assertDontSee('Duyệt phiếu')
+            ->assertDontSee('Từ chối phiếu');
+        $this->post(route('borrowing.approve', $staffRequestId))
+            ->assertForbidden();
+        $this->post(route('borrowing.reject', $staffRequestId), ['rejection_reason' => 'Không phù hợp.'])
+            ->assertForbidden();
+
+        $otherRequestId = $this->createBorrowRequest($this->borrower->id);
+        $this->get(route('borrowing.show', $otherRequestId))
+            ->assertOk()
+            ->assertSee('Duyệt phiếu')
+            ->assertSee('Từ chối phiếu');
+        $this->actingAs($this->borrower)
+            ->get(route('borrowing.show', $otherRequestId))
+            ->assertNotFound();
+        $this->post(route('borrowing.approve', $otherRequestId))
+            ->assertForbidden();
+        $this->post(route('borrowing.reject', $otherRequestId), ['rejection_reason' => 'Không phù hợp.'])
+            ->assertForbidden();
+    }
+
+    public function test_borrower_can_view_own_damage_reports_while_staff_can_view_all(): void
+    {
+        $this->createBorrowRequest($this->borrower->id);
+        $this->actingAs($this->staff)->get('/borrowing')->assertOk()->assertSee('Người dùng borrower');
+        $this->actingAs($this->borrower)->get('/maintenance')->assertOk();
+        $this->actingAs($this->staff)->get('/maintenance')->assertOk()->assertSee('Chưa có báo cáo hỏng hoặc bảo trì phù hợp');
+
+        $reportId = DB::table('damage_reports')->insertGetId([
+            'equipment_type_id' => $this->equipmentTypeId,
+            'quantity' => 1,
+            'source_balance_id' => $this->balanceId,
+            'reporter_id' => $this->borrower->id,
+            'description' => 'Sự cố thiết bị kiểm thử',
+            'status' => 'open',
+            'reported_at' => now('UTC'),
+        ]);
+        DB::table('maintenance_jobs')->insert([
+            'damage_report_id' => $reportId,
+            'equipment_type_id' => $this->equipmentTypeId,
+            'source_balance_id' => $this->balanceId,
+            'quantity' => 1,
+            'technician_id' => $this->staff->id,
+            'started_at' => now('UTC'),
+            'accepted_at' => now('UTC'),
+            'status' => 'accepted',
+            'repaired_quantity' => 1,
+            'damaged_quantity' => 0,
+            'retired_quantity' => 0,
+        ]);
+
+        $this->actingAs($this->staff)
+            ->get('/maintenance')
+            ->assertOk()
+            ->assertSee('Sự cố thiết bị kiểm thử')
+            ->assertSee('accepted')
+            ->assertSee('Thiết bị kiểm thử');
+
+        $this->actingAs($this->borrower)
+            ->get('/maintenance')
+            ->assertOk()
+            ->assertSee('Sự cố thiết bị kiểm thử');
+        $otherBorrower = $this->user('borrower');
+        $this->actingAs($otherBorrower)
+            ->get(route('maintenance.reports.show', $reportId))
+            ->assertNotFound();
+    }
+
+    public function test_staff_can_report_warehouse_damage_and_retry_without_double_counting(): void
+    {
+        $token = (string) Str::ulid();
+        $payload = [
+            'source' => 'stock:'.$this->balanceId,
+            'quantity' => 1,
+            'description' => 'Nứt vỏ khi kiểm tra tại tủ.',
+            'submission_token' => $token,
+        ];
+
+        $this->actingAs($this->staff)
+            ->get(route('maintenance.reports.create'))
+            ->assertOk()
+            ->assertSee('Thiết bị kiểm thử')
+            ->assertSee('Gửi báo cáo');
+        $this->post(route('maintenance.reports.store'), $payload)
+            ->assertRedirect();
+
+        $report = DB::table('damage_reports')->first();
+        self::assertNotNull($report);
+        self::assertSame($this->equipmentTypeId, (int) $report->equipment_type_id);
+        self::assertSame(1, (int) $report->quantity);
+        self::assertSame($this->balanceId, (int) $report->source_balance_id);
+        self::assertNull($report->handover_item_id);
+        self::assertNull($report->return_item_id);
+        self::assertSame($this->staff->id, (int) $report->reporter_id);
+        self::assertSame('open', $report->status);
+        self::assertSame('Nứt vỏ khi kiểm tra tại tủ.', $report->description);
+        self::assertNotNull($report->reported_at);
+        self::assertSame(0, (int) DB::table('stock_balances')->where('id', $this->balanceId)->value('quantity'));
+
+        $damagedBalance = DB::table('stock_balances')
+            ->where('equipment_type_id', $this->equipmentTypeId)
+            ->where('location_id', $this->locationId)
+            ->where('physical_condition', 'damaged')
+            ->where('use_state', 'blocked')
+            ->first();
+        self::assertNotNull($damagedBalance);
+        self::assertSame(1, (int) $damagedBalance->quantity);
+        $this->assertDatabaseHas('stock_movements', [
+            'from_balance_id' => $this->balanceId,
+            'to_balance_id' => $damagedBalance->id,
+            'quantity' => 1,
+            'event_kind' => 'damage_report',
+            'damage_report_id' => $report->id,
+            'idempotency_key' => 'damage-report-'.$report->id,
+        ]);
+        $this->assertDatabaseHas('activity_logs', [
+            'subject_type' => 'damage_report',
+            'subject_id' => $report->id,
+            'actor_id' => $this->staff->id,
+            'action' => 'report',
+        ]);
+
+        $this->post(route('maintenance.reports.store'), $payload)
+            ->assertRedirect(route('maintenance.reports.show', $report->id));
+        self::assertSame(1, DB::table('damage_reports')->count());
+        self::assertSame(1, DB::table('stock_movements')->where('event_kind', 'damage_report')->count());
+        self::assertSame(1, (int) DB::table('stock_balances')->where('id', $damagedBalance->id)->value('quantity'));
+
+        $this->actingAs($this->borrower)
+            ->get(route('maintenance.reports.show', $report->id))
+            ->assertNotFound();
+        $this->post(route('maintenance.reports.store'), [
+            ...$payload,
+            'submission_token' => (string) Str::ulid(),
+        ])->assertForbidden();
+    }
+
+    public function test_borrowed_damage_reports_are_scoped_capped_and_do_not_change_stock(): void
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over', quantity: 2);
+        $handoverId = $this->createHandover($requestId, $this->borrower->id);
+        $handoverItemId = $this->createHandoverItem($handoverId, $requestId, quantity: 2);
+        DB::table('stock_balances')->where('id', $this->balanceId)->update(['quantity' => 0]);
+
+        $otherBorrower = $this->user('borrower');
+        $otherRequestId = $this->createBorrowRequest($otherBorrower->id, status: 'handed_over', quantity: 1);
+        $otherHandoverId = $this->createHandover($otherRequestId, $otherBorrower->id);
+        $otherHandoverItemId = $this->createHandoverItem($otherHandoverId, $otherRequestId);
+
+        $payload = [
+            'source' => 'handover:'.$handoverItemId,
+            'quantity' => 2,
+            'description' => 'Thiết bị phát tiếng lạ khi đang sử dụng.',
+            'submission_token' => (string) Str::ulid(),
+        ];
+        $this->actingAs($this->borrower)
+            ->post(route('maintenance.reports.store'), $payload)
+            ->assertRedirect();
+        $report = DB::table('damage_reports')->where('handover_item_id', $handoverItemId)->first();
+        self::assertNotNull($report);
+        self::assertSame(2, (int) $report->quantity);
+        self::assertNull($report->source_balance_id);
+        self::assertSame($this->borrower->id, (int) $report->reporter_id);
+        self::assertSame(0, DB::table('stock_movements')->count());
+        self::assertSame(0, (int) DB::table('stock_balances')->where('id', $this->balanceId)->value('quantity'));
+
+        $this->from(route('maintenance.reports.create'))
+            ->post(route('maintenance.reports.store'), [
+                'source' => 'handover:'.$handoverItemId,
+                'quantity' => 2,
+                'description' => 'Thiết bị phát tiếng lạ khi đang sử dụng.',
+                'submission_token' => (string) Str::ulid(),
+            ])
+            ->assertRedirect(route('maintenance.reports.create'))
+            ->assertSessionHasErrors('source');
+        $this->from(route('maintenance.reports.create'))
+            ->post(route('maintenance.reports.store'), [
+                'source' => 'handover:'.$handoverItemId,
+                'quantity' => 1,
+                'description' => 'Một lỗi phát sinh khác.',
+                'submission_token' => (string) Str::ulid(),
+            ])
+            ->assertRedirect(route('maintenance.reports.create'))
+            ->assertSessionHasErrors('quantity');
+        $this->from(route('maintenance.reports.create'))
+            ->actingAs($this->borrower)
+            ->post(route('maintenance.reports.store'), [
+                'source' => 'handover:'.$otherHandoverItemId,
+                'quantity' => 1,
+                'description' => 'Báo thiết bị của người khác.',
+                'submission_token' => (string) Str::ulid(),
+            ])
+            ->assertRedirect(route('maintenance.reports.create'))
+            ->assertSessionHasErrors('source');
+        self::assertSame(1, DB::table('damage_reports')->count());
+    }
+
+    public function test_returned_damage_report_uses_return_item_without_changing_stock(): void
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over');
+        $handoverId = $this->createHandover($requestId, $this->borrower->id);
+        $handoverItemId = $this->createHandoverItem($handoverId, $requestId);
+        $returnRecordId = DB::table('return_records')->insertGetId([
+            'handover_id' => $handoverId,
+            'requested_by' => $this->borrower->id,
+            'requested_at' => now('UTC'),
+            'received_by' => $this->staff->id,
+            'received_at' => now('UTC'),
+            'status' => 'confirmed',
+        ]);
+        $returnItemId = DB::table('return_items')->insertGetId([
+            'return_record_id' => $returnRecordId,
+            'handover_item_id' => $handoverItemId,
+            'good_quantity' => 0,
+            'damaged_quantity' => 1,
+            'missing_quantity' => 0,
+            'destination_location_id' => $this->locationId,
+        ]);
+        $payload = [
+            'source' => 'return:'.$returnItemId,
+            'quantity' => 1,
+            'description' => 'Mô tả bổ sung sau khi tiếp nhận trả.',
+            'submission_token' => (string) Str::ulid(),
+        ];
+
+        $this->actingAs($this->staff)
+            ->post(route('maintenance.reports.store'), $payload)
+            ->assertRedirect();
+        $report = DB::table('damage_reports')->where('return_item_id', $returnItemId)->first();
+        self::assertNotNull($report);
+        self::assertSame(1, (int) $report->quantity);
+        self::assertNull($report->source_balance_id);
+        self::assertNull($report->handover_item_id);
+        self::assertSame($this->staff->id, (int) $report->reporter_id);
+        self::assertSame(0, DB::table('stock_movements')->count());
+        self::assertSame(1, (int) DB::table('stock_balances')->where('id', $this->balanceId)->value('quantity'));
+    }
+
+    public function test_borrowed_damage_report_is_reused_when_return_confirms_the_same_damage(): void
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over', quantity: 2);
+        $handoverId = $this->createHandover($requestId, $this->borrower->id);
+        $handoverItemId = $this->createHandoverItem($handoverId, $requestId, quantity: 2);
+        $existingReportId = DB::table('damage_reports')->insertGetId([
+            'equipment_type_id' => $this->equipmentTypeId,
+            'quantity' => 1,
+            'source_balance_id' => null,
+            'handover_item_id' => $handoverItemId,
+            'return_item_id' => null,
+            'reporter_id' => $this->borrower->id,
+            'description' => 'Một thiết bị có tiếng lạ khi đang sử dụng.',
+            'status' => 'open',
+            'reported_at' => now('UTC')->subHour(),
+        ]);
+        DB::table('stock_balances')->where('id', $this->balanceId)->update(['quantity' => 0]);
+        $returnRecordId = $this->createReturnRequest($handoverId);
+
+        $this->actingAs($this->staff)
+            ->post(route('borrowing.return.receive.store', $requestId), [
+                'items' => [[
+                    'handover_item_id' => $handoverItemId,
+                    'good_quantity' => 0,
+                    'damaged_quantity' => 2,
+                    'missing_quantity' => 0,
+                    'destination_location_id' => $this->locationId,
+                    'damage_description' => 'Thiết bị phát tiếng lạ và vỏ bị nứt.',
+                ]],
+            ])
+            ->assertRedirect(route('borrowing.show', $requestId))
+            ->assertSessionHas('status');
+
+        $returnItem = DB::table('return_items')->where('return_record_id', $returnRecordId)->first();
+        $reports = DB::table('damage_reports')
+            ->where('return_item_id', $returnItem->id)
+            ->orderBy('id')
+            ->get();
+        self::assertCount(2, $reports);
+        self::assertSame(2, (int) $reports->sum('quantity'));
+        self::assertSame($handoverItemId, (int) $reports->first()->handover_item_id);
+        self::assertSame($returnItem->id, (int) $reports->first()->return_item_id);
+        self::assertSame(1, (int) $reports->last()->quantity);
+        self::assertNull($reports->last()->handover_item_id);
+        $this->assertDatabaseHas('activity_logs', [
+            'subject_type' => 'damage_report',
+            'subject_id' => $existingReportId,
+            'action' => 'verify_return',
+        ]);
+        $this->assertDatabaseHas('stock_movements', [
+            'return_item_id' => $returnItem->id,
+            'damage_report_id' => $reports->last()->id,
+            'quantity' => 2,
+            'event_kind' => 'return',
+        ]);
+    }
+
+    public function test_borrowed_damage_report_is_linked_and_discrepancy_logged_when_return_confirms_good(): void
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over', quantity: 2);
+        $handoverId = $this->createHandover($requestId, $this->borrower->id);
+        $handoverItemId = $this->createHandoverItem($handoverId, $requestId, quantity: 2);
+        $reportId = DB::table('damage_reports')->insertGetId([
+            'equipment_type_id' => $this->equipmentTypeId,
+            'quantity' => 1,
+            'source_balance_id' => null,
+            'handover_item_id' => $handoverItemId,
+            'return_item_id' => null,
+            'reporter_id' => $this->borrower->id,
+            'description' => 'Thiết bị phát tiếng lạ khi đang sử dụng.',
+            'status' => 'open',
+            'reported_at' => now('UTC')->subHour(),
+        ]);
+        $returnRecordId = $this->createReturnRequest($handoverId);
+
+        $this->actingAs($this->staff)
+            ->post(route('borrowing.return.receive.store', $requestId), [
+                'items' => [[
+                    'handover_item_id' => $handoverItemId,
+                    'good_quantity' => 2,
+                    'damaged_quantity' => 0,
+                    'missing_quantity' => 0,
+                    'destination_location_id' => $this->locationId,
+                ]],
+            ])
+            ->assertRedirect(route('borrowing.show', $requestId))
+            ->assertSessionHas('status');
+
+        $returnItem = DB::table('return_items')->where('return_record_id', $returnRecordId)->first();
+        $this->assertDatabaseHas('damage_reports', [
+            'id' => $reportId,
+            'return_item_id' => $returnItem->id,
+        ]);
+        $verification = DB::table('activity_logs')
+            ->where('subject_type', 'damage_report')
+            ->where('subject_id', $reportId)
+            ->where('action', 'verify_return')
+            ->first();
+        self::assertNotNull($verification);
+        self::assertSame(0, json_decode($verification->details_json, true)['confirmed_damaged_quantity']);
+        self::assertSame(1, DB::table('damage_reports')->count());
+    }
+
+    public function test_maintenance_jobs_allocate_report_quantity_and_move_stock_only_when_started(): void
+    {
+        DB::table('stock_balances')->where('id', $this->balanceId)->update(['quantity' => 3]);
+        $this->actingAs($this->staff)
+            ->post(route('maintenance.reports.store'), [
+                'source' => 'stock:'.$this->balanceId,
+                'quantity' => 3,
+                'description' => 'Ba thiết bị cần kiểm tra và sửa chữa.',
+                'submission_token' => (string) Str::ulid(),
+            ])
+            ->assertRedirect();
+        $report = DB::table('damage_reports')->first();
+        self::assertNotNull($report);
+
+        $firstToken = (string) Str::ulid();
+        $firstJobPayload = [
+            'quantity' => 2,
+            'technician_id' => $this->staff->id,
+            'planned_at' => now('Asia/Ho_Chi_Minh')->addDay()->format('Y-m-d\TH:i'),
+            'submission_token' => $firstToken,
+        ];
+        $this->post(route('maintenance.jobs.store', $report->id), $firstJobPayload)
+            ->assertRedirect();
+        $firstJob = DB::table('maintenance_jobs')->first();
+        self::assertNotNull($firstJob);
+        self::assertSame('scheduled', $firstJob->status);
+        self::assertSame('in_progress', DB::table('damage_reports')->where('id', $report->id)->value('status'));
+        $this->assertDatabaseHas('activity_logs', [
+            'subject_type' => 'damage_report',
+            'subject_id' => $report->id,
+            'action' => 'accept',
+        ]);
+        $this->assertDatabaseHas('activity_logs', [
+            'subject_type' => 'maintenance_job',
+            'subject_id' => $firstJob->id,
+            'action' => 'schedule',
+        ]);
+
+        $this->post(route('maintenance.jobs.store', $report->id), $firstJobPayload)
+            ->assertRedirect(route('maintenance.jobs.show', $firstJob->id));
+        self::assertSame(1, DB::table('maintenance_jobs')->count());
+
+        $this->from(route('maintenance.jobs.create', $report->id))
+            ->post(route('maintenance.jobs.store', $report->id), [
+                ...$firstJobPayload,
+                'quantity' => 2,
+                'submission_token' => (string) Str::ulid(),
+            ])
+            ->assertRedirect(route('maintenance.jobs.create', $report->id))
+            ->assertSessionHasErrors('quantity');
+
+        $secondJobPayload = [
+            'quantity' => 1,
+            'technician_id' => $this->staff->id,
+            'planned_at' => null,
+            'submission_token' => (string) Str::ulid(),
+        ];
+        $this->post(route('maintenance.jobs.store', $report->id), $secondJobPayload)
+            ->assertRedirect();
+        $secondJob = DB::table('maintenance_jobs')->where('id', '<>', $firstJob->id)->first();
+        self::assertNotNull($secondJob);
+        self::assertSame(3, (int) DB::table('stock_balances')
+            ->where('physical_condition', 'damaged')
+            ->where('use_state', 'blocked')
+            ->value('quantity'));
+        self::assertSame(0, DB::table('stock_balances')
+            ->where('physical_condition', 'damaged')
+            ->where('use_state', 'maintenance')
+            ->count());
+
+        $this->actingAs($this->staff)
+            ->post(route('maintenance.jobs.start', $firstJob->id))
+            ->assertRedirect(route('maintenance.jobs.show', $firstJob->id))
+            ->assertSessionHas('status');
+        $this->post(route('maintenance.jobs.start', $secondJob->id))
+            ->assertRedirect(route('maintenance.jobs.show', $secondJob->id))
+            ->assertSessionHas('status');
+
+        self::assertSame(0, (int) DB::table('stock_balances')
+            ->where('physical_condition', 'damaged')
+            ->where('use_state', 'blocked')
+            ->value('quantity'));
+        $maintenanceBalance = DB::table('stock_balances')
+            ->where('physical_condition', 'damaged')
+            ->where('use_state', 'maintenance')
+            ->first();
+        self::assertNotNull($maintenanceBalance);
+        self::assertSame(3, (int) $maintenanceBalance->quantity);
+        self::assertSame(2, DB::table('stock_movements')->where('event_kind', 'maintenance')->count());
+        $this->assertDatabaseHas('activity_logs', [
+            'subject_type' => 'maintenance_job',
+            'subject_id' => $firstJob->id,
+            'action' => 'start',
+        ]);
+        $this->actingAs($this->staff)
+            ->get(route('maintenance.jobs.show', $firstJob->id))
+            ->assertOk()
+            ->assertSee('Công việc bảo trì #'.$firstJob->id);
+        $this->get(route('maintenance.jobs.index'))
+            ->assertOk()
+            ->assertSee('Lịch công việc bảo trì');
+        $stockSummary = EquipmentStock::byLocation()
+            ->where('e.id', $this->equipmentTypeId)
+            ->first();
+        self::assertSame(0, (int) $stockSummary->ready);
+        self::assertSame(3, (int) $stockSummary->maintenance);
+    }
+
+    public function test_job_for_borrowed_damage_waits_for_return_before_stock_can_enter_maintenance(): void
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over');
+        $handoverId = $this->createHandover($requestId, $this->borrower->id);
+        $handoverItemId = $this->createHandoverItem($handoverId, $requestId);
+        $this->actingAs($this->borrower)
+            ->post(route('maintenance.reports.store'), [
+                'source' => 'handover:'.$handoverItemId,
+                'quantity' => 1,
+                'description' => 'Thiết bị bị hỏng khi đang sử dụng.',
+                'submission_token' => (string) Str::ulid(),
+            ])
+            ->assertRedirect();
+        $report = DB::table('damage_reports')->first();
+        self::assertNotNull($report);
+
+        $this->actingAs($this->staff)
+            ->post(route('maintenance.jobs.store', $report->id), [
+                'quantity' => 1,
+                'technician_id' => $this->staff->id,
+                'planned_at' => null,
+                'submission_token' => (string) Str::ulid(),
+            ])
+            ->assertRedirect();
+        $job = DB::table('maintenance_jobs')->first();
+        self::assertNotNull($job);
+        self::assertNull($job->source_balance_id);
+        self::assertSame(0, DB::table('stock_movements')->count());
+
+        $otherTechnician = $this->user('staff');
+        $this->actingAs($otherTechnician)
+            ->post(route('maintenance.jobs.start', $job->id))
+            ->assertForbidden();
+
+        $this->actingAs($this->staff)
+            ->from(route('maintenance.jobs.show', $job->id))
+            ->post(route('maintenance.jobs.start', $job->id))
+            ->assertRedirect(route('maintenance.jobs.show', $job->id))
+            ->assertSessionHasErrors('job');
+        self::assertSame('scheduled', DB::table('maintenance_jobs')->where('id', $job->id)->value('status'));
+        self::assertSame(0, DB::table('stock_movements')->count());
+
+        $this->from(route('maintenance.jobs.show', $job->id))
+            ->get(route('maintenance.jobs.show', $job->id))
+            ->assertOk();
+        $returnRecordId = $this->createReturnRequest($handoverId);
+        $this->post(route('borrowing.return.receive.store', $requestId), [
+            'items' => [[
+                'handover_item_id' => $handoverItemId,
+                'good_quantity' => 0,
+                'damaged_quantity' => 1,
+                'missing_quantity' => 0,
+                'destination_location_id' => $this->locationId,
+                'damage_description' => 'Thiết bị vẫn hỏng khi trả.',
+            ]],
+        ])->assertRedirect(route('borrowing.show', $requestId));
+        self::assertSame(1, DB::table('damage_reports')->count());
+        self::assertNotNull(DB::table('damage_reports')->where('id', $report->id)->value('return_item_id'));
+
+        $this->post(route('maintenance.jobs.start', $job->id))
+            ->assertRedirect(route('maintenance.jobs.show', $job->id))
+            ->assertSessionHas('status');
+        $updatedJob = DB::table('maintenance_jobs')->where('id', $job->id)->first();
+        self::assertSame('in_progress', $updatedJob->status);
+        self::assertNotNull($updatedJob->source_balance_id);
+        $this->assertDatabaseHas('stock_movements', [
+            'maintenance_job_id' => $job->id,
+            'return_item_id' => DB::table('return_items')->where('return_record_id', $returnRecordId)->value('id'),
+            'event_kind' => 'maintenance',
+            'quantity' => 1,
+        ]);
+    }
+
+    public function test_maintenance_schedule_requires_active_staff_technician(): void
+    {
+        $this->actingAs($this->staff)
+            ->post(route('maintenance.reports.store'), [
+                'source' => 'stock:'.$this->balanceId,
+                'quantity' => 1,
+                'description' => 'Thiết bị cần sửa.',
+                'submission_token' => (string) Str::ulid(),
+            ])
+            ->assertRedirect();
+        $report = DB::table('damage_reports')->first();
+        $borrower = $this->user('borrower');
+
+        $this->from(route('maintenance.jobs.create', $report->id))
+            ->post(route('maintenance.jobs.store', $report->id), [
+                'quantity' => 1,
+                'technician_id' => $borrower->id,
+                'planned_at' => null,
+                'submission_token' => (string) Str::ulid(),
+            ])
+            ->assertRedirect(route('maintenance.jobs.create', $report->id))
+            ->assertSessionHasErrors('technician_id');
+        self::assertSame(0, DB::table('maintenance_jobs')->count());
+    }
+
+    public function test_assigned_technician_updates_progress_with_bounded_results_and_cost(): void
+    {
+        $jobId = $this->createMaintenanceJobForProgress(5, $this->staff->id);
+        $payload = [
+            'repaired_quantity' => 2,
+            'damaged_quantity' => 1,
+            'retired_quantity' => 1,
+            'cost_amount' => '1250.50',
+        ];
+
+        $this->actingAs($this->staff)
+            ->post(route('maintenance.jobs.progress', $jobId), $payload)
+            ->assertRedirect(route('maintenance.jobs.show', $jobId))
+            ->assertSessionHas('status');
+
+        $job = DB::table('maintenance_jobs')->where('id', $jobId)->first();
+        self::assertSame('in_progress', $job->status);
+        self::assertSame(2, (int) $job->repaired_quantity);
+        self::assertSame(1, (int) $job->damaged_quantity);
+        self::assertSame(1, (int) $job->retired_quantity);
+        self::assertSame('1250.50', $job->cost_amount);
+        self::assertNull($job->accepted_at);
+        self::assertSame(0, DB::table('stock_movements')->count());
+        $this->assertDatabaseHas('activity_logs', [
+            'subject_type' => 'maintenance_job',
+            'subject_id' => $jobId,
+            'action' => 'progress',
+        ]);
+
+        $otherTechnician = $this->user('staff');
+        $this->actingAs($otherTechnician)
+            ->post(route('maintenance.jobs.progress', $jobId), $payload)
+            ->assertForbidden();
+
+        $this->actingAs($this->staff)
+            ->from(route('maintenance.jobs.show', $jobId))
+            ->post(route('maintenance.jobs.progress', $jobId), [
+                ...$payload,
+                'repaired_quantity' => 3,
+                'damaged_quantity' => 2,
+                'retired_quantity' => 1,
+            ])
+            ->assertRedirect(route('maintenance.jobs.show', $jobId))
+            ->assertSessionHasErrors('repaired_quantity');
+
+        $this->post(route('maintenance.jobs.progress', $jobId), [
+            ...$payload,
+            'cost_amount' => '-1',
+        ])->assertSessionHasErrors('cost_amount');
+        self::assertSame(1, DB::table('activity_logs')
+            ->where('subject_type', 'maintenance_job')
+            ->where('subject_id', $jobId)
+            ->where('action', 'progress')
+            ->count());
+    }
+
+    public function test_maintenance_acceptance_waits_for_complete_results_then_updates_stock_once(): void
+    {
+        $jobId = $this->createMaintenanceJobForProgress(5, $this->staff->id);
+        $this->actingAs($this->staff)
+            ->post(route('maintenance.jobs.progress', $jobId), [
+                'repaired_quantity' => 2,
+                'damaged_quantity' => 1,
+                'retired_quantity' => 1,
+                'cost_amount' => '25.00',
+            ])
+            ->assertRedirect(route('maintenance.jobs.show', $jobId));
+
+        $this->post(route('maintenance.jobs.accept', $jobId))
+            ->assertRedirect(route('maintenance.jobs.show', $jobId))
+            ->assertSessionHasErrors('job');
+        self::assertSame(0, DB::table('stock_movements')->count());
+        self::assertSame('in_progress', DB::table('maintenance_jobs')->where('id', $jobId)->value('status'));
+        self::assertSame(5, (int) DB::table('stock_balances')
+            ->where('physical_condition', 'damaged')
+            ->where('use_state', 'maintenance')
+            ->value('quantity'));
+
+        $this->post(route('maintenance.jobs.progress', $jobId), [
+            'repaired_quantity' => 2,
+            'damaged_quantity' => 2,
+            'retired_quantity' => 1,
+            'cost_amount' => '25.00',
+        ])->assertRedirect(route('maintenance.jobs.show', $jobId));
+        $this->post(route('maintenance.jobs.accept', $jobId))
+            ->assertRedirect(route('maintenance.jobs.show', $jobId))
+            ->assertSessionHas('status');
+
+        $job = DB::table('maintenance_jobs')->where('id', $jobId)->first();
+        self::assertSame('accepted', $job->status);
+        self::assertNotNull($job->accepted_at);
+        self::assertSame(0, (int) DB::table('stock_balances')
+            ->where('physical_condition', 'damaged')
+            ->where('use_state', 'maintenance')
+            ->value('quantity'));
+        self::assertSame(2, (int) DB::table('stock_balances')
+            ->where('physical_condition', 'good')
+            ->where('use_state', 'ready')
+            ->value('quantity'));
+        self::assertSame(2, (int) DB::table('stock_balances')
+            ->where('physical_condition', 'damaged')
+            ->where('use_state', 'blocked')
+            ->value('quantity'));
+        self::assertSame(1, (int) DB::table('stock_balances')
+            ->where('physical_condition', 'damaged')
+            ->where('use_state', 'retired')
+            ->value('quantity'));
+        self::assertSame(3, DB::table('stock_movements')
+            ->where('maintenance_job_id', $jobId)
+            ->where('event_kind', 'maintenance')
+            ->count());
+        self::assertSame(2, (int) EquipmentStock::byLocation()
+            ->where('e.id', $this->equipmentTypeId)
+            ->first()->ready);
+        self::assertSame(0, (int) EquipmentStock::byLocation()
+            ->where('e.id', $this->equipmentTypeId)
+            ->first()->maintenance);
+        self::assertSame('closed', DB::table('damage_reports')
+            ->where('id', $job->damage_report_id)
+            ->value('status'));
+
+        $this->post(route('maintenance.jobs.accept', $jobId))
+            ->assertRedirect(route('maintenance.jobs.show', $jobId))
+            ->assertSessionHasErrors('job');
+        $this->post(route('maintenance.jobs.progress', $jobId), [
+            'repaired_quantity' => 5,
+            'damaged_quantity' => 0,
+            'retired_quantity' => 0,
+            'cost_amount' => '25.00',
+        ])->assertRedirect(route('maintenance.jobs.show', $jobId))
+            ->assertSessionHasErrors('job');
+        self::assertSame(3, DB::table('stock_movements')
+            ->where('maintenance_job_id', $jobId)
+            ->where('event_kind', 'maintenance')
+            ->count());
+        $this->assertDatabaseHas('activity_logs', [
+            'subject_type' => 'maintenance_job',
+            'subject_id' => $jobId,
+            'action' => 'accept',
+        ]);
+        $this->assertDatabaseHas('activity_logs', [
+            'subject_type' => 'damage_report',
+            'subject_id' => $job->damage_report_id,
+            'action' => 'close',
+        ]);
+    }
+
+    public function test_all_repaired_quantity_returns_to_ready_stock_and_closes_report(): void
+    {
+        $jobId = $this->createMaintenanceJobForProgress(4, $this->staff->id);
+        $job = DB::table('maintenance_jobs')->where('id', $jobId)->first();
+        $totalBefore = (int) DB::table('stock_balances')
+            ->where('equipment_type_id', $this->equipmentTypeId)
+            ->sum('quantity');
+
+        $this->actingAs($this->staff)
+            ->post(route('maintenance.jobs.progress', $jobId), [
+                'repaired_quantity' => 4,
+                'damaged_quantity' => 0,
+                'retired_quantity' => 0,
+                'cost_amount' => null,
+            ])
+            ->assertRedirect(route('maintenance.jobs.show', $jobId));
+        $this->post(route('maintenance.jobs.accept', $jobId))
+            ->assertRedirect(route('maintenance.jobs.show', $jobId))
+            ->assertSessionHas('status');
+
+        self::assertSame(4, (int) DB::table('stock_balances')
+            ->where('equipment_type_id', $this->equipmentTypeId)
+            ->where('physical_condition', 'good')
+            ->where('use_state', 'ready')
+            ->value('quantity'));
+        self::assertSame(0, (int) DB::table('stock_balances')
+            ->where('equipment_type_id', $this->equipmentTypeId)
+            ->where('physical_condition', 'damaged')
+            ->where('use_state', 'maintenance')
+            ->value('quantity'));
+        self::assertSame($totalBefore, (int) DB::table('stock_balances')
+            ->where('equipment_type_id', $this->equipmentTypeId)
+            ->sum('quantity'));
+        self::assertSame('closed', DB::table('damage_reports')
+            ->where('id', $job->damage_report_id)
+            ->value('status'));
+        self::assertSame(1, DB::table('stock_movements')
+            ->where('maintenance_job_id', $jobId)
+            ->count());
+    }
+
+    public function test_damage_report_remains_in_progress_until_its_full_quantity_is_processed(): void
+    {
+        $jobId = $this->createMaintenanceJobForProgress(3, $this->staff->id, 5);
+        $job = DB::table('maintenance_jobs')->where('id', $jobId)->first();
+        $this->actingAs($this->staff)
+            ->post(route('maintenance.jobs.progress', $jobId), [
+                'repaired_quantity' => 3,
+                'damaged_quantity' => 0,
+                'retired_quantity' => 0,
+                'cost_amount' => null,
+            ])
+            ->assertRedirect(route('maintenance.jobs.show', $jobId));
+        $this->post(route('maintenance.jobs.accept', $jobId))
+            ->assertRedirect(route('maintenance.jobs.show', $jobId))
+            ->assertSessionHas('status');
+
+        self::assertSame('in_progress', DB::table('damage_reports')
+            ->where('id', $job->damage_report_id)
+            ->value('status'));
+    }
+
+    public function test_history_keeps_return_request_after_confirmation_and_scopes_borrower_rows(): void
+    {
+        DB::table('damage_reports')->insert([
+            'equipment_type_id' => $this->equipmentTypeId,
+            'quantity' => 1,
+            'source_balance_id' => $this->balanceId,
+            'handover_item_id' => null,
+            'return_item_id' => null,
+            'reporter_id' => $this->borrower->id,
+            'description' => 'Báo hỏng đã được xử lý.',
+            'status' => 'closed',
+            'reported_at' => now('UTC')->subDay(),
+        ]);
+
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over');
+        $handoverId = $this->createHandover($requestId, $this->borrower->id);
+        $handoverItemId = $this->createHandoverItem($handoverId, $requestId);
+        $this->actingAs($this->borrower)
+            ->post(route('borrowing.return.store', $requestId), ['confirm_return' => '1'])
+            ->assertRedirect(route('borrowing.show', $requestId));
+
+        $this->actingAs($this->staff)
+            ->post(route('borrowing.return.receive.store', $requestId), [
+                'items' => [[
+                    'handover_item_id' => $handoverItemId,
+                    'good_quantity' => 1,
+                    'damaged_quantity' => 0,
+                    'missing_quantity' => 0,
+                    'destination_location_id' => $this->locationId,
+                ]],
+            ])
+            ->assertRedirect(route('borrowing.show', $requestId));
+
+        $otherBorrower = $this->user('borrower');
+        DB::table('users')->where('id', $otherBorrower->id)->update(['full_name' => 'Người dùng ngoài phạm vi']);
+        $this->createBorrowRequest($otherBorrower->id);
+
+        $pastDue = now('UTC')->subDay();
+        $overdueRequestId = $this->createBorrowRequest(
+            $this->borrower->id,
+            status: 'handed_over',
+            dueAt: $pastDue
+        );
+        $overdueHandoverId = $this->createHandover($overdueRequestId, $this->borrower->id);
+        $this->createHandoverItem($overdueHandoverId, $overdueRequestId);
+        $timelyRequestId = $this->createBorrowRequest(
+            $this->borrower->id,
+            status: 'handed_over',
+            dueAt: $pastDue
+        );
+        $timelyHandoverId = $this->createHandover($timelyRequestId, $this->borrower->id);
+        $timelyReturnId = $this->createReturnRequest($timelyHandoverId);
+        DB::table('return_records')->where('id', $timelyReturnId)->update([
+            'requested_at' => $pastDue->copy()->subMinute(),
+        ]);
+
+        $this->actingAs($this->borrower)
+            ->get(route('history.index'))
+            ->assertOk()
+            ->assertSee('Đăng ký mượn')
+            ->assertSee('Bàn giao thiết bị')
+            ->assertSee('Yêu cầu trả')
+            ->assertSee('Xác nhận trả')
+            ->assertSee('Đã xử lý')
+            ->assertDontSee('Người dùng ngoài phạm vi');
+        $this->get(route('history.index', ['status' => 'overdue']))
+            ->assertOk()
+            ->assertSee(route('borrowing.show', $overdueRequestId))
+            ->assertDontSee(route('borrowing.show', $timelyRequestId));
+
+        $this->actingAs($this->staff)
+            ->get(route('history.export'))
+            ->assertOk()
+            ->assertHeader('content-type', 'text/csv; charset=UTF-8');
+    }
+
+    private function createMaintenanceJobForProgress(
+        int $quantity,
+        int $technicianId,
+        ?int $reportQuantity = null
+    ): int
+    {
+        DB::table('stock_balances')->where('id', $this->balanceId)->update(['quantity' => 0]);
+        $sourceBalanceId = DB::table('stock_balances')->insertGetId([
+            'equipment_type_id' => $this->equipmentTypeId,
+            'location_id' => $this->locationId,
+            'physical_condition' => 'damaged',
+            'use_state' => 'blocked',
+            'quantity' => 0,
+        ]);
+        DB::table('stock_balances')->insert([
+            'equipment_type_id' => $this->equipmentTypeId,
+            'location_id' => $this->locationId,
+            'physical_condition' => 'damaged',
+            'use_state' => 'maintenance',
+            'quantity' => $quantity,
+        ]);
+        $reportId = DB::table('damage_reports')->insertGetId([
+            'equipment_type_id' => $this->equipmentTypeId,
+            'quantity' => $reportQuantity ?? $quantity,
+            'source_balance_id' => $sourceBalanceId,
+            'reporter_id' => $this->staff->id,
+            'description' => 'Thiết bị đang chờ bảo trì trong kiểm thử.',
+            'status' => 'in_progress',
+            'reported_at' => now('UTC'),
+        ]);
+
+        return DB::table('maintenance_jobs')->insertGetId([
+            'damage_report_id' => $reportId,
+            'equipment_type_id' => $this->equipmentTypeId,
+            'source_balance_id' => $sourceBalanceId,
+            'quantity' => $quantity,
+            'technician_id' => $technicianId,
+            'planned_at' => now('UTC')->subHour(),
+            'started_at' => now('UTC')->subMinutes(30),
+            'accepted_at' => null,
+            'status' => 'in_progress',
+            'repaired_quantity' => 0,
+            'damaged_quantity' => 0,
+            'retired_quantity' => 0,
+            'cost_amount' => null,
+        ]);
+    }
+}

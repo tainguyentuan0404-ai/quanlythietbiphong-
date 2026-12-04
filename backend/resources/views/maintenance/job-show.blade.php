@@ -1,0 +1,122 @@
+@extends('layout')
+@section('title', 'Chi tiết công việc bảo trì')
+@section('content')
+<div class="heading">
+    <div>
+        <h1>Công việc bảo trì #{{ $job->id }}</h1>
+        <span class="tag status-tag">{{ ['scheduled' => 'Đã lập lịch', 'in_progress' => 'Đang bảo trì', 'accepted' => 'Đã nghiệm thu'][$job->status] ?? $job->status }}</span>
+    </div>
+    <div class="filters">
+        @if($canStart && $job->status === 'scheduled')
+            <form method="post" action="{{ route('maintenance.jobs.start', $job->id) }}" onsubmit="return confirm('Bắt đầu bảo trì và chuyển thiết bị sang tồn kho maintenance?')">
+                @csrf
+                <button class="primary" type="submit">Bắt đầu bảo trì</button>
+            </form>
+        @endif
+        <a class="button" href="{{ route('maintenance.jobs.index') }}">Danh sách công việc</a>
+    </div>
+</div>
+
+<section class="panel">
+    <h2>Thông tin công việc</h2>
+    <div class="detail-grid">
+        <div><span class="detail-label">Báo cáo hư hỏng</span><strong><a href="{{ route('maintenance.reports.show', $job->damage_report_id) }}">#{{ $job->damage_report_id }}</a></strong></div>
+        <div><span class="detail-label">Thiết bị</span><strong><span class="code">{{ $job->equipment_code }}</span> · {{ $job->equipment_name }}</strong></div>
+        <div><span class="detail-label">Số lượng công việc</span><strong>{{ $job->quantity }} / {{ $job->report_quantity }} chiếc được báo hỏng</strong></div>
+        <div><span class="detail-label">Người phụ trách</span><strong>{{ $job->technician_name ?? 'Chưa phân công' }}</strong></div>
+        <div><span class="detail-label">Thời gian dự kiến</span><strong>{{ $job->planned_at ? \Illuminate\Support\Carbon::parse($job->planned_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') : 'Chưa đặt lịch' }}</strong></div>
+        <div><span class="detail-label">Thời điểm bắt đầu</span><strong>{{ $job->started_at ? \Illuminate\Support\Carbon::parse($job->started_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') : 'Chưa bắt đầu' }}</strong></div>
+        <div><span class="detail-label">Thời điểm nghiệm thu</span><strong>{{ $job->accepted_at ? \Illuminate\Support\Carbon::parse($job->accepted_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') : 'Chưa nghiệm thu' }}</strong></div>
+        <div><span class="detail-label">Thời lượng thực hiện</span><strong>{{ $executionDuration ?? 'Chưa bắt đầu' }}</strong></div>
+        <div><span class="detail-label">Vị trí nguồn</span><strong>{{ $job->room_name ? $job->room_name.' / '.$job->location_name : 'Thiết bị chưa có trong kho' }}</strong></div>
+        <div><span class="detail-label">Tiến độ kết quả</span><strong>{{ $job->repaired_quantity + $job->damaged_quantity + $job->retired_quantity }} / {{ $job->quantity }} thiết bị đã phân loại</strong></div>
+        <div><span class="detail-label">Kết quả hiện tại</span><strong>Đã sửa {{ $job->repaired_quantity }} · Còn hỏng {{ $job->damaged_quantity }} · Không thể sửa {{ $job->retired_quantity }}</strong></div>
+        <div><span class="detail-label">Chi phí bảo trì</span><strong>{{ $job->cost_amount !== null ? number_format((float) $job->cost_amount, 2, ',', '.').' đ' : 'Chưa ghi nhận' }}</strong></div>
+        @if($job->request_id)
+            <div><span class="detail-label">Phiếu mượn liên quan</span><strong><a href="{{ route('borrowing.show', $job->request_id) }}">#{{ $job->request_id }}</a></strong></div>
+        @endif
+    </div>
+    <h3>Mô tả báo hỏng</h3>
+    <p>{{ $job->report_description }}</p>
+</section>
+
+@if($canUpdateProgress && $job->status === 'in_progress')
+    <form class="panel borrowing-form" method="post" action="{{ route('maintenance.jobs.progress', $job->id) }}">
+        @csrf
+        <h2>Cập nhật tiến độ bảo trì</h2>
+        <p class="hint">Nhập kết quả lũy kế. Thiết bị đã sửa vẫn nằm trong nhóm maintenance cho đến khi nghiệm thu.</p>
+        <div class="detail-grid">
+            <label for="repaired-quantity">Số lượng sửa thành công
+                <input id="repaired-quantity" type="number" name="repaired_quantity" min="0" max="{{ $job->quantity }}" step="1" value="{{ old('repaired_quantity', $job->repaired_quantity) }}" required>
+                @error('repaired_quantity')<small class="error">{{ $message }}</small>@enderror
+            </label>
+            <label for="damaged-quantity">Số lượng vẫn hỏng
+                <input id="damaged-quantity" type="number" name="damaged_quantity" min="0" max="{{ $job->quantity }}" step="1" value="{{ old('damaged_quantity', $job->damaged_quantity) }}" required>
+                @error('damaged_quantity')<small class="error">{{ $message }}</small>@enderror
+            </label>
+            <label for="retired-quantity">Số lượng không thể sửa
+                <input id="retired-quantity" type="number" name="retired_quantity" min="0" max="{{ $job->quantity }}" step="1" value="{{ old('retired_quantity', $job->retired_quantity) }}" required>
+                @error('retired_quantity')<small class="error">{{ $message }}</small>@enderror
+            </label>
+            <label for="cost-amount">Chi phí bảo trì (nếu có)
+                <input id="cost-amount" type="number" name="cost_amount" min="0" max="9999999999.99" step="0.01" value="{{ old('cost_amount', $job->cost_amount) }}">
+                @error('cost_amount')<small class="error">{{ $message }}</small>@enderror
+            </label>
+        </div>
+        @error('job')<p class="error">{{ $message }}</p>@enderror
+        <div class="borrowing-form-actions">
+            <button class="primary" type="submit">Lưu tiến độ</button>
+        </div>
+    </form>
+@endif
+
+@if($canAccept && $job->status === 'in_progress')
+    <section class="panel">
+        <h2>Nghiệm thu</h2>
+        @if((int) $job->repaired_quantity + (int) $job->damaged_quantity + (int) $job->retired_quantity === (int) $job->quantity)
+            <p>Khi nghiệm thu, thiết bị sửa thành công chuyển sang good/ready; thiết bị còn hỏng và không thể sửa tiếp tục ở trạng thái không khả dụng phù hợp.</p>
+            <form method="post" action="{{ route('maintenance.jobs.accept', $job->id) }}" onsubmit="return confirm('Xác nhận nghiệm thu và cập nhật tồn kho theo kết quả bảo trì?')">
+                @csrf
+                @error('job')<p class="error">{{ $message }}</p>@enderror
+                <button class="primary" type="submit">Hoàn tất nghiệm thu</button>
+            </form>
+        @else
+            <p class="hint">Cần phân loại đủ {{ $job->quantity }} thiết bị trước khi nghiệm thu. Hiện đã phân loại {{ $job->repaired_quantity + $job->damaged_quantity + $job->retired_quantity }}.</p>
+        @endif
+    </section>
+@endif
+
+<section class="panel">
+    <h2>Biến động tồn kho</h2>
+    @if($movements->isNotEmpty())
+        @foreach($movements as $movement)
+            <article class="activity-entry">
+                <p>{{ $movement->quantity }} chiếc chuyển từ <strong>{{ $movement->source_condition }}/{{ $movement->source_use_state }}</strong> sang <strong>{{ $movement->physical_condition }}/{{ $movement->use_state }}</strong> tại {{ $movement->room_name }} / {{ $movement->location_name }}.</p>
+                <small>{{ \Illuminate\Support\Carbon::parse($movement->happened_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</small>
+            </article>
+        @endforeach
+    @else
+        <p class="muted">Lập lịch chưa thay đổi tồn kho. Khi công việc bắt đầu, hệ thống chuyển số lượng đã phân công từ damaged/blocked sang damaged/maintenance.</p>
+    @endif
+</section>
+
+<section class="panel">
+    <h2>Lịch sử công việc</h2>
+    @forelse($activityLogs as $activity)
+        <article class="activity-entry">
+            <div class="activity-heading">
+                <strong>{{ $activity->action_label }}</strong>
+                <span class="muted">{{ $activity->actor_name ?? 'Hệ thống' }} · {{ \Illuminate\Support\Carbon::parse($activity->happened_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</span>
+            </div>
+            @if($activity->details)
+                <details>
+                    <summary>Chi tiết</summary>
+                    <pre>{{ json_encode($activity->details, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) }}</pre>
+                </details>
+            @endif
+        </article>
+    @empty
+        <p class="muted">Chưa có lịch sử công việc.</p>
+    @endforelse
+</section>
+@endsection

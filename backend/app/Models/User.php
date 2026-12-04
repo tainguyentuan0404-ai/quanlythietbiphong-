@@ -18,4 +18,10 @@ class User extends Authenticatable
         return $this->is_active && DB::table('roles')
             ->where('id', $this->role_id)->where('code', 'staff')->exists();
     }
+
+    public function canAccessBorrowing(): bool
+    {
+        return $this->is_active && DB::table('roles')
+            ->where('id', $this->role_id)->whereIn('code', ['staff', 'borrower'])->exists();
+    }
 }
