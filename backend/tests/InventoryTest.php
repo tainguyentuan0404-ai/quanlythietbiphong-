@@ -227,8 +227,9 @@ class InventoryTest extends TestCase
             ->assertSessionHasErrors('counted_quantity');
 
         $borrower = $this->user('borrower');
-        $this->actingAs($borrower)->get('/inventory-sessions')->assertOk();
-        $this->get('/inventory-sessions/'.$sessionB)->assertOk();
+        $this->actingAs($borrower)->get('/inventory-sessions')->assertForbidden();
+        $this->get('/inventory-sessions/'.$sessionB)->assertForbidden();
+        $this->get('/qr?code=ANY')->assertForbidden();
         $this->post('/inventory-sessions', $this->sessionInput($this->locationA))->assertForbidden();
         $this->patch('/inventory-sessions/'.$sessionA.'/items/'.$itemB->id, ['counted_quantity' => 1])->assertForbidden();
         $this->post('/inventory-sessions/'.$sessionA.'/close')->assertForbidden();

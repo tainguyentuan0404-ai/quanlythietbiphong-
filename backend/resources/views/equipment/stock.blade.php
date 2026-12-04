@@ -1,6 +1,6 @@
 <div class="scroll"><table class="{{ $showType ? 'stock-list-table' : 'stock-detail-table' }}">
     <thead><tr>
-        @if($showType)<th>Thiết bị</th>@endif
+        @if($showType)<th>Loại thiết bị</th>@endif
         <th>Tủ / phòng</th>
         <th class="num{{ $showType ? ' col-extra' : '' }}">Tại vị trí</th>
         <th class="num col-ready">Sẵn sàng</th>

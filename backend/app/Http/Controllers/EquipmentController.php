@@ -7,6 +7,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 
 class EquipmentController
@@ -19,6 +20,7 @@ class EquipmentController
 
     public function index(Request $request)
     {
+        $canManage = $request->user()->canManageEquipment();
         $filter = $request->validate(['q' => 'nullable|string|max:255', 'room' => 'nullable|integer|min:1']);
         $rows = EquipmentStock::byLocation();
         if (isset($filter['q'])) {
@@ -38,26 +40,38 @@ class EquipmentController
             'maintenance' => (int) $items->sum('maintenance'),
         ];
         return view('equipment.index', [
-            'rows' => $items, 'summary' => $summary, 'rooms' => DB::table('rooms')->orderBy('name')->get(),
+            'rows' => $items,
+            'summary' => $summary,
+            'rooms' => DB::table('rooms')->orderBy('name')->get(),
+            'locations' => $canManage ? $this->activeLocations() : collect(),
+            'createToken' => $canManage ? (string) Str::ulid() : null,
         ]);
     }
 
     public function create(Request $request)
     {
         abort_unless($request->user()->canManageEquipment(), 403);
-        $locations = DB::table('locations as l')->join('rooms as r', 'r.id', '=', 'l.room_id')
-            ->where('l.is_active', true)->where('r.is_active', true)
-            ->orderBy('r.name')->orderBy('l.name')->get(['l.id', 'l.name', 'r.name as room']);
-        return view('equipment.form', ['equipment' => null, 'token' => (string) Str::ulid(), 'locations' => $locations]);
+        return view('equipment.form', ['equipment' => null, 'token' => (string) Str::ulid(), 'locations' => $this->activeLocations()]);
     }
 
     public function store(Request $request)
     {
         abort_unless($request->user()->canManageEquipment(), 403);
-        $data = $request->validate(self::FIELDS + [
+        $isModal = $request->input('create_mode') === 'modal';
+        $validator = Validator::make($request->all(), self::FIELDS + [
             'token' => 'required|ulid', 'location_id' => 'required|integer|min:1',
             'quantity' => 'required|integer|min:0|max:4294967295',
-        ]);
+        ], $this->fieldMessages());
+        if ($validator->fails()) {
+            if ($isModal) {
+                return redirect($this->modalReturnUrl($request))
+                    ->withErrors($validator)
+                    ->withInput($request->except('token'))
+                    ->with('_equipment_modal', 'create');
+            }
+            throw new ValidationException($validator);
+        }
+        $data = $validator->validated();
         $code = 'TB-'.strtoupper($data['token']);
         try {
             $id = DB::transaction(function () use ($request, $data, $code) {
@@ -81,34 +95,111 @@ class EquipmentController
                 $this->log($id, $request->user()->id, 'create', ['location_id' => $location->id, 'quantity' => (int) $data['quantity']]);
                 return $id;
             });
+        } catch (ValidationException $e) {
+            if ($isModal) {
+                return redirect($this->modalReturnUrl($request))
+                    ->withErrors($e->errors())
+                    ->withInput($request->except('token'))
+                    ->with('_equipment_modal', 'create');
+            }
+            throw $e;
         } catch (UniqueConstraintViolationException $e) {
             $existing = DB::table('equipment_types')->where('code', $code)->first();
             if (!$existing) {
                 throw $e;
             }
             $submitted = $request->only(array_keys(self::FIELDS));
-            $balance = DB::table('stock_balances')
-                ->where('equipment_type_id', $existing->id)
+            $initialLocationId = null;
+            $initialQuantity = null;
+            $createLog = DB::table('activity_logs')
+                ->where('subject_type', 'equipment_type')
+                ->where('subject_id', $existing->id)
+                ->where('action', 'create')
                 ->orderBy('id')
-                ->first(['location_id', 'quantity']);
+                ->first(['details_json']);
+            if ($createLog && $createLog->details_json !== null) {
+                $details = json_decode((string) $createLog->details_json, true);
+                if (is_array($details) && array_key_exists('location_id', $details) && array_key_exists('quantity', $details)) {
+                    $initialLocationId = (int) $details['location_id'];
+                    $initialQuantity = (int) $details['quantity'];
+                }
+            }
+            if ($initialLocationId === null || $initialQuantity === null) {
+                $opening = DB::table('stock_movements as sm')
+                    ->join('stock_balances as sb', 'sb.id', '=', 'sm.to_balance_id')
+                    ->where('sm.idempotency_key', 'opening-'.$code)
+                    ->first(['sb.location_id', 'sm.quantity']);
+                if ($opening) {
+                    $initialLocationId = (int) $opening->location_id;
+                    $initialQuantity = (int) $opening->quantity;
+                } else {
+                    $balance = DB::table('stock_balances')
+                        ->where('equipment_type_id', $existing->id)
+                        ->orderBy('id')
+                        ->first(['location_id', 'quantity']);
+                    if ($balance) {
+                        $initialLocationId = (int) $balance->location_id;
+                        $initialQuantity = (int) $balance->quantity;
+                    }
+                }
+            }
             $samePayload = $existing->name === ($submitted['name'] ?? null)
                 && $existing->category === ($submitted['category'] ?? null)
                 && $existing->specification === ($submitted['specification'] ?? null)
-                && $balance !== null
-                && (int) $balance->location_id === (int) $data['location_id']
-                && (int) $balance->quantity === (int) $data['quantity'];
+                && $initialLocationId !== null
+                && $initialQuantity !== null
+                && $initialLocationId === (int) $data['location_id']
+                && $initialQuantity === (int) $data['quantity'];
             if (!$samePayload) {
-                return redirect('/equipment/create')
+                $redirect = redirect($isModal ? $this->modalReturnUrl($request) : '/equipment/create')
                     ->withErrors(['token' => 'Biểu mẫu cũ đã được ghi cho một loại thiết bị trước đó nên hệ thống giữ nguyên dữ liệu cũ. Vui lòng kiểm tra lại và gửi dưới dạng yêu cầu mới.'])
                     ->withInput($request->except('token'));
+                return $isModal ? $redirect->with('_equipment_modal', 'create') : $redirect;
             }
-            return redirect('/equipment')->with('status', 'Yêu cầu này đã được ghi trước đó.');
+            return redirect($isModal ? $this->modalReturnUrl($request) : '/equipment')
+                ->with('status', 'Yêu cầu này đã được ghi trước đó.');
         }
+
+        if ($isModal) {
+            $returnUrl = $this->modalReturnUrl($request);
+            $returnQuery = trim((string) $request->input('return_q', ''));
+            $returnRoom = trim((string) $request->input('return_room', ''));
+            $matchesFilter = true;
+            if ($returnRoom !== '' && is_numeric($returnRoom)) {
+                $locationRoomId = (int) DB::table('locations')->where('id', (int) $data['location_id'])->value('room_id');
+                if ($locationRoomId !== (int) $returnRoom) {
+                    $matchesFilter = false;
+                }
+            }
+            if ($matchesFilter && $returnQuery !== '') {
+                $created = DB::table('equipment_types')->where('id', $id)->first(['name', 'code', 'qr_code']);
+                $needle = mb_strtolower($returnQuery);
+                $matchesQuery = $created && (
+                    str_contains(mb_strtolower((string) $created->name), $needle)
+                    || str_contains(mb_strtolower((string) $created->code), $needle)
+                    || (string) $created->qr_code === $returnQuery
+                );
+                if (!$matchesQuery) {
+                    $matchesFilter = false;
+                }
+            }
+
+            if (!$matchesFilter) {
+                return redirect($returnUrl)
+                    ->with('status', 'Đã lưu loại thiết bị mới (không thuộc bộ lọc hiện tại).')
+                    ->with('status_link_url', '/equipment/'.$id)
+                    ->with('status_link_label', 'Xem chi tiết thiết bị');
+            }
+
+            return redirect($returnUrl)->with('status', 'Đã thêm loại thiết bị.');
+        }
+
         return redirect('/equipment/'.$id)->with('status', 'Đã thêm loại thiết bị.');
     }
 
-    public function show(int $id)
+    public function show(Request $request, int $id)
     {
+        $canManage = $request->user()->canManageEquipment();
         $equipment = DB::table('equipment_types')->find($id);
         abort_unless($equipment, 404);
         $balanceIds = DB::table('stock_balances')->where('equipment_type_id', $id)->select('id');
@@ -143,11 +234,29 @@ class EquipmentController
             ->join('rooms as r', 'r.id', '=', 'l.room_id')
             ->selectRaw("l.id, CONCAT(r.name, ' / ', l.name) AS label")
             ->pluck('label', 'l.id');
+        $locations = $canManage ? $this->activeLocations() : collect();
+        $transferSources = $canManage ? DB::table('stock_balances as b')
+            ->join('locations as l', 'l.id', '=', 'b.location_id')
+            ->join('rooms as r', 'r.id', '=', 'l.room_id')
+            ->where('b.equipment_type_id', $id)
+            ->where('b.physical_condition', 'good')
+            ->where('b.use_state', 'ready')
+            ->where('b.quantity', '>', 0)
+            ->where('l.is_active', true)
+            ->where('r.is_active', true)
+            ->orderBy('r.name')
+            ->orderBy('l.name')
+            ->get(['l.id', 'l.name', 'r.name as room', 'b.quantity as ready']) : collect();
         return view('equipment.show', [
             'equipment' => $equipment,
             'rows' => EquipmentStock::byLocation()->where('e.id', $id)->get(),
             'history' => $history,
             'locationLabels' => $locationLabels,
+            'locations' => $locations,
+            'transferSources' => $transferSources,
+            'receiptToken' => $canManage ? (string) Str::ulid() : null,
+            'transferToken' => $canManage ? (string) Str::ulid() : null,
+            'editToken' => $canManage ? $this->revision($equipment) : null,
         ]);
     }
 
@@ -162,21 +271,66 @@ class EquipmentController
     public function update(Request $request, int $id)
     {
         abort_unless($request->user()->canManageEquipment(), 403);
-        $data = $request->validate(self::FIELDS + ['token' => 'required|string|size:64']);
-        DB::transaction(function () use ($request, $data, $id) {
-            $equipment = DB::table('equipment_types')->where('id', $id)->lockForUpdate()->first();
-            abort_unless($equipment, 404);
-            if (!hash_equals($this->revision($equipment), $data['token'])) {
-                throw ValidationException::withMessages(['token' => 'Thông tin đã thay đổi. Mở lại biểu mẫu để xem bản mới nhất.']);
+        $isModal = $request->input('edit_mode') === 'modal';
+        $validator = Validator::make($request->all(), self::FIELDS + ['token' => 'required|string|size:64'], $this->fieldMessages());
+        if ($validator->fails()) {
+            if ($isModal) {
+                return redirect('/equipment/'.$id)
+                    ->withErrors($validator)
+                    ->withInput()
+                    ->with('_equipment_modal', 'edit');
             }
-            $changes = $request->only(array_keys(self::FIELDS));
-            $old = array_intersect_key((array) $equipment, $changes);
-            if ($changes != $old) {
-                DB::table('equipment_types')->where('id', $id)->update($changes);
-                $this->log($id, $request->user()->id, 'update', ['before' => $old, 'after' => $changes]);
+            throw new ValidationException($validator);
+        }
+        $data = $validator->validated();
+        try {
+            DB::transaction(function () use ($request, $data, $id) {
+                $equipment = DB::table('equipment_types')->where('id', $id)->lockForUpdate()->first();
+                abort_unless($equipment, 404);
+                if (!hash_equals($this->revision($equipment), $data['token'])) {
+                    throw ValidationException::withMessages(['token' => 'Thông tin đã thay đổi. Mở lại biểu mẫu để xem bản mới nhất.']);
+                }
+                $changes = $request->only(array_keys(self::FIELDS));
+                $old = array_intersect_key((array) $equipment, $changes);
+                if ($changes != $old) {
+                    DB::table('equipment_types')->where('id', $id)->update($changes);
+                    $this->log($id, $request->user()->id, 'update', ['before' => $old, 'after' => $changes]);
+                }
+            });
+        } catch (ValidationException $e) {
+            if ($isModal) {
+                return redirect('/equipment/'.$id)
+                    ->withErrors($e->errors())
+                    ->withInput()
+                    ->with('_equipment_modal', 'edit');
             }
-        });
+            throw $e;
+        }
         return redirect('/equipment/'.$id)->with('status', 'Đã lưu thông tin thiết bị.');
+    }
+
+    private function fieldMessages(): array
+    {
+        return [
+            'name.required' => 'Nhập tên loại thiết bị.',
+            'name.string' => 'Tên loại thiết bị không hợp lệ.',
+            'name.max' => 'Tên loại thiết bị tối đa 255 ký tự.',
+            'category.string' => 'Nhóm thiết bị không hợp lệ.',
+            'category.max' => 'Nhóm thiết bị tối đa 120 ký tự.',
+            'specification.string' => 'Thông số không hợp lệ.',
+            'specification.max' => 'Thông số tối đa 5000 ký tự.',
+            'location_id.required' => 'Chọn vị trí lưu giữ.',
+            'location_id.integer' => 'Vị trí lưu giữ không hợp lệ.',
+            'location_id.min' => 'Vị trí lưu giữ không hợp lệ.',
+            'quantity.required' => 'Nhập số lượng nguyên từ 0 trở lên.',
+            'quantity.integer' => 'Nhập số lượng nguyên từ 0 trở lên.',
+            'quantity.min' => 'Nhập số lượng nguyên từ 0 trở lên.',
+            'quantity.max' => 'Số lượng không được vượt quá 4294967295.',
+            'token.required' => 'Biểu mẫu không hợp lệ hoặc đã hết hạn.',
+            'token.ulid' => 'Biểu mẫu không hợp lệ hoặc đã hết hạn.',
+            'token.string' => 'Biểu mẫu không hợp lệ hoặc đã hết hạn.',
+            'token.size' => 'Biểu mẫu không hợp lệ hoặc đã hết hạn.',
+        ];
     }
 
     private function revision(object $equipment): string
@@ -190,5 +344,26 @@ class EquipmentController
             'actor_id' => $actorId, 'subject_type' => 'equipment_type', 'subject_id' => $id,
             'action' => $action, 'details_json' => json_encode($details, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), 'happened_at' => now('UTC'),
         ]);
+    }
+
+    private function activeLocations()
+    {
+        return DB::table('locations as l')
+            ->join('rooms as r', 'r.id', '=', 'l.room_id')
+            ->where('l.is_active', true)
+            ->where('r.is_active', true)
+            ->orderBy('r.name')
+            ->orderBy('l.name')
+            ->get(['l.id', 'l.name', 'r.name as room']);
+    }
+
+    private function modalReturnUrl(Request $request): string
+    {
+        $params = array_filter([
+            'q' => $request->input('return_q'),
+            'room' => $request->input('return_room'),
+        ], fn ($value) => is_string($value) && trim($value) !== '');
+
+        return $params === [] ? '/equipment' : '/equipment?'.http_build_query($params);
     }
 }

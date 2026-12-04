@@ -1,0 +1,397 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class StockMovementController
+{
+    private const MAX_QUANTITY = 4294967295;
+    private const MISMATCH_MESSAGE = 'Biểu mẫu cũ đã được ghi cho một thao tác khác trước đó nên hệ thống giữ nguyên tồn kho. Vui lòng kiểm tra lại và gửi yêu cầu mới.';
+
+    public function receipt(Request $request, int $id)
+    {
+        abort_unless($request->user()->canManageEquipment(), 403);
+
+        $data = $request->validate(
+            [
+                'token' => 'required|ulid',
+                'location_id' => 'required|integer|min:1',
+                'quantity' => 'required|integer|min:1|max:'.self::MAX_QUANTITY,
+                'reason' => 'nullable|string|max:500',
+            ],
+            [
+                'token.required' => 'Thiếu mã xác nhận thao tác.',
+                'token.ulid' => 'Mã xác nhận thao tác không hợp lệ.',
+                'location_id.required' => 'Vui lòng chọn tủ nhận.',
+                'location_id.integer' => 'Tủ nhận không hợp lệ.',
+                'location_id.min' => 'Tủ nhận không hợp lệ.',
+                'quantity.required' => 'Vui lòng nhập số lượng nhập thêm.',
+                'quantity.integer' => 'Số lượng nhập thêm phải là số nguyên.',
+                'quantity.min' => 'Số lượng nhập thêm phải lớn hơn 0.',
+                'quantity.max' => 'Số lượng nhập thêm vượt quá giới hạn cho phép.',
+                'reason.max' => 'Lý do tối đa 500 ký tự.',
+            ]
+        );
+
+        $token = strtoupper($data['token']);
+        $locationId = (int) $data['location_id'];
+        $qty = (int) $data['quantity'];
+        $reason = $this->parseReason($data['reason'] ?? null);
+        $expected = [
+            'action' => 'receipt',
+            'actor_id' => (int) $request->user()->id,
+            'equipment_type_id' => $id,
+            'location_id' => $locationId,
+            'quantity' => $qty,
+            'reason' => $reason,
+        ];
+
+        $result = $this->executeIdempotent(
+            $request,
+            $id,
+            $token,
+            $expected,
+            function ($now) use ($request, $id, $token, $locationId, $qty, $reason) {
+                $loc = DB::table('locations as l')
+                    ->join('rooms as r', 'r.id', '=', 'l.room_id')
+                    ->where('l.id', $locationId)
+                    ->lockForUpdate()
+                    ->first([
+                        'l.id',
+                        'l.name',
+                        'l.is_active as loc_active',
+                        'r.name as room',
+                        'r.is_active as room_active',
+                    ]);
+
+                if (!$loc || !$loc->loc_active || !$loc->room_active) {
+                    throw ValidationException::withMessages([
+                        'location_id' => 'Tủ hoặc phòng nhận đã ngừng sử dụng hoặc không tồn tại.',
+                    ]);
+                }
+
+                $balance = DB::table('stock_balances')
+                    ->where('equipment_type_id', $id)
+                    ->where('location_id', $locationId)
+                    ->where('physical_condition', 'good')
+                    ->where('use_state', 'ready')
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($balance) {
+                    $current = (int) $balance->quantity;
+                    if ($qty > self::MAX_QUANTITY - $current) {
+                        throw ValidationException::withMessages([
+                            'quantity' => 'Số lượng tại tủ nhận vượt quá giới hạn lưu trữ.',
+                        ]);
+                    }
+                    DB::table('stock_balances')->where('id', $balance->id)->update([
+                        'quantity' => $current + $qty,
+                    ]);
+                    $toBalanceId = (int) $balance->id;
+                } else {
+                    $toBalanceId = (int) DB::table('stock_balances')->insertGetId([
+                        'equipment_type_id' => $id,
+                        'location_id' => $locationId,
+                        'physical_condition' => 'good',
+                        'use_state' => 'ready',
+                        'quantity' => $qty,
+                    ]);
+                }
+
+                DB::table('stock_movements')->insert([
+                    'from_balance_id' => null,
+                    'to_balance_id' => $toBalanceId,
+                    'quantity' => $qty,
+                    'event_kind' => 'receipt',
+                    'actor_id' => $request->user()->id,
+                    'idempotency_key' => 'stock-op-'.$token,
+                    'happened_at' => $now,
+                ]);
+
+                DB::table('activity_logs')->insert([
+                    'actor_id' => $request->user()->id,
+                    'subject_type' => 'equipment_type',
+                    'subject_id' => $id,
+                    'action' => 'receipt',
+                    'details_json' => json_encode([
+                        'token' => $token,
+                        'location_id' => $locationId,
+                        'quantity' => $qty,
+                        'reason' => $reason,
+                    ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                    'happened_at' => $now,
+                ]);
+
+                return [
+                    'state' => 'recorded',
+                    'message' => 'Đã nhập thêm '.$qty.' chiếc vào '.$loc->room.' / '.$loc->name.'.',
+                ];
+            }
+        );
+
+        return $this->respond($request, $id, $result);
+    }
+
+    public function transfer(Request $request, int $id)
+    {
+        abort_unless($request->user()->canManageEquipment(), 403);
+
+        $data = $request->validate(
+            [
+                'token' => 'required|ulid',
+                'from_location_id' => 'required|integer|min:1',
+                'to_location_id' => 'required|integer|min:1|different:from_location_id',
+                'quantity' => 'required|integer|min:1|max:'.self::MAX_QUANTITY,
+                'reason' => 'nullable|string|max:500',
+            ],
+            [
+                'token.required' => 'Thiếu mã xác nhận thao tác.',
+                'token.ulid' => 'Mã xác nhận thao tác không hợp lệ.',
+                'from_location_id.required' => 'Vui lòng chọn tủ nguồn.',
+                'from_location_id.integer' => 'Tủ nguồn không hợp lệ.',
+                'from_location_id.min' => 'Tủ nguồn không hợp lệ.',
+                'to_location_id.required' => 'Vui lòng chọn tủ đích.',
+                'to_location_id.integer' => 'Tủ đích không hợp lệ.',
+                'to_location_id.min' => 'Tủ đích không hợp lệ.',
+                'to_location_id.different' => 'Tủ đích phải khác tủ nguồn.',
+                'quantity.required' => 'Vui lòng nhập số lượng chuyển.',
+                'quantity.integer' => 'Số lượng chuyển phải là số nguyên.',
+                'quantity.min' => 'Số lượng chuyển phải lớn hơn 0.',
+                'quantity.max' => 'Số lượng chuyển vượt quá giới hạn cho phép.',
+                'reason.max' => 'Lý do tối đa 500 ký tự.',
+            ]
+        );
+
+        $token = strtoupper($data['token']);
+        $fromId = (int) $data['from_location_id'];
+        $toId = (int) $data['to_location_id'];
+        $qty = (int) $data['quantity'];
+        $reason = $this->parseReason($data['reason'] ?? null);
+        $expected = [
+            'action' => 'transfer',
+            'actor_id' => (int) $request->user()->id,
+            'equipment_type_id' => $id,
+            'from_location_id' => $fromId,
+            'to_location_id' => $toId,
+            'quantity' => $qty,
+            'reason' => $reason,
+        ];
+
+        $result = $this->executeIdempotent(
+            $request,
+            $id,
+            $token,
+            $expected,
+            function ($now) use ($request, $id, $token, $fromId, $toId, $qty, $reason) {
+                $sortedIds = [$fromId, $toId];
+                sort($sortedIds, SORT_NUMERIC);
+
+                $locations = DB::table('locations as l')
+                    ->join('rooms as r', 'r.id', '=', 'l.room_id')
+                    ->whereIn('l.id', $sortedIds)
+                    ->orderBy('l.id')
+                    ->lockForUpdate()
+                    ->get([
+                        'l.id',
+                        'l.name',
+                        'l.is_active as loc_active',
+                        'r.name as room',
+                        'r.is_active as room_active',
+                    ])
+                    ->keyBy('id');
+
+                $fromLoc = $locations->get($fromId);
+                if (!$fromLoc || !$fromLoc->loc_active || !$fromLoc->room_active) {
+                    throw ValidationException::withMessages([
+                        'from_location_id' => 'Tủ hoặc phòng nguồn đã ngừng sử dụng hoặc không tồn tại.',
+                    ]);
+                }
+
+                $toLoc = $locations->get($toId);
+                if (!$toLoc || !$toLoc->loc_active || !$toLoc->room_active) {
+                    throw ValidationException::withMessages([
+                        'to_location_id' => 'Tủ hoặc phòng đích đã ngừng sử dụng hoặc không tồn tại.',
+                    ]);
+                }
+
+                $balances = DB::table('stock_balances')
+                    ->where('equipment_type_id', $id)
+                    ->whereIn('location_id', $sortedIds)
+                    ->where('physical_condition', 'good')
+                    ->where('use_state', 'ready')
+                    ->orderBy('location_id')
+                    ->lockForUpdate()
+                    ->get()
+                    ->keyBy('location_id');
+
+                $fromBalance = $balances->get($fromId);
+                $available = $fromBalance ? (int) $fromBalance->quantity : 0;
+                if ($available < $qty) {
+                    throw ValidationException::withMessages([
+                        'quantity' => $fromLoc->name.' chỉ có '.$available.' chiếc sẵn sàng, không đủ để chuyển '.$qty.' chiếc.',
+                    ]);
+                }
+
+                $toBalance = $balances->get($toId);
+                if ($toBalance && $qty > self::MAX_QUANTITY - (int) $toBalance->quantity) {
+                    throw ValidationException::withMessages([
+                        'quantity' => 'Số lượng tại tủ đích vượt quá giới hạn lưu trữ.',
+                    ]);
+                }
+
+                DB::table('stock_balances')->where('id', $fromBalance->id)->update([
+                    'quantity' => $available - $qty,
+                ]);
+
+                if ($toBalance) {
+                    DB::table('stock_balances')->where('id', $toBalance->id)->update([
+                        'quantity' => (int) $toBalance->quantity + $qty,
+                    ]);
+                    $toBalanceId = (int) $toBalance->id;
+                } else {
+                    $toBalanceId = (int) DB::table('stock_balances')->insertGetId([
+                        'equipment_type_id' => $id,
+                        'location_id' => $toId,
+                        'physical_condition' => 'good',
+                        'use_state' => 'ready',
+                        'quantity' => $qty,
+                    ]);
+                }
+
+                DB::table('stock_movements')->insert([
+                    'from_balance_id' => $fromBalance->id,
+                    'to_balance_id' => $toBalanceId,
+                    'quantity' => $qty,
+                    'event_kind' => 'transfer',
+                    'actor_id' => $request->user()->id,
+                    'idempotency_key' => 'stock-op-'.$token,
+                    'happened_at' => $now,
+                ]);
+
+                DB::table('activity_logs')->insert([
+                    'actor_id' => $request->user()->id,
+                    'subject_type' => 'equipment_type',
+                    'subject_id' => $id,
+                    'action' => 'transfer',
+                    'details_json' => json_encode([
+                        'token' => $token,
+                        'from_location_id' => $fromId,
+                        'to_location_id' => $toId,
+                        'quantity' => $qty,
+                        'reason' => $reason,
+                    ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                    'happened_at' => $now,
+                ]);
+
+                return [
+                    'state' => 'recorded',
+                    'message' => 'Đã chuyển '.$qty.' chiếc từ '.$fromLoc->name.' sang '.$toLoc->name.'.',
+                ];
+            }
+        );
+
+        return $this->respond($request, $id, $result);
+    }
+
+    private function executeIdempotent(Request $request, int $id, string $token, array $expected, callable $writer): array
+    {
+        $key = 'stock-op-'.$token;
+
+        try {
+            return DB::transaction(function () use ($id, $token, $key, $expected, $writer) {
+                $equipment = DB::table('equipment_types')->where('id', $id)->lockForUpdate()->first();
+                abort_unless($equipment, 404);
+                if (!$equipment->is_active) {
+                    throw ValidationException::withMessages([
+                        'equipment' => 'Loại thiết bị đã ngừng sử dụng nên không thể ghi biến động kho.',
+                    ]);
+                }
+
+                $existing = DB::table('stock_movements')->where('idempotency_key', $key)->first();
+                if ($existing) {
+                    return $this->classifyExistingMovement($existing, $token, $expected);
+                }
+
+                return $writer(now('UTC'));
+            });
+        } catch (UniqueConstraintViolationException $e) {
+            $existing = DB::table('stock_movements')->where('idempotency_key', $key)->first();
+            if (!$existing) {
+                throw $e;
+            }
+            return $this->classifyExistingMovement($existing, $token, $expected);
+        }
+    }
+
+    private function classifyExistingMovement(object $existing, string $token, array $expected): array
+    {
+        $fromBalance = $existing->from_balance_id
+            ? DB::table('stock_balances')->where('id', $existing->from_balance_id)->first(['equipment_type_id', 'location_id'])
+            : null;
+        $toBalance = $existing->to_balance_id
+            ? DB::table('stock_balances')->where('id', $existing->to_balance_id)->first(['equipment_type_id', 'location_id'])
+            : null;
+
+        $log = DB::table('activity_logs')
+            ->where('subject_type', 'equipment_type')
+            ->where('action', $existing->event_kind)
+            ->where('details_json->token', $token)
+            ->orderBy('id')
+            ->first(['subject_id', 'details_json']);
+        $details = $log ? (json_decode((string) $log->details_json, true) ?: []) : [];
+        $recordedReason = array_key_exists('reason', $details) ? $details['reason'] : null;
+
+        $recordedTypeId = (int) ($toBalance->equipment_type_id ?? $fromBalance->equipment_type_id ?? 0);
+        $baseMatches = $existing->event_kind === $expected['action']
+            && (int) $existing->actor_id === (int) $expected['actor_id']
+            && $recordedTypeId === (int) $expected['equipment_type_id']
+            && (int) $existing->quantity === (int) $expected['quantity']
+            && $recordedReason === $expected['reason'];
+
+        $locationsMatch = false;
+        if ($baseMatches && $expected['action'] === 'receipt') {
+            $locationsMatch = $existing->from_balance_id === null
+                && $toBalance !== null
+                && (int) $toBalance->location_id === (int) $expected['location_id'];
+        } elseif ($baseMatches && $expected['action'] === 'transfer') {
+            $locationsMatch = $fromBalance !== null
+                && $toBalance !== null
+                && (int) $fromBalance->location_id === (int) $expected['from_location_id']
+                && (int) $toBalance->location_id === (int) $expected['to_location_id'];
+        }
+
+        if ($locationsMatch) {
+            return [
+                'state' => 'idempotent',
+                'message' => 'Yêu cầu này đã được ghi nhận trước đó.',
+            ];
+        }
+
+        return [
+            'state' => 'mismatch',
+            'message' => self::MISMATCH_MESSAGE,
+        ];
+    }
+
+    private function respond(Request $request, int $id, array $result)
+    {
+        if ($result['state'] === 'mismatch') {
+            return redirect('/equipment/'.$id)
+                ->withErrors(['token' => $result['message']])
+                ->withInput($request->except('token'));
+        }
+
+        return redirect('/equipment/'.$id)->with('status', $result['message']);
+    }
+
+    private function parseReason(?string $reason): ?string
+    {
+        $trimmed = trim((string) $reason);
+        return $trimmed === '' ? null : $trimmed;
+    }
+}
