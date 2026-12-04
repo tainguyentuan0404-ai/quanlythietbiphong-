@@ -118,7 +118,7 @@
             <tbody>
                 @forelse($events as $event)
                     <tr>
-                        <td>{{ \Illuminate\Support\Carbon::parse($event->occurred_at, 'UTC')->tz(config('app.timezone', 'Asia/Ho_Chi_Minh'))->format('d/m/Y H:i') }}</td>
+                        <td>{{ \Illuminate\Support\Carbon::parse($event->occurred_at, 'UTC')->tz($displayTimezone)->format('d/m/Y H:i') }}</td>
                         <td>{{ $event->event_label }}</td>
                         <td>
                             @if($event->request_id)

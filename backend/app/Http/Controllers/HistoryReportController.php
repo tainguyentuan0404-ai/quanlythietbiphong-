@@ -45,6 +45,7 @@ class HistoryReportController
                 ? DB::table('users')->orderBy('full_name')->get(['id', 'full_name'])
                 : DB::table('users')->where('id', $user->id)->get(['id', 'full_name']),
             'stats' => $this->statistics($filters, $user),
+            'displayTimezone' => $this->localTimezone(),
         ]);
     }
 
@@ -746,7 +747,7 @@ class HistoryReportController
 
     private function localTimezone(): string
     {
-        return (string) config('app.timezone', 'Asia/Ho_Chi_Minh');
+        return 'Asia/Ho_Chi_Minh';
     }
 
     private function downloadCsv(Builder $events)

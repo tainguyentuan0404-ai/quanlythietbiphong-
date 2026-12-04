@@ -1,23 +1,162 @@
 @extends('layout')
 @section('title', $equipment->name)
 @section('content')
+@php
+    $canManage = auth()->user()->canManageEquipment();
+    $editModalOpen = $canManage && (session('_equipment_modal') === 'edit' || ($errors->any() && old('edit_mode') === 'modal'));
+    $isReceiptOld = old('form_kind') === 'receipt';
+    $isTransferOld = old('form_kind') === 'transfer';
+    $actionLabels = [
+        'opening' => 'Nhập tồn đầu',
+        'create' => 'Thêm loại thiết bị',
+        'update' => 'Sửa thông tin',
+        'receipt' => 'Nhập thêm',
+        'transfer' => 'Chuyển tủ',
+    ];
+@endphp
 <p><a href="/equipment">Danh sách thiết bị</a></p>
 <div class="heading"><div><h1>{{ $equipment->name }}</h1><span class="code">{{ $equipment->code }}</span></div>
-    @if(auth()->user()->canManageEquipment())<a class="button" href="/equipment/{{ $equipment->id }}/edit">Sửa thông tin</a>@endif
+    @if($canManage)<a class="button" href="/equipment/{{ $equipment->id }}/edit" data-open-equipment-modal="equipment-edit-dialog">@include('partials.icon', ['name' => 'wrench-adjustable'])<span>Sửa thông tin</span></a>@endif
 </div>
 <section class="panel"><h2>Thông tin loại</h2>
     <p>Nhóm: {{ $equipment->category ?: 'Chưa ghi' }}</p><p>Thông số: {{ $equipment->specification ?: 'Chưa ghi' }}</p>
     <p>Mã QR: {{ $equipment->qr_code }}</p>
 </section>
 <section class="panel"><h2>Số lượng theo vị trí</h2>@include('equipment.stock', ['showType' => false])</section>
+@if($canManage)
+    @if(!$equipment->is_active)
+        <section class="panel"><p class="hint">Loại thiết bị đã ngừng sử dụng nên không thể nhập thêm hoặc chuyển tủ.</p></section>
+    @else
+        <div class="stock-actions-grid">
+            <section class="panel" aria-labelledby="receipt-heading">
+                <h2 id="receipt-heading">Nhập thêm</h2>
+                <p class="hint">{{ $equipment->code }} · {{ $equipment->name }} · Áp dụng cho hàng tốt, sẵn sàng.</p>
+                @if($locations->isEmpty())
+                    <p class="hint">Chưa có tủ đang hoạt động để nhập thêm.</p>
+                @else
+                    <form class="fields" method="post" action="/equipment/{{ $equipment->id }}/receipts">
+                        @csrf
+                        <input type="hidden" name="form_kind" value="receipt">
+                        <input type="hidden" name="token" value="{{ $receiptToken }}">
+                        <label>Tủ nhận
+                            <select name="location_id" required>
+                                <option value="">Chọn tủ nhận</option>
+                                @foreach($locations as $loc)
+                                    <option value="{{ $loc->id }}" @selected($isReceiptOld && (int) old('location_id') === (int) $loc->id)>{{ $loc->room }} · {{ $loc->name }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                        <label>Số lượng nhập thêm
+                            <input type="number" name="quantity" min="1" max="4294967295" step="1" value="{{ $isReceiptOld ? old('quantity', 1) : 1 }}" required>
+                        </label>
+                        <label>Lý do (tùy chọn)
+                            <input type="text" name="reason" maxlength="500" value="{{ $isReceiptOld ? old('reason') : '' }}" placeholder="Ví dụ: Mua bổ sung đầu học kỳ">
+                        </label>
+                        <button class="primary" type="submit">@include('partials.icon', ['name' => 'boxes'])<span>Lưu nhập thêm</span></button>
+                    </form>
+                @endif
+            </section>
+            <section class="panel" aria-labelledby="transfer-heading">
+                <h2 id="transfer-heading">Chuyển tủ</h2>
+                <p class="hint">Chuyển thiết bị tốt, sẵn sàng giữa các tủ hoặc phòng đang hoạt động.</p>
+                @if($transferSources->isEmpty())
+                    <p class="hint">Chưa có tủ nào có thiết bị tốt, sẵn sàng để chuyển.</p>
+                @else
+                    <form class="fields" method="post" action="/equipment/{{ $equipment->id }}/transfers">
+                        @csrf
+                        <input type="hidden" name="form_kind" value="transfer">
+                        <input type="hidden" name="token" value="{{ $transferToken }}">
+                        <label>Tủ nguồn
+                            <select name="from_location_id" required>
+                                <option value="">Chọn tủ nguồn</option>
+                                @foreach($transferSources as $src)
+                                    <option value="{{ $src->id }}" @selected($isTransferOld && (int) old('from_location_id') === (int) $src->id)>{{ $src->room }} · {{ $src->name }} (Sẵn sàng: {{ $src->ready }})</option>
+                                @endforeach
+                            </select>
+                        </label>
+                        <label>Tủ đích
+                            <select name="to_location_id" required>
+                                <option value="">Chọn tủ đích</option>
+                                @foreach($locations as $loc)
+                                    <option value="{{ $loc->id }}" @selected($isTransferOld && (int) old('to_location_id') === (int) $loc->id)>{{ $loc->room }} · {{ $loc->name }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                        <label>Số lượng chuyển
+                            <input type="number" name="quantity" min="1" max="4294967295" step="1" value="{{ $isTransferOld ? old('quantity', 1) : 1 }}" required>
+                        </label>
+                        <label>Lý do (tùy chọn)
+                            <input type="text" name="reason" maxlength="500" value="{{ $isTransferOld ? old('reason') : '' }}" placeholder="Ví dụ: Điều phối phục vụ ca thực hành">
+                        </label>
+                        <button class="primary" type="submit">@include('partials.icon', ['name' => 'arrow-right'])<span>Xác nhận chuyển tủ</span></button>
+                    </form>
+                @endif
+            </section>
+        </div>
+    @endif
+@endif
 <section class="panel"><h2>Lịch sử thay đổi</h2>
     <ul class="history">
         @forelse($history as $event)
-            <li><strong>{{ ['opening' => 'Nhập tồn đầu', 'create' => 'Thêm loại thiết bị', 'update' => 'Sửa thông tin'][$event->action] ?? $event->action }}</strong>
-                @if($event->action === 'create') · {{ data_get(json_decode($event->details_json ?? '{}'), 'quantity', 0) }} chiếc @endif
+            @php
+                $details = json_decode($event->details_json ?? '{}', true) ?: [];
+                $eventQty = $event->action === 'opening'
+                    ? $event->opening_quantity
+                    : ($details['quantity'] ?? null);
+                $eventLocId = $details['location_id'] ?? $event->balance_location_id ?? null;
+                $eventLocLabel = $eventLocId ? ($locationLabels[$eventLocId] ?? null) : null;
+                $fromLocLabel = isset($details['from_location_id']) ? ($locationLabels[$details['from_location_id']] ?? null) : null;
+                $toLocLabel = isset($details['to_location_id']) ? ($locationLabels[$details['to_location_id']] ?? null) : null;
+                $eventReason = isset($details['reason']) && trim((string) $details['reason']) !== '' ? trim((string) $details['reason']) : null;
+            @endphp
+            <li><strong>{{ $actionLabels[$event->action] ?? $event->action }}</strong>
+                @if($eventQty !== null) · {{ (int) $eventQty }} chiếc @endif
+                @if($event->action === 'transfer' && $fromLocLabel && $toLocLabel)
+                    · {{ $fromLocLabel }} → {{ $toLocLabel }}
+                @elseif($eventLocLabel)
+                    · {{ $eventLocLabel }}
+                @endif
+                @if($eventReason) · Lý do: {{ $eventReason }} @endif
                 <small>{{ $event->full_name ?? 'Hệ thống' }} · {{ \Illuminate\Support\Carbon::parse($event->happened_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i:s') }}</small>
             </li>
         @empty<li>Chưa có lịch sử cho loại này.</li>@endforelse
     </ul>
 </section>
+@if($canManage)
+    <dialog id="equipment-edit-dialog" class="equipment-modal" data-equipment-dialog aria-labelledby="equipment-edit-modal-title" @if($editModalOpen) open data-initial-open="1" @endif>
+        <div class="equipment-modal-card">
+            <div class="equipment-modal-head">
+                <h2 id="equipment-edit-modal-title">Sửa thông tin thiết bị</h2>
+                <button type="button" class="equipment-modal-close" data-close-equipment-modal aria-label="Đóng hộp thoại">
+                    @include('partials.icon', ['name' => 'x-lg', 'size' => 16])
+                </button>
+            </div>
+            <form class="fields equipment-modal-form" method="post" action="/equipment/{{ $equipment->id }}" data-equipment-modal-form>
+                @csrf
+                @method('PATCH')
+                <input type="hidden" name="edit_mode" value="modal">
+                @include('equipment._fields', [
+                    'equipment' => $equipment,
+                    'token' => $editToken,
+                    'locations' => collect(),
+                    'fieldIdPrefix' => 'equipment-edit-modal-',
+                    'autofocusName' => false,
+                ])
+                @if(!$isReceiptOld && !$isTransferOld)
+                    @error('token')
+                        <div class="equipment-modal-conflict" role="alert">
+                            <p class="field-error">{{ $message }}</p>
+                            <a class="button" href="/equipment/{{ $equipment->id }}">Tải bản mới nhất</a>
+                        </div>
+                    @enderror
+                @endif
+                <div class="equipment-modal-actions">
+                    <button class="primary" type="submit" data-equipment-modal-submit>@include('partials.icon', ['name' => 'check2-all'])<span>Lưu thiết bị</span></button>
+                    <button type="button" class="button" data-close-equipment-modal>Hủy</button>
+                </div>
+            </form>
+        </div>
+    </dialog>
+    <script src="/equipment-modal.js?v={{ filemtime(public_path('equipment-modal.js')) }}" defer></script>
+@endif
 @endsection

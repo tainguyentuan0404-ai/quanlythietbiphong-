@@ -24,7 +24,7 @@ Artisan::command('equipment:create-staff {login} {name} {--password-stdin}', fun
         'password' => $password,
     ];
     $validator = Validator::make($data, [
-        'login' => 'required|string|max:64|unique:users,login',
+        'login' => 'required|string|max:64|unique:users,login|unique:users,email',
         'full_name' => 'required|string|max:255',
         'password' => 'required|string|min:12|max:72',
     ]);
