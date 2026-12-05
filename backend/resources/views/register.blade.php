@@ -29,16 +29,10 @@
                     @error('login')<p id="register-login-error" class="field-error" role="alert">{{ $message }}</p>@enderror
                 </div>
                 <div class="login-field">
-                    <label for="register-email">Email đã đăng ký với trường</label>
+                    <label for="register-email">Gmail</label>
                     <input id="register-email" type="email" name="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" value="{{ old('email') }}" aria-describedby="{{ $errors->has('email') ? 'email-help register-email-error' : 'email-help' }}" required @if($errors->has('email')) aria-invalid="true"@endif>
-                    <small id="email-help">Dùng đúng email nhà trường đã cấp suất đăng ký cho bạn.</small>
+                    <small id="email-help">Dùng đúng Gmail đã có trong danh sách trường cấp.</small>
                     @error('email')<p id="register-email-error" class="field-error" role="alert">{{ $message }}</p>@enderror
-                </div>
-                <div class="login-field">
-                    <label for="register-activation-code">Mã kích hoạt do trường cấp</label>
-                    <input id="register-activation-code" name="activation_code" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="64" aria-describedby="{{ $errors->has('activation_code') ? 'activation-code-help register-activation-code-error' : 'activation-code-help' }}" required @if($errors->has('activation_code')) aria-invalid="true"@endif>
-                    <small id="activation-code-help">Mã gồm 12 ký tự, ví dụ ABCD-EFGH-JK23.</small>
-                    @error('activation_code')<p id="register-activation-code-error" class="field-error" role="alert">{{ $message }}</p>@enderror
                 </div>
                 <div class="login-field">
                     <label for="register-password">Mật khẩu</label>

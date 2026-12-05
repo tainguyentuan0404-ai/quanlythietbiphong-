@@ -6,12 +6,12 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 
 class RegistrationController
 {
-    private const INVALID_INVITATION = 'Email hoặc mã kích hoạt không đúng, hoặc suất đăng ký đã được sử dụng.';
+    private const NOT_INVITED = 'Gmail này chưa có trong danh sách trường cấp.';
+    private const ALREADY_USED = 'Gmail này đã đăng ký. Nếu tài khoản này không phải của bạn, hãy liên hệ nhân viên phụ trách.';
 
     public function create()
     {
@@ -28,7 +28,6 @@ class RegistrationController
             'full_name' => ['required', 'string', 'max:255'],
             'login' => ['bail', 'required', 'string', 'max:64', 'regex:/\A[a-zA-Z0-9._-]+\z/', 'unique:users,login'],
             'email' => ['bail', 'required', 'string', 'max:254', 'email:rfc,filter'],
-            'activation_code' => ['required', 'string', 'max:64'],
             'password' => ['bail', 'required', 'string', 'min:12', 'regex:/\A[^\x00]{1,72}\z/', 'confirmed'],
             'password_confirmation' => ['required', 'string'],
         ], [
@@ -37,37 +36,30 @@ class RegistrationController
             'max' => ':attribute tối đa :max ký tự.',
             'login.regex' => 'Tên đăng nhập chỉ dùng chữ không dấu, số, dấu chấm, gạch ngang hoặc gạch dưới.',
             'login.unique' => 'Tên đăng nhập đã được sử dụng.',
-            'email.email' => 'Vui lòng nhập đúng địa chỉ email.',
+            'email.email' => 'Vui lòng nhập đúng địa chỉ Gmail.',
             'password.min' => 'Mật khẩu cần ít nhất 12 ký tự.',
             'password.regex' => 'Mật khẩu không hợp lệ hoặc vượt quá 72 byte.',
             'password.confirmed' => 'Hai lần nhập mật khẩu chưa khớp.',
         ], [
-            'full_name' => 'họ tên', 'login' => 'tên đăng nhập', 'email' => 'email đã đăng ký với trường',
-            'activation_code' => 'mã kích hoạt', 'password' => 'mật khẩu', 'password_confirmation' => 'lại mật khẩu',
+            'full_name' => 'họ tên', 'login' => 'tên đăng nhập', 'email' => 'Gmail',
+            'password' => 'mật khẩu', 'password_confirmation' => 'lại mật khẩu',
         ]);
 
-        $limiterKey = 'registration-invitation:'.sha1($data['email']);
-        if (RateLimiter::tooManyAttempts($limiterKey, 5)) {
-            throw ValidationException::withMessages([
-                'activation_code' => 'Bạn đã nhập sai quá nhiều lần. Vui lòng thử lại sau '.ceil(RateLimiter::availableIn($limiterKey) / 60).' phút.',
-            ]);
-        }
-
-        $code = strtoupper(preg_replace('/[\s-]+/', '', $data['activation_code']));
         $hash = Hash::make($data['password']);
         try {
-            $created = DB::transaction(function () use ($data, $code, $hash) {
+            $error = DB::transaction(function () use ($data, $hash) {
                 $invitation = DB::table('registration_invitations')
                     ->where('email', $data['email'])
                     ->lockForUpdate()
                     ->first();
+                if (!$invitation) {
+                    return self::NOT_INVITED;
+                }
                 if (
-                    !$invitation
-                    || $invitation->user_id !== null
-                    || !Hash::check($code, $invitation->activation_hash)
+                    $invitation->user_id !== null
                     || DB::table('users')->where('login', $invitation->email)->orWhere('email', $invitation->email)->exists()
                 ) {
-                    return false;
+                    return self::ALREADY_USED;
                 }
 
                 DB::table('roles')->insertOrIgnore(['code' => 'borrower', 'name' => 'Người mượn']);
@@ -83,21 +75,18 @@ class RegistrationController
                     ->where('id', $invitation->id)
                     ->update(['user_id' => $userId, 'used_at' => now()]);
 
-                return true;
+                return null;
             });
-        } catch (UniqueConstraintViolationException $error) {
+        } catch (UniqueConstraintViolationException $exception) {
             if (DB::table('users')->where('login', $data['login'])->exists()) {
                 throw ValidationException::withMessages(['login' => 'Tên đăng nhập đã được sử dụng.']);
             }
-            throw ValidationException::withMessages(['activation_code' => self::INVALID_INVITATION]);
+            throw ValidationException::withMessages(['email' => self::ALREADY_USED]);
         }
 
-        if (!$created) {
-            RateLimiter::hit($limiterKey, 15 * 60);
-            throw ValidationException::withMessages(['activation_code' => self::INVALID_INVITATION]);
+        if ($error !== null) {
+            throw ValidationException::withMessages(['email' => $error]);
         }
-
-        RateLimiter::clear($limiterKey);
 
         return redirect()->route('login')->with('status', 'Đã tạo tài khoản. Bạn có thể đăng nhập bằng tên hoặc email.')->withInput(['login' => $data['login']]);
     }

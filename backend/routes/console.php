@@ -56,7 +56,7 @@ Artisan::command('equipment:create-staff {login} {name} {--password-stdin}', fun
     return 0;
 });
 
-Artisan::command('registration:issue {file} {--out=} {--sv=} {--gv=}', function () {
+Artisan::command('registration:issue {file} {--sv=} {--gv=}', function () {
     $file = (string) $this->argument('file');
     if (!is_file($file) || ($handle = fopen($file, 'r')) === false) {
         $this->error("Không đọc được tệp danh sách: {$file}");
@@ -142,58 +142,119 @@ Artisan::command('registration:issue {file} {--out=} {--sv=} {--gv=}', function 
     }
 
     if ($newRows === []) {
-        $this->info('Tất cả suất trong danh sách đã được cấp trước đó. Không sinh mã mới.');
+        $this->info('Tất cả suất trong danh sách đã được cấp trước đó.');
         return 0;
     }
 
-    $out = (string) $this->option('out');
-    if ($out === '') {
-        $this->error('Cần --out để lưu mã kích hoạt bàn giao.');
-        return 1;
-    }
-    if (file_exists($out)) {
-        $this->error("Tệp {$out} đã tồn tại. Chọn tệp mới để không ghi đè mã đã bàn giao.");
-        return 1;
-    }
-
-    $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    $issued = [];
-    try {
-        DB::transaction(function () use ($newRows, $alphabet, $out, &$issued) {
-            foreach ($newRows as $row) {
-                $plain = '';
-                for ($i = 0; $i < 12; $i++) {
-                    $plain .= $alphabet[random_int(0, strlen($alphabet) - 1)];
-                }
-                DB::table('registration_invitations')->insert([
-                    'school_code' => $row['code'],
-                    'email' => $row['email'],
-                    'account_type' => $row['type'],
-                    'activation_hash' => Hash::make($plain),
-                ]);
-                $issued[] = [$row['type'] === 'student' ? 'sv' : 'gv', $row['code'], $row['email'], implode('-', str_split($plain, 4))];
-            }
-            $output = fopen($out, 'x');
-            if ($output === false) {
-                throw new RuntimeException("Không tạo được tệp {$out}.");
-            }
-            fwrite($output, "\xEF\xBB\xBF");
-            fputcsv($output, ['nhom', 'ma', 'email', 'ma_kich_hoat'], ',', '"', '');
-            foreach ($issued as $line) {
-                fputcsv($output, $line, ',', '"', '');
-            }
-            if (fclose($output) === false) {
-                throw new RuntimeException("Không ghi xong tệp {$out}.");
-            }
-        });
-    } catch (Throwable $error) {
-        if (is_file($out)) {
-            unlink($out);
+    DB::transaction(function () use ($newRows) {
+        foreach ($newRows as $row) {
+            DB::table('registration_invitations')->insert([
+                'school_code' => $row['code'],
+                'email' => $row['email'],
+                'account_type' => $row['type'],
+            ]);
         }
-        $this->error('Không cấp được suất: '.$error->getMessage());
+    });
+
+    $this->info('Đã cấp '.count($newRows).' suất mới.');
+    return 0;
+});
+
+Artisan::command('registration:revoke {email} {--staff=} {--yes}', function () {
+    $email = strtolower(trim((string) $this->argument('email')));
+    $staff = DB::table('users as u')
+        ->join('roles as r', 'r.id', '=', 'u.role_id')
+        ->where('u.login', (string) $this->option('staff'))
+        ->where('u.is_active', true)
+        ->where('r.code', 'staff')
+        ->select('u.id', 'u.login')
+        ->first();
+    if (!$staff) {
+        $this->error('Cần --staff là tên đăng nhập của nhân viên phụ trách đang hoạt động.');
         return 1;
     }
 
-    $this->info('Đã cấp '.count($issued).' suất mới. Mã kích hoạt lưu tại '.$out.'.');
+    $invitation = DB::table('registration_invitations')->where('email', $email)->first();
+    if (!$invitation || $invitation->user_id === null) {
+        $this->error('Gmail này không có suất đã được sử dụng.');
+        return 1;
+    }
+    $user = DB::table('users')->where('id', $invitation->user_id)->first();
+    $this->line("Suất {$invitation->school_code} ({$email}) đang gắn tài khoản {$user->login} - {$user->full_name}.");
+    if (!$this->option('yes') && !$this->confirm('Thu hồi tài khoản này và mở lại suất Gmail?')) {
+        $this->info('Đã hủy, chưa thay đổi gì.');
+        return 1;
+    }
+
+    $references = DB::select(
+        "SELECT TABLE_NAME AS t, COLUMN_NAME AS c FROM information_schema.KEY_COLUMN_USAGE
+         WHERE REFERENCED_TABLE_SCHEMA = DATABASE() AND REFERENCED_TABLE_NAME = 'users' AND TABLE_NAME <> 'registration_invitations'"
+    );
+    $result = DB::transaction(function () use ($invitation, $references, $staff, $email) {
+        $locked = DB::table('registration_invitations')->where('id', $invitation->id)->lockForUpdate()->first();
+        if ((int) $locked->user_id !== (int) $invitation->user_id) {
+            return null;
+        }
+        $user = DB::table('users')->where('id', $locked->user_id)->lockForUpdate()->first();
+        $hasHistory = false;
+        foreach ($references as $reference) {
+            if (DB::table($reference->t)->where($reference->c, $user->id)->exists()) {
+                $hasHistory = true;
+                break;
+            }
+        }
+        $openBorrowings = DB::table('borrow_requests as br')
+            ->where('br.borrower_id', $user->id)
+            ->where(function ($query) {
+                $query->whereIn('br.status', ['submitted', 'approved'])
+                    ->orWhere(function ($handedOver) {
+                        $handedOver->where('br.status', 'handed_over')
+                            ->whereNotExists(function ($returned) {
+                                $returned->from('handovers as h')
+                                    ->join('return_records as rr', 'rr.handover_id', '=', 'h.id')
+                                    ->whereColumn('h.request_id', 'br.id')
+                                    ->where('rr.status', 'confirmed');
+                            });
+                    });
+            })
+            ->count();
+
+        DB::table('registration_invitations')->where('id', $locked->id)->update(['user_id' => null, 'used_at' => null]);
+        if ($hasHistory) {
+            DB::table('users')->where('id', $user->id)->update(['is_active' => false, 'email' => null]);
+        } else {
+            DB::table('users')->where('id', $user->id)->delete();
+        }
+        DB::table('activity_logs')->insert([
+            'actor_id' => $staff->id,
+            'subject_type' => 'user',
+            'subject_id' => $user->id,
+            'action' => $hasHistory ? 'registration_lock' : 'registration_delete',
+            'details_json' => json_encode([
+                'email' => $email,
+                'school_code' => $locked->school_code,
+                'login' => $user->login,
+                'open_borrowings' => $openBorrowings,
+            ], JSON_UNESCAPED_UNICODE),
+            'happened_at' => now(),
+        ]);
+
+        return [$hasHistory, $user->login, $openBorrowings];
+    });
+
+    if ($result === null) {
+        $this->error('Suất vừa thay đổi bởi thao tác khác. Kiểm tra lại rồi chạy lại.');
+        return 1;
+    }
+    [$hasHistory, $login, $openBorrowings] = $result;
+    if ($hasHistory) {
+        $this->info("Đã khóa tài khoản {$login}, giữ lịch sử phiếu và mở lại suất {$email}.");
+        if ($openBorrowings > 0) {
+            $this->warn("Tài khoản cũ còn {$openBorrowings} phiếu chưa kết thúc, cần đối soát riêng.");
+        }
+    } else {
+        $this->info("Đã xóa tài khoản {$login} chưa có lịch sử và mở lại suất {$email}.");
+    }
+    $this->info("Người xử lý: {$staff->login}.");
     return 0;
 });
