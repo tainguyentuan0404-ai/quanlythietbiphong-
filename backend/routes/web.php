@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AccountController;
 use App\Http\Controllers\BorrowerPortalController;
 use App\Http\Controllers\BorrowingController;
 use App\Http\Controllers\DashboardController;
@@ -22,6 +23,11 @@ Route::post('/logout', [SessionController::class, 'destroy'])->middleware('auth'
 Route::middleware(['auth', ActiveAccount::class])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/muon-thiet-bi', [BorrowerPortalController::class, 'index'])->name('borrower.home');
+    Route::get('/tai-khoan', [AccountController::class, 'profile'])->name('account.show');
+    Route::post('/tai-khoan/mat-khau', [AccountController::class, 'updatePassword'])->middleware('throttle:10,1')->name('account.password');
+    Route::get('/accounts', [AccountController::class, 'index'])->name('accounts.index');
+    Route::get('/accounts/{id}', [AccountController::class, 'show'])->whereNumber('id')->name('accounts.show');
+    Route::post('/accounts/{id}/revoke', [AccountController::class, 'revoke'])->whereNumber('id')->name('accounts.revoke');
     Route::get('/muon-thiet-bi/phieu', [BorrowingController::class, 'index'])->name('personal.borrowing.index');
     Route::get('/muon-thiet-bi/phieu/tao', [BorrowingController::class, 'create'])->name('personal.borrowing.create');
     Route::post('/muon-thiet-bi/phieu', [BorrowingController::class, 'store'])->name('personal.borrowing.store');

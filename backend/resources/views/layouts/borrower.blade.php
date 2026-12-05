@@ -8,18 +8,7 @@
     <link rel="stylesheet" href="/borrower.css?v={{ filemtime(public_path('borrower.css')) }}">
 </head>
 <body class="borrower-portal">
-    @php
-        $currentUser = auth()->user();
-        $nameParts = preg_split('/\s+/u', trim((string) $currentUser->full_name)) ?: [];
-        $initials = '';
-        if (count($nameParts) === 1 && $nameParts[0] !== '') {
-            $initials = mb_strtoupper(mb_substr($nameParts[0], 0, 2, 'UTF-8'), 'UTF-8');
-        } elseif (count($nameParts) > 1) {
-            $firstWord = $nameParts[count($nameParts) - 2];
-            $lastWord = $nameParts[count($nameParts) - 1];
-            $initials = mb_strtoupper(mb_substr($firstWord, 0, 1, 'UTF-8').mb_substr($lastWord, 0, 1, 'UTF-8'), 'UTF-8');
-        }
-    @endphp
+    @php $currentUser = auth()->user(); @endphp
     @php
         $isStaffManager = $currentUser && $currentUser->canManageEquipment();
         $myRequestsRoute = $isStaffManager ? route('personal.borrowing.index') : route('borrowing.index');
@@ -38,9 +27,22 @@
                 @if($isStaffManager)
                     <a class="bp-manage-link" href="{{ route('dashboard') }}">@include('partials.icon', ['name' => 'speedometer2'])<span>Về trang quản lý</span></a>
                 @endif
-                <span class="bp-avatar" aria-hidden="true">{{ $initials }}</span>
-                <span class="bp-user-name">{{ $currentUser->full_name }}</span>
-                <form method="post" action="/logout">@csrf<button type="submit" class="bp-logout">Đăng xuất</button></form>
+                <div class="bp-account-menu" data-account-menu>
+                    <button type="button" class="bp-account-trigger" id="account-menu-button" aria-haspopup="menu" aria-expanded="false" aria-controls="account-menu" aria-label="Tài khoản {{ $currentUser->full_name }}">
+                        <span class="bp-avatar" aria-hidden="true">{{ $currentUser->initials() }}</span>
+                        <span class="bp-user-name" aria-hidden="true">{{ $currentUser->full_name }}</span>
+                    </button>
+                    <div class="bp-menu" id="account-menu" role="menu" aria-labelledby="account-menu-button" hidden>
+                        <div class="bp-menu-head" role="presentation">
+                            <strong>{{ $currentUser->full_name }}</strong>
+                            <span>{{ $currentUser->email ?? $currentUser->login }}</span>
+                        </div>
+                        <a role="menuitem" tabindex="-1" href="{{ route('account.show') }}">@include('partials.icon', ['name' => 'person-circle'])<span>Tài khoản của tôi</span></a>
+                        <a role="menuitem" tabindex="-1" href="{{ route('account.show') }}#doi-mat-khau">@include('partials.icon', ['name' => 'key'])<span>Đổi mật khẩu</span></a>
+                        <div class="bp-menu-separator" role="separator"></div>
+                        <form method="post" action="/logout" role="none">@csrf<button type="submit" role="menuitem" tabindex="-1">@include('partials.icon', ['name' => 'box-arrow-right'])<span>Đăng xuất</span></button></form>
+                    </div>
+                </div>
             </div>
         </div>
     </header>
@@ -52,5 +54,6 @@
         @endif
         @yield('content')
     </main>
+    <script src="/account-menu.js?v={{ filemtime(public_path('account-menu.js')) }}" defer></script>
 </body>
 </html>

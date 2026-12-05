@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\RegistrationRevocation;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -186,74 +187,18 @@ Artisan::command('registration:revoke {email} {--staff=} {--yes}', function () {
         return 1;
     }
 
-    $references = DB::select(
-        "SELECT TABLE_NAME AS t, COLUMN_NAME AS c FROM information_schema.KEY_COLUMN_USAGE
-         WHERE REFERENCED_TABLE_SCHEMA = DATABASE() AND REFERENCED_TABLE_NAME = 'users' AND TABLE_NAME <> 'registration_invitations'"
-    );
-    $result = DB::transaction(function () use ($invitation, $references, $staff, $email) {
-        $locked = DB::table('registration_invitations')->where('id', $invitation->id)->lockForUpdate()->first();
-        if ((int) $locked->user_id !== (int) $invitation->user_id) {
-            return null;
-        }
-        $user = DB::table('users')->where('id', $locked->user_id)->lockForUpdate()->first();
-        $hasHistory = false;
-        foreach ($references as $reference) {
-            if (DB::table($reference->t)->where($reference->c, $user->id)->exists()) {
-                $hasHistory = true;
-                break;
-            }
-        }
-        $openBorrowings = DB::table('borrow_requests as br')
-            ->where('br.borrower_id', $user->id)
-            ->where(function ($query) {
-                $query->whereIn('br.status', ['submitted', 'approved'])
-                    ->orWhere(function ($handedOver) {
-                        $handedOver->where('br.status', 'handed_over')
-                            ->whereNotExists(function ($returned) {
-                                $returned->from('handovers as h')
-                                    ->join('return_records as rr', 'rr.handover_id', '=', 'h.id')
-                                    ->whereColumn('h.request_id', 'br.id')
-                                    ->where('rr.status', 'confirmed');
-                            });
-                    });
-            })
-            ->count();
-
-        DB::table('registration_invitations')->where('id', $locked->id)->update(['user_id' => null, 'used_at' => null]);
-        if ($hasHistory) {
-            DB::table('users')->where('id', $user->id)->update(['is_active' => false, 'email' => null]);
-        } else {
-            DB::table('users')->where('id', $user->id)->delete();
-        }
-        DB::table('activity_logs')->insert([
-            'actor_id' => $staff->id,
-            'subject_type' => 'user',
-            'subject_id' => $user->id,
-            'action' => $hasHistory ? 'registration_lock' : 'registration_delete',
-            'details_json' => json_encode([
-                'email' => $email,
-                'school_code' => $locked->school_code,
-                'login' => $user->login,
-                'open_borrowings' => $openBorrowings,
-            ], JSON_UNESCAPED_UNICODE),
-            'happened_at' => now(),
-        ]);
-
-        return [$hasHistory, $user->login, $openBorrowings];
-    });
-
+    $result = RegistrationRevocation::revoke((int) $invitation->id, (int) $invitation->user_id, (int) $staff->id);
     if ($result === null) {
-        $this->error('Suất vừa thay đổi bởi thao tác khác. Kiểm tra lại rồi chạy lại.');
+        $this->error('Suất vừa thay đổi hoặc tài khoản không phải người mượn. Kiểm tra lại rồi chạy lại.');
         return 1;
     }
-    [$hasHistory, $login, $openBorrowings] = $result;
-    if ($hasHistory) {
-        $this->info("Đã khóa tài khoản {$login}, giữ lịch sử phiếu và mở lại suất {$email}.");
-        if ($openBorrowings > 0) {
-            $this->warn("Tài khoản cũ còn {$openBorrowings} phiếu chưa kết thúc, cần đối soát riêng.");
+    if ($result['history']) {
+        $this->info("Đã khóa tài khoản {$result['login']}, giữ lịch sử phiếu và mở lại suất {$email}.");
+        if ($result['open_borrowings'] > 0) {
+            $this->warn("Tài khoản cũ còn {$result['open_borrowings']} phiếu chưa kết thúc, cần đối soát riêng.");
         }
     } else {
-        $this->info("Đã xóa tài khoản {$login} chưa có lịch sử và mở lại suất {$email}.");
+        $this->info("Đã xóa tài khoản {$result['login']} chưa có lịch sử và mở lại suất {$email}.");
     }
     $this->info("Người xử lý: {$staff->login}.");
     return 0;

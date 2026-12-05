@@ -39,6 +39,10 @@
                 </div>
             </details>
             @endif
+            @if(auth()->user()->canManageEquipment())
+            <p class="nav-label">Hệ thống</p>
+            <a class="nav-top-link {{ request()->is('accounts*') ? 'active' : '' }}" href="{{ route('accounts.index') }}">@include('partials.icon', ['name' => 'people'])<span>Quản lý tài khoản</span></a>
+            @endif
         </nav>
     </aside>
     <div class="sidebar-backdrop" data-menu-backdrop hidden></div>
