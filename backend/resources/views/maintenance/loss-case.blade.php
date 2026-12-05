@@ -72,12 +72,15 @@
         @csrf
         <h2>Cập nhật tiến độ xử lý</h2>
         <p class="hint">Nhập tổng số lượng lũy kế, không phải số phát sinh trong lần này. Không thể giảm số đã ghi nhận; tổng thu hồi và ghi giảm không được vượt {{ $lossCase->quantity }}.</p>
+        @error('loss_case')<p class="field-error" role="alert">{{ $message }}</p>@enderror
         <div class="detail-grid">
             <label for="recovered-quantity">Tổng số lượng đã thu hồi
                 <input id="recovered-quantity" type="number" name="recovered_quantity" min="{{ $lossCase->recovered_quantity }}" max="{{ $lossCase->quantity }}" step="1" value="{{ old('recovered_quantity', $lossCase->recovered_quantity) }}" required>
+                @error('recovered_quantity')<span class="field-error" role="alert">{{ $message }}</span>@enderror
             </label>
             <label for="written-off-quantity">Tổng số lượng đã ghi giảm
                 <input id="written-off-quantity" type="number" name="written_off_quantity" min="{{ $lossCase->written_off_quantity }}" max="{{ $lossCase->quantity }}" step="1" value="{{ old('written_off_quantity', $lossCase->written_off_quantity) }}" required>
+                @error('written_off_quantity')<span class="field-error" role="alert">{{ $message }}</span>@enderror
             </label>
         </div>
         <h3>Thông tin đợt thu hồi mới</h3>
@@ -89,6 +92,7 @@
                     <option value="good" @selected(old('physical_condition') === 'good')>Tốt</option>
                     <option value="damaged" @selected(old('physical_condition') === 'damaged')>Hỏng</option>
                 </select>
+                @error('physical_condition')<span class="field-error" role="alert">{{ $message }}</span>@enderror
             </label>
             <label for="destination-location">Vị trí nhập kho
                 <select id="destination-location" name="destination_location_id">
@@ -99,10 +103,12 @@
                         </option>
                     @endforeach
                 </select>
+                @error('destination_location_id')<span class="field-error" role="alert">{{ $message }}</span>@enderror
             </label>
         </div>
         <label for="damage-description">Mô tả hư hỏng <span class="muted">(bắt buộc nếu thiết bị thu hồi ở tình trạng hỏng)</span>
             <textarea id="damage-description" name="damage_description" maxlength="2000">{{ old('damage_description') }}</textarea>
+            @error('damage_description')<span class="field-error" role="alert">{{ $message }}</span>@enderror
         </label>
         <button class="primary" type="submit">@include('partials.icon', ['name' => 'check2-all'])<span>Lưu tiến độ hồ sơ</span></button>
     </form>

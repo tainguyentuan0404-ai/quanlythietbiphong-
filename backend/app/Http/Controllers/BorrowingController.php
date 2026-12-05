@@ -1086,76 +1086,81 @@ class BorrowingController
             'confirm_return.accepted' => 'Vui lòng xác nhận yêu cầu tiếp nhận trả thiết bị.',
         ]);
 
-        DB::transaction(function () use ($user, $canManage, $id) {
-            $borrowRequest = DB::table('borrow_requests')
-                ->where('id', $id)
-                ->lockForUpdate()
-                ->first(['id', 'borrower_id', 'status']);
-            abort_unless($borrowRequest, 404, 'Không tìm thấy phiếu mượn.');
-            abort_unless($canManage || (int) $borrowRequest->borrower_id === (int) $user->id, 404, 'Không tìm thấy phiếu mượn.');
+        try {
+            DB::transaction(function () use ($user, $canManage, $id) {
+                $borrowRequest = DB::table('borrow_requests')
+                    ->where('id', $id)
+                    ->lockForUpdate()
+                    ->first(['id', 'borrower_id', 'status']);
+                abort_unless($borrowRequest, 404, 'Không tìm thấy phiếu mượn.');
+                abort_unless($canManage || (int) $borrowRequest->borrower_id === (int) $user->id, 404, 'Không tìm thấy phiếu mượn.');
 
-            if ($borrowRequest->status !== 'handed_over') {
-                throw ValidationException::withMessages([
-                    'request' => 'Chỉ có thể yêu cầu trả cho phiếu đã được bàn giao.',
-                ]);
-            }
+                if ($borrowRequest->status !== 'handed_over') {
+                    throw ValidationException::withMessages([
+                        'request' => 'Chỉ có thể yêu cầu trả cho phiếu đã được bàn giao.',
+                    ]);
+                }
 
-            $handover = DB::table('handovers')
-                ->where('request_id', $id)
-                ->lockForUpdate()
-                ->first(['id', 'status']);
-            if (!$handover || $handover->status !== 'handed_over') {
-                throw ValidationException::withMessages([
-                    'request' => 'Không tìm thấy lần bàn giao hợp lệ cho phiếu này.',
-                ]);
-            }
+                $handover = DB::table('handovers')
+                    ->where('request_id', $id)
+                    ->lockForUpdate()
+                    ->first(['id', 'status']);
+                if (!$handover || $handover->status !== 'handed_over') {
+                    throw ValidationException::withMessages([
+                        'request' => 'Không tìm thấy lần bàn giao hợp lệ cho phiếu này.',
+                    ]);
+                }
 
-            $existingReturn = DB::table('return_records')
-                ->where('handover_id', $handover->id)
-                ->lockForUpdate()
-                ->first(['id', 'status']);
-            if ($existingReturn) {
-                throw ValidationException::withMessages([
-                    'request' => $existingReturn->status === 'requested'
-                        ? 'Yêu cầu trả đã được gửi và đang chờ nhân viên tiếp nhận.'
-                        : 'Phiếu trả cho lần bàn giao này đã được xử lý.',
-                ]);
-            }
+                $existingReturn = DB::table('return_records')
+                    ->where('handover_id', $handover->id)
+                    ->lockForUpdate()
+                    ->first(['id', 'status']);
+                if ($existingReturn) {
+                    throw ValidationException::withMessages([
+                        'request' => $existingReturn->status === 'requested'
+                            ? 'Yêu cầu trả đã được gửi và đang chờ nhân viên tiếp nhận.'
+                            : 'Phiếu trả cho lần bàn giao này đã được xử lý.',
+                    ]);
+                }
 
-            $handoverItems = DB::table('handover_items as hi')
-                ->join('borrow_request_items as bri', 'bri.id', '=', 'hi.request_item_id')
-                ->where('hi.handover_id', $handover->id)
-                ->where('bri.request_id', $id)
-                ->lockForUpdate()
-                ->get(['hi.id']);
-            if ($handoverItems->isEmpty()) {
-                throw ValidationException::withMessages([
-                    'request' => 'Lần bàn giao chưa có chi tiết thiết bị để yêu cầu trả.',
-                ]);
-            }
+                $handoverItems = DB::table('handover_items as hi')
+                    ->join('borrow_request_items as bri', 'bri.id', '=', 'hi.request_item_id')
+                    ->where('hi.handover_id', $handover->id)
+                    ->where('bri.request_id', $id)
+                    ->lockForUpdate()
+                    ->get(['hi.id']);
+                if ($handoverItems->isEmpty()) {
+                    throw ValidationException::withMessages([
+                        'request' => 'Lần bàn giao chưa có chi tiết thiết bị để yêu cầu trả.',
+                    ]);
+                }
 
-            $now = now('UTC');
-            $returnRecordId = DB::table('return_records')->insertGetId([
-                'handover_id' => $handover->id,
-                'requested_by' => $user->id,
-                'requested_at' => $now,
-                'received_by' => null,
-                'received_at' => null,
-                'status' => 'requested',
-            ]);
-            DB::table('activity_logs')->insert([
-                'actor_id' => $user->id,
-                'subject_type' => 'return_record',
-                'subject_id' => $returnRecordId,
-                'action' => 'return',
-                'details_json' => json_encode([
-                    'request_id' => $id,
-                    'handover_id' => (int) $handover->id,
+                $now = now('UTC');
+                $returnRecordId = DB::table('return_records')->insertGetId([
+                    'handover_id' => $handover->id,
+                    'requested_by' => $user->id,
+                    'requested_at' => $now,
+                    'received_by' => null,
+                    'received_at' => null,
                     'status' => 'requested',
-                ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-                'happened_at' => $now,
-            ]);
-        });
+                ]);
+                DB::table('activity_logs')->insert([
+                    'actor_id' => $user->id,
+                    'subject_type' => 'return_record',
+                    'subject_id' => $returnRecordId,
+                    'action' => 'return',
+                    'details_json' => json_encode([
+                        'request_id' => $id,
+                        'handover_id' => (int) $handover->id,
+                        'status' => 'requested',
+                    ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                    'happened_at' => $now,
+                ]);
+            });
+        } catch (ValidationException $e) {
+            return redirect()->route($isPersonal ? 'personal.borrowing.show' : 'borrowing.show', $id)
+                ->withErrors($e->errors());
+        }
 
         return redirect()->route($isPersonal ? 'personal.borrowing.show' : 'borrowing.show', $id)
             ->with('status', 'Đã gửi yêu cầu trả; đang chờ nhân viên tiếp nhận.');

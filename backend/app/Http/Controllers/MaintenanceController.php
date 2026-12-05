@@ -159,10 +159,15 @@ class MaintenanceController
             $oldWrittenOff = (int) $lossCase->written_off_quantity;
             $newRecovered = (int) $data['recovered_quantity'];
             $newWrittenOff = (int) $data['written_off_quantity'];
-            if ($newRecovered < $oldRecovered || $newWrittenOff < $oldWrittenOff) {
-                throw ValidationException::withMessages([
-                    'loss_case' => 'Số lượng đã thu hồi và ghi giảm chỉ được tăng, không được giảm so với hồ sơ hiện tại.',
-                ]);
+            $quantityDecreaseErrors = [];
+            if ($newRecovered < $oldRecovered) {
+                $quantityDecreaseErrors['recovered_quantity'] = 'Số lượng đã thu hồi chỉ được tăng, không được giảm so với hồ sơ hiện tại.';
+            }
+            if ($newWrittenOff < $oldWrittenOff) {
+                $quantityDecreaseErrors['written_off_quantity'] = 'Số lượng đã ghi giảm chỉ được tăng, không được giảm so với hồ sơ hiện tại.';
+            }
+            if ($quantityDecreaseErrors !== []) {
+                throw ValidationException::withMessages($quantityDecreaseErrors);
             }
             if ($newRecovered + $newWrittenOff > (int) $lossCase->quantity) {
                 throw ValidationException::withMessages([
@@ -404,6 +409,11 @@ class MaintenanceController
         }
 
         [$reportId, $alreadySubmitted] = DB::transaction(function () use ($data, $description, $quantity, $sourceId, $sourceType, $user, $canManage) {
+                DB::table('users')
+                    ->where('id', $user->id)
+                    ->lockForUpdate()
+                    ->first(['id']);
+
                 return match ($sourceType) {
                     'stock' => $this->reportWarehouseDamage(
                         (int) $sourceId,
@@ -616,16 +626,24 @@ class MaintenanceController
             $technicianId,
             $user
         ) {
+            DB::table('users')
+                ->where('id', $user->id)
+                ->lockForUpdate()
+                ->first(['id']);
+
             $report = DB::table('damage_reports')
                 ->where('id', $reportId)
                 ->lockForUpdate()
                 ->first();
             abort_unless($report, 404);
 
-            $duplicateId = $this->findScheduledJobId(
+            $duplicateId = $this->resolveDuplicateScheduledJob(
                 $reportId,
                 $user->id,
-                $data['submission_token']
+                $data['submission_token'],
+                $quantity,
+                $technicianId,
+                $plannedAt
             );
             if ($duplicateId !== null) {
                 return [$duplicateId, true];
@@ -1033,201 +1051,206 @@ class MaintenanceController
         $user = $request->user();
         abort_unless($user->canManageEquipment(), 403);
 
-        DB::transaction(function () use ($id, $user) {
-            $job = DB::table('maintenance_jobs')
-                ->where('id', $id)
-                ->lockForUpdate()
-                ->first();
-            abort_unless($job, 404);
-            if ($job->status !== 'in_progress' || $job->started_at === null || $job->accepted_at !== null) {
-                throw ValidationException::withMessages([
-                    'job' => 'Chỉ công việc đang bảo trì và chưa nghiệm thu mới được nghiệm thu.',
-                ]);
-            }
-
-            $resultQuantity = (int) $job->repaired_quantity
-                + (int) $job->damaged_quantity
-                + (int) $job->retired_quantity;
-            if ($resultQuantity !== (int) $job->quantity) {
-                throw ValidationException::withMessages([
-                    'job' => 'Cần phân loại đủ toàn bộ số lượng bảo trì trước khi nghiệm thu.',
-                ]);
-            }
-
-            $report = DB::table('damage_reports')
-                ->where('id', $job->damage_report_id)
-                ->lockForUpdate()
-                ->first();
-            abort_unless($report, 404);
-
-            $source = DB::table('stock_balances')
-                ->where('id', $job->source_balance_id)
-                ->lockForUpdate()
-                ->first(['id', 'equipment_type_id', 'location_id', 'physical_condition', 'use_state']);
-            if (!$source
-                || (int) $source->equipment_type_id !== (int) $job->equipment_type_id
-                || $source->physical_condition !== 'damaged'
-                || $source->use_state !== 'blocked'
-            ) {
-                throw ValidationException::withMessages([
-                    'job' => 'Không xác định được vị trí tồn kho nguồn để nghiệm thu công việc.',
-                ]);
-            }
-
-            $maintenanceBalance = DB::table('stock_balances')
-                ->where('equipment_type_id', $job->equipment_type_id)
-                ->where('location_id', $source->location_id)
-                ->where('physical_condition', 'damaged')
-                ->where('use_state', 'maintenance')
-                ->lockForUpdate()
-                ->first(['id', 'quantity']);
-            if (!$maintenanceBalance || (int) $maintenanceBalance->quantity < (int) $job->quantity) {
-                throw ValidationException::withMessages([
-                    'job' => 'Tồn kho đang bảo trì không đủ để nghiệm thu số lượng công việc.',
-                ]);
-            }
-
-            $outcomes = [
-                [
-                    'quantity' => (int) $job->repaired_quantity,
-                    'physical_condition' => 'good',
-                    'use_state' => 'ready',
-                    'key' => 'repaired',
-                ],
-                [
-                    'quantity' => (int) $job->damaged_quantity,
-                    'physical_condition' => 'damaged',
-                    'use_state' => 'blocked',
-                    'key' => 'damaged',
-                ],
-                [
-                    'quantity' => (int) $job->retired_quantity,
-                    'physical_condition' => 'damaged',
-                    'use_state' => 'retired',
-                    'key' => 'retired',
-                ],
-            ];
-            $destinations = [];
-            foreach ($outcomes as $outcome) {
-                if ($outcome['quantity'] === 0) {
-                    continue;
-                }
-                $destination = $this->lockOrCreateBalance(
-                    (int) $job->equipment_type_id,
-                    (int) $source->location_id,
-                    $outcome['physical_condition'],
-                    $outcome['use_state']
-                );
-                if ((int) $destination->quantity > 4294967295 - $outcome['quantity']) {
+        try {
+            DB::transaction(function () use ($id, $user) {
+                $job = DB::table('maintenance_jobs')
+                    ->where('id', $id)
+                    ->lockForUpdate()
+                    ->first();
+                abort_unless($job, 404);
+                if ($job->status !== 'in_progress' || $job->started_at === null || $job->accepted_at !== null) {
                     throw ValidationException::withMessages([
-                        'job' => 'Số lượng tồn kho sau nghiệm thu vượt giới hạn dữ liệu.',
+                        'job' => 'Chỉ công việc đang bảo trì và chưa nghiệm thu mới được nghiệm thu.',
                     ]);
                 }
-                $destinations[] = [$outcome, $destination];
-            }
 
-            if (DB::table('stock_balances')
-                ->where('id', $maintenanceBalance->id)
-                ->where('quantity', '>=', $job->quantity)
-                ->decrement('quantity', $job->quantity) !== 1
-            ) {
-                throw new \RuntimeException('Unable to decrement stock after maintenance acceptance.');
-            }
-
-            $movementIds = [];
-            $now = now('UTC');
-            foreach ($destinations as [$outcome, $destination]) {
-                if (DB::table('stock_balances')->where('id', $destination->id)->increment(
-                    'quantity',
-                    $outcome['quantity']
-                ) !== 1) {
-                    throw new \RuntimeException('Unable to increase stock after maintenance acceptance.');
-                }
-                $movementIds[] = DB::table('stock_movements')->insertGetId([
-                    'from_balance_id' => $maintenanceBalance->id,
-                    'to_balance_id' => $destination->id,
-                    'quantity' => $outcome['quantity'],
-                    'event_kind' => 'maintenance',
-                    'handover_item_id' => null,
-                    'return_item_id' => $report->return_item_id,
-                    'damage_report_id' => $report->id,
-                    'maintenance_job_id' => $id,
-                    'inventory_item_id' => null,
-                    'actor_id' => $user->id,
-                    'idempotency_key' => 'maintenance-accept-'.$id.'-'.$outcome['key'],
-                    'happened_at' => $now,
-                ]);
-            }
-
-            $updated = DB::table('maintenance_jobs')
-                ->where('id', $id)
-                ->where('status', 'in_progress')
-                ->whereNull('accepted_at')
-                ->update([
-                    'status' => 'accepted',
-                    'accepted_at' => $now,
-                ]);
-            if ($updated !== 1) {
-                throw ValidationException::withMessages([
-                    'job' => 'Trạng thái công việc đã thay đổi; giao dịch nghiệm thu đã được hủy.',
-                ]);
-            }
-
-            $reportProgress = DB::table('maintenance_jobs')
-                ->where('damage_report_id', $report->id)
-                ->selectRaw(
-                    'COUNT(*) AS job_count,
-                    COALESCE(SUM(quantity), 0) AS assigned_quantity,
-                    COALESCE(SUM(CASE WHEN status = ? AND accepted_at IS NOT NULL THEN quantity ELSE 0 END), 0) AS accepted_quantity,
-                    COALESCE(SUM(CASE WHEN status = ? AND accepted_at IS NOT NULL THEN 0 ELSE 1 END), 0) AS unfinished_count',
-                    ['accepted', 'accepted']
-                )
-                ->first();
-            $reportFullyProcessed = (int) $reportProgress->job_count > 0
-                && (int) $reportProgress->assigned_quantity === (int) $report->quantity
-                && (int) $reportProgress->accepted_quantity === (int) $report->quantity
-                && (int) $reportProgress->unfinished_count === 0;
-            if ($reportFullyProcessed && in_array($report->status, ['open', 'in_progress'], true)) {
-                $reportUpdated = DB::table('damage_reports')
-                    ->where('id', $report->id)
-                    ->whereIn('status', ['open', 'in_progress'])
-                    ->update(['status' => 'closed']);
-                if ($reportUpdated !== 1) {
+                $resultQuantity = (int) $job->repaired_quantity
+                    + (int) $job->damaged_quantity
+                    + (int) $job->retired_quantity;
+                if ($resultQuantity !== (int) $job->quantity) {
                     throw ValidationException::withMessages([
-                        'job' => 'Trạng thái báo cáo hư hỏng đã thay đổi; giao dịch nghiệm thu đã được hủy.',
+                        'job' => 'Cần phân loại đủ toàn bộ số lượng bảo trì trước khi nghiệm thu.',
+                    ]);
+                }
+
+                $report = DB::table('damage_reports')
+                    ->where('id', $job->damage_report_id)
+                    ->lockForUpdate()
+                    ->first();
+                abort_unless($report, 404);
+
+                $source = DB::table('stock_balances')
+                    ->where('id', $job->source_balance_id)
+                    ->lockForUpdate()
+                    ->first(['id', 'equipment_type_id', 'location_id', 'physical_condition', 'use_state']);
+                if (!$source
+                    || (int) $source->equipment_type_id !== (int) $job->equipment_type_id
+                    || $source->physical_condition !== 'damaged'
+                    || $source->use_state !== 'blocked'
+                ) {
+                    throw ValidationException::withMessages([
+                        'job' => 'Không xác định được vị trí tồn kho nguồn để nghiệm thu công việc.',
+                    ]);
+                }
+
+                $maintenanceBalance = DB::table('stock_balances')
+                    ->where('equipment_type_id', $job->equipment_type_id)
+                    ->where('location_id', $source->location_id)
+                    ->where('physical_condition', 'damaged')
+                    ->where('use_state', 'maintenance')
+                    ->lockForUpdate()
+                    ->first(['id', 'quantity']);
+                if (!$maintenanceBalance || (int) $maintenanceBalance->quantity < (int) $job->quantity) {
+                    throw ValidationException::withMessages([
+                        'job' => 'Tồn kho đang bảo trì không đủ để nghiệm thu số lượng công việc.',
+                    ]);
+                }
+
+                $outcomes = [
+                    [
+                        'quantity' => (int) $job->repaired_quantity,
+                        'physical_condition' => 'good',
+                        'use_state' => 'ready',
+                        'key' => 'repaired',
+                    ],
+                    [
+                        'quantity' => (int) $job->damaged_quantity,
+                        'physical_condition' => 'damaged',
+                        'use_state' => 'blocked',
+                        'key' => 'damaged',
+                    ],
+                    [
+                        'quantity' => (int) $job->retired_quantity,
+                        'physical_condition' => 'damaged',
+                        'use_state' => 'retired',
+                        'key' => 'retired',
+                    ],
+                ];
+                $destinations = [];
+                foreach ($outcomes as $outcome) {
+                    if ($outcome['quantity'] === 0) {
+                        continue;
+                    }
+                    $destination = $this->lockOrCreateBalance(
+                        (int) $job->equipment_type_id,
+                        (int) $source->location_id,
+                        $outcome['physical_condition'],
+                        $outcome['use_state']
+                    );
+                    if ((int) $destination->quantity > 4294967295 - $outcome['quantity']) {
+                        throw ValidationException::withMessages([
+                            'job' => 'Số lượng tồn kho sau nghiệm thu vượt giới hạn dữ liệu.',
+                        ]);
+                    }
+                    $destinations[] = [$outcome, $destination];
+                }
+
+                if (DB::table('stock_balances')
+                    ->where('id', $maintenanceBalance->id)
+                    ->where('quantity', '>=', $job->quantity)
+                    ->decrement('quantity', $job->quantity) !== 1
+                ) {
+                    throw new \RuntimeException('Unable to decrement stock after maintenance acceptance.');
+                }
+
+                $movementIds = [];
+                $now = now('UTC');
+                foreach ($destinations as [$outcome, $destination]) {
+                    if (DB::table('stock_balances')->where('id', $destination->id)->increment(
+                        'quantity',
+                        $outcome['quantity']
+                    ) !== 1) {
+                        throw new \RuntimeException('Unable to increase stock after maintenance acceptance.');
+                    }
+                    $movementIds[] = DB::table('stock_movements')->insertGetId([
+                        'from_balance_id' => $maintenanceBalance->id,
+                        'to_balance_id' => $destination->id,
+                        'quantity' => $outcome['quantity'],
+                        'event_kind' => 'maintenance',
+                        'handover_item_id' => null,
+                        'return_item_id' => $report->return_item_id,
+                        'damage_report_id' => $report->id,
+                        'maintenance_job_id' => $id,
+                        'inventory_item_id' => null,
+                        'actor_id' => $user->id,
+                        'idempotency_key' => 'maintenance-accept-'.$id.'-'.$outcome['key'],
+                        'happened_at' => $now,
+                    ]);
+                }
+
+                $updated = DB::table('maintenance_jobs')
+                    ->where('id', $id)
+                    ->where('status', 'in_progress')
+                    ->whereNull('accepted_at')
+                    ->update([
+                        'status' => 'accepted',
+                        'accepted_at' => $now,
+                    ]);
+                if ($updated !== 1) {
+                    throw ValidationException::withMessages([
+                        'job' => 'Trạng thái công việc đã thay đổi; giao dịch nghiệm thu đã được hủy.',
+                    ]);
+                }
+
+                $reportProgress = DB::table('maintenance_jobs')
+                    ->where('damage_report_id', $report->id)
+                    ->selectRaw(
+                        'COUNT(*) AS job_count,
+                        COALESCE(SUM(quantity), 0) AS assigned_quantity,
+                        COALESCE(SUM(CASE WHEN status = ? AND accepted_at IS NOT NULL THEN quantity ELSE 0 END), 0) AS accepted_quantity,
+                        COALESCE(SUM(CASE WHEN status = ? AND accepted_at IS NOT NULL THEN 0 ELSE 1 END), 0) AS unfinished_count',
+                        ['accepted', 'accepted']
+                    )
+                    ->first();
+                $reportFullyProcessed = (int) $reportProgress->job_count > 0
+                    && (int) $reportProgress->assigned_quantity === (int) $report->quantity
+                    && (int) $reportProgress->accepted_quantity === (int) $report->quantity
+                    && (int) $reportProgress->unfinished_count === 0;
+                if ($reportFullyProcessed && in_array($report->status, ['open', 'in_progress'], true)) {
+                    $reportUpdated = DB::table('damage_reports')
+                        ->where('id', $report->id)
+                        ->whereIn('status', ['open', 'in_progress'])
+                        ->update(['status' => 'closed']);
+                    if ($reportUpdated !== 1) {
+                        throw ValidationException::withMessages([
+                            'job' => 'Trạng thái báo cáo hư hỏng đã thay đổi; giao dịch nghiệm thu đã được hủy.',
+                        ]);
+                    }
+
+                    DB::table('activity_logs')->insert([
+                        'actor_id' => $user->id,
+                        'subject_type' => 'damage_report',
+                        'subject_id' => $report->id,
+                        'action' => 'close',
+                        'details_json' => json_encode([
+                            'maintenance_job_id' => $id,
+                            'processed_quantity' => (int) $reportProgress->accepted_quantity,
+                            'report_quantity' => (int) $report->quantity,
+                        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+                        'happened_at' => $now,
                     ]);
                 }
 
                 DB::table('activity_logs')->insert([
                     'actor_id' => $user->id,
-                    'subject_type' => 'damage_report',
-                    'subject_id' => $report->id,
-                    'action' => 'close',
+                    'subject_type' => 'maintenance_job',
+                    'subject_id' => $id,
+                    'action' => 'accept',
                     'details_json' => json_encode([
-                        'maintenance_job_id' => $id,
-                        'processed_quantity' => (int) $reportProgress->accepted_quantity,
-                        'report_quantity' => (int) $report->quantity,
+                        'quantity' => (int) $job->quantity,
+                        'repaired_quantity' => (int) $job->repaired_quantity,
+                        'damaged_quantity' => (int) $job->damaged_quantity,
+                        'retired_quantity' => (int) $job->retired_quantity,
+                        'cost_amount' => $job->cost_amount,
+                        'stock_movement_ids' => $movementIds,
                     ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
                     'happened_at' => $now,
                 ]);
-            }
-
-            DB::table('activity_logs')->insert([
-                'actor_id' => $user->id,
-                'subject_type' => 'maintenance_job',
-                'subject_id' => $id,
-                'action' => 'accept',
-                'details_json' => json_encode([
-                    'quantity' => (int) $job->quantity,
-                    'repaired_quantity' => (int) $job->repaired_quantity,
-                    'damaged_quantity' => (int) $job->damaged_quantity,
-                    'retired_quantity' => (int) $job->retired_quantity,
-                    'cost_amount' => $job->cost_amount,
-                    'stock_movement_ids' => $movementIds,
-                ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-                'happened_at' => $now,
-            ]);
-        });
+            });
+        } catch (ValidationException $e) {
+            return redirect()->route('maintenance.jobs.show', $id)
+                ->withErrors($e->errors());
+        }
 
         return redirect()->route('maintenance.jobs.show', $id)
             ->with('status', 'Đã nghiệm thu công việc và cập nhật tồn kho theo kết quả bảo trì.');
@@ -1494,18 +1517,44 @@ class MaintenanceController
         ];
     }
 
-    private function findScheduledJobId(int $reportId, int $actorId, string $submissionToken): ?int
-    {
-        $activity = DB::table('activity_logs as a')
+    private function resolveDuplicateScheduledJob(
+        int $reportId,
+        int $actorId,
+        string $submissionToken,
+        int $quantity,
+        int $technicianId,
+        ?string $plannedAt
+    ): ?int {
+        $existing = DB::table('activity_logs as a')
             ->join('maintenance_jobs as mj', 'mj.id', '=', 'a.subject_id')
             ->where('a.subject_type', 'maintenance_job')
             ->where('a.action', 'schedule')
             ->where('a.actor_id', $actorId)
-            ->where('mj.damage_report_id', $reportId)
-            ->where('a.details_json', 'like', '%"submission_token":"'.$submissionToken.'"%')
-            ->first(['a.subject_id']);
+            ->where('a.details_json->submission_token', $submissionToken)
+            ->lockForUpdate()
+            ->first([
+                'mj.id',
+                'mj.damage_report_id',
+                'mj.quantity',
+                'mj.technician_id',
+                'mj.planned_at',
+            ]);
 
-        return $activity ? (int) $activity->subject_id : null;
+        if (!$existing) {
+            return null;
+        }
+
+        if ((int) $existing->damage_report_id !== $reportId
+            || (int) $existing->quantity !== $quantity
+            || (int) $existing->technician_id !== $technicianId
+            || (string) ($existing->planned_at ?? '') !== (string) ($plannedAt ?? '')
+        ) {
+            throw ValidationException::withMessages([
+                'submission_token' => 'Mã gửi lịch bảo trì này đã được dùng cho nội dung khác. Vui lòng mở lại biểu mẫu mới.',
+            ]);
+        }
+
+        return (int) $existing->id;
     }
 
     private function reportableStockBalances()
@@ -1639,7 +1688,14 @@ class MaintenanceController
                 ]);
         }
 
-        $duplicateId = $this->findSubmissionReportId($submissionToken, $reporterId, 'stock', $balanceId);
+        $duplicateId = $this->resolveDuplicateReportSubmission(
+                $submissionToken,
+                $reporterId,
+                'stock',
+                $balanceId,
+                $quantity,
+                $description
+        );
         if ($duplicateId !== null) {
                 return [$duplicateId, true];
         }
@@ -1746,7 +1802,14 @@ class MaintenanceController
                 ->orderBy('id')
                 ->lockForUpdate()
                 ->get(['id', 'quantity', 'reporter_id', 'description']);
-        $duplicateId = $this->findSubmissionReportId($submissionToken, $user->id, 'handover', $handoverItemId);
+        $duplicateId = $this->resolveDuplicateReportSubmission(
+                $submissionToken,
+                $user->id,
+                'handover',
+                $handoverItemId,
+                $quantity,
+                $description
+        );
         if ($duplicateId !== null) {
                 return [$duplicateId, true];
         }
@@ -1832,7 +1895,14 @@ class MaintenanceController
                 ->orderBy('id')
                 ->lockForUpdate()
                 ->get(['id', 'quantity', 'reporter_id', 'description']);
-        $duplicateId = $this->findSubmissionReportId($submissionToken, $user->id, 'return', $returnItemId);
+        $duplicateId = $this->resolveDuplicateReportSubmission(
+                $submissionToken,
+                $user->id,
+                'return',
+                $returnItemId,
+                $quantity,
+                $description
+        );
         if ($duplicateId !== null) {
                 return [$duplicateId, true];
         }
@@ -1873,27 +1943,55 @@ class MaintenanceController
         return [$reportId, false];
     }
 
-    private function findSubmissionReportId(
+    private function resolveDuplicateReportSubmission(
         string $submissionToken,
         int $reporterId,
         string $sourceType,
-        int $sourceId
-    ): ?int
-    {
-        $query = DB::table('activity_logs as a')
+        int $sourceId,
+        int $quantity,
+        string $description
+    ): ?int {
+        $existing = DB::table('activity_logs as a')
                 ->join('damage_reports as dr', 'dr.id', '=', 'a.subject_id')
                 ->where('a.subject_type', 'damage_report')
                 ->where('a.action', 'report')
+                ->where('a.actor_id', $reporterId)
                 ->where('dr.reporter_id', $reporterId)
-                ->where('a.details_json', 'like', '%"submission_token":"'.$submissionToken.'"%');
-        $sourceColumn = match ($sourceType) {
-            'stock' => 'dr.source_balance_id',
-            'handover' => 'dr.handover_item_id',
-            'return' => 'dr.return_item_id',
-        };
-        $activity = $query->where($sourceColumn, $sourceId)->first(['a.subject_id']);
+                ->where('a.details_json->submission_token', $submissionToken)
+                ->lockForUpdate()
+                ->first([
+                    'dr.id',
+                    'dr.source_balance_id',
+                    'dr.handover_item_id',
+                    'dr.return_item_id',
+                    'dr.quantity',
+                    'dr.description',
+                ]);
+        if (!$existing) {
+                return null;
+        }
 
-        return $activity ? (int) $activity->subject_id : null;
+        $sameSource = match ($sourceType) {
+                'stock' => (int) $existing->source_balance_id === $sourceId
+                    && $existing->handover_item_id === null
+                    && $existing->return_item_id === null,
+                'handover' => (int) $existing->handover_item_id === $sourceId
+                    && $existing->source_balance_id === null
+                    && $existing->return_item_id === null,
+                'return' => (int) $existing->return_item_id === $sourceId
+                    && $existing->source_balance_id === null
+                    && $existing->handover_item_id === null,
+        };
+        if (!$sameSource
+            || (int) $existing->quantity !== $quantity
+            || trim((string) $existing->description) !== $description
+        ) {
+                throw ValidationException::withMessages([
+                    'submission_token' => 'Mã gửi báo cáo này đã được dùng cho nội dung khác. Vui lòng mở lại biểu mẫu mới.',
+                ]);
+        }
+
+        return (int) $existing->id;
     }
 
     private function logDamageReport(
