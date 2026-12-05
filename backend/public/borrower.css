@@ -819,3 +819,45 @@ body.borrower-portal {
         font-size: 12.5px;
     }
 }
+.bp-password {
+    margin-top: 18px;
+    border-top: 1px solid #e2e8f0;
+}
+.bp-password summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 48px;
+    padding: 12px 0 0;
+    font-weight: 600;
+    color: #0f2447;
+    cursor: pointer;
+    list-style: none;
+}
+.bp-password summary::-webkit-details-marker {
+    display: none;
+}
+.bp-password summary:focus-visible {
+    outline: 2px solid #245ba8;
+    outline-offset: 2px;
+    border-radius: 6px;
+}
+.bp-password-chevron {
+    width: 8px;
+    height: 8px;
+    margin-left: auto;
+    border-right: 2px solid #516074;
+    border-bottom: 2px solid #516074;
+    transform: rotate(-45deg);
+    transition: transform 0.15s ease;
+}
+.bp-password[open] .bp-password-chevron {
+    transform: rotate(45deg);
+}
+.bp-password .bp-password-form {
+    margin-top: 14px;
+}
+.bp-password-form button[type="submit"] {
+    justify-self: start;
+    width: auto;
+}
