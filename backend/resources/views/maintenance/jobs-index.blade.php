@@ -6,7 +6,7 @@
         <h1>Lịch công việc bảo trì</h1>
         <p class="muted">Theo dõi công việc đã lập lịch và số lượng thiết bị đang được bảo trì.</p>
     </div>
-    <a class="button" href="{{ route('maintenance.index') }}">Quay lại báo cáo hư hỏng</a>
+    <a class="button" href="{{ route('maintenance.index') }}">@include('partials.icon', ['name' => 'arrow-left'])<span>Quay lại báo cáo hư hỏng</span></a>
 </div>
 
 <div class="summary-grid" aria-label="Thống kê công việc bảo trì">
@@ -37,8 +37,10 @@
                 @endforeach
             </select>
         </label>
-        <button class="primary" type="submit">Lọc</button>
-        <a href="{{ route('maintenance.jobs.index') }}">Đặt lại</a>
+        <div class="filter-actions">
+            <button class="primary" type="submit">@include('partials.icon', ['name' => 'search'])<span>Lọc</span></button>
+            <a class="button" href="{{ route('maintenance.jobs.index') }}">@include('partials.icon', ['name' => 'arrow-counterclockwise'])<span>Đặt lại</span></a>
+        </div>
     </form>
 
     <div class="scroll">

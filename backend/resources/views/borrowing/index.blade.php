@@ -1,12 +1,22 @@
-@extends('layout')
-@section('title', 'Mượn trả thiết bị')
+@php
+    $borrowingRoutePrefix = $borrowingRoutePrefix ?? 'borrowing.';
+    $maintenanceRoutePrefix = $maintenanceRoutePrefix ?? 'maintenance.';
+    $useBorrowerLayout = $useBorrowerLayout ?? !auth()->user()->canManageEquipment();
+@endphp
+@extends($useBorrowerLayout ? 'layouts.borrower' : 'layout')
+@section('title', $canViewAll ? 'Mượn trả thiết bị' : 'Phiếu của tôi')
 @section('content')
 <div class="heading">
     <div>
-        <h1>Mượn trả thiết bị</h1>
-        <p class="muted">Theo dõi yêu cầu mượn, thời hạn trả và thông tin bàn giao từ dữ liệu hệ thống.</p>
+        <h1>{{ $canViewAll ? 'Mượn trả thiết bị' : 'Phiếu của tôi' }}</h1>
+        <p class="muted">{{ $canViewAll ? 'Theo dõi yêu cầu mượn, thời hạn trả và thông tin bàn giao từ dữ liệu hệ thống.' : 'Theo dõi các phiếu mượn, thời hạn trả và yêu cầu trả thiết bị của tài khoản bạn.' }}</p>
     </div>
-    <a class="button primary" href="{{ route('borrowing.create') }}">Đăng ký mượn mới</a>
+    <div class="filters">
+        @unless($canViewAll)
+            <a class="button" href="{{ route($maintenanceRoutePrefix . 'index') }}">@include('partials.icon', ['name' => 'exclamation-triangle'])<span>Báo hỏng thiết bị</span></a>
+        @endunless
+        <a class="button primary" href="{{ route($borrowingRoutePrefix . 'create') }}">@include('partials.icon', ['name' => 'journal-plus'])<span>Đăng ký mượn mới</span></a>
+    </div>
 </div>
 
 <div class="summary-grid summary-grid-borrowing" aria-label="Thống kê mượn trả">
@@ -41,7 +51,7 @@
         <h2>Danh sách phiếu mượn thiết bị</h2>
         @unless($canViewAll)<span class="muted">Chỉ hiển thị yêu cầu của tài khoản bạn.</span>@endunless
     </div>
-    <form class="filters" method="get" action="{{ route('borrowing.index') }}">
+    <form class="filters" method="get" action="{{ route($borrowingRoutePrefix . 'index') }}">
         <label>Tìm kiếm
             <input type="search" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Mã phiếu, người mượn, thiết bị">
         </label>
@@ -67,8 +77,10 @@
         <label>Đến ngày gửi
             <input type="date" name="to" value="{{ $filters['to'] ?? '' }}">
         </label>
-        <button class="primary" type="submit">Lọc</button>
-        <a href="{{ route('borrowing.index') }}">Đặt lại</a>
+        <div class="filter-actions">
+            <button class="primary" type="submit">@include('partials.icon', ['name' => 'search'])<span>Lọc</span></button>
+            <a class="button" href="{{ route($borrowingRoutePrefix . 'index') }}">@include('partials.icon', ['name' => 'arrow-counterclockwise'])<span>Đặt lại</span></a>
+        </div>
     </form>
 
     <div class="scroll">
@@ -88,9 +100,9 @@
             <tbody>
                 @forelse($requests as $borrowRequest)
                     <tr>
-                        <td><a class="code" href="{{ route('borrowing.show', $borrowRequest->id) }}">#{{ $borrowRequest->id }}</a></td>
+                        <td><a class="code" href="{{ route($borrowingRoutePrefix . 'show', $borrowRequest->id) }}">#{{ $borrowRequest->id }}</a></td>
                         @if($canViewAll)
-                            <td>{{ $borrowRequest->borrower_name }}</td>
+                            <td @class(['borrower-name-staff' => ($borrowRequest->borrower_role_code ?? null) === 'staff'])>{{ $borrowRequest->borrower_name }}</td>
                         @endif
                         <td>
                             @forelse($borrowRequest->items as $item)
@@ -154,7 +166,7 @@
 </section>
 
 @if($canViewAll)
-    <section class="panel">
+    <section id="yeu-cau-tra" class="panel">
         <div class="heading">
             <h2>Yêu cầu trả chờ tiếp nhận</h2>
             <span class="muted">{{ $pendingReturns->total() }} yêu cầu</span>
@@ -177,9 +189,9 @@
                             <td>
                                 <a class="code" href="{{ route('borrowing.show', $returnRequest->request_id) }}">#{{ $returnRequest->request_id }}</a>
                                 <small>Phiếu trả #{{ $returnRequest->id }}</small>
-                                <a class="button" href="{{ route('borrowing.return.receive.create', $returnRequest->request_id) }}">Tiếp nhận trả</a>
+                                <a class="button" href="{{ route('borrowing.return.receive.create', $returnRequest->request_id) }}">@include('partials.icon', ['name' => 'check2-all'])<span>Tiếp nhận trả</span></a>
                             </td>
-                            <td>{{ $returnRequest->borrower_name }}</td>
+                            <td @class(['borrower-name-staff' => ($returnRequest->borrower_role_code ?? null) === 'staff'])>{{ $returnRequest->borrower_name }}</td>
                             <td>{{ $returnRequest->requester_name }}</td>
                             <td>
                                 @forelse($returnRequest->items as $item)

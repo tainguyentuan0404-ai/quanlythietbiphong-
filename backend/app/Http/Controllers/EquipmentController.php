@@ -20,7 +20,7 @@ class EquipmentController
 
     public function index(Request $request)
     {
-        $canManage = $request->user()->canManageEquipment();
+        abort_unless($request->user()->canManageEquipment(), 403);
         $filter = $request->validate(['q' => 'nullable|string|max:255', 'room' => 'nullable|integer|min:1']);
         $rows = EquipmentStock::byLocation();
         if (isset($filter['q'])) {
@@ -43,8 +43,8 @@ class EquipmentController
             'rows' => $items,
             'summary' => $summary,
             'rooms' => DB::table('rooms')->orderBy('name')->get(),
-            'locations' => $canManage ? $this->activeLocations() : collect(),
-            'createToken' => $canManage ? (string) Str::ulid() : null,
+            'locations' => $this->activeLocations(),
+            'createToken' => (string) Str::ulid(),
         ]);
     }
 
@@ -199,7 +199,7 @@ class EquipmentController
 
     public function show(Request $request, int $id)
     {
-        $canManage = $request->user()->canManageEquipment();
+        abort_unless($request->user()->canManageEquipment(), 403);
         $equipment = DB::table('equipment_types')->find($id);
         abort_unless($equipment, 404);
         $balanceIds = DB::table('stock_balances')->where('equipment_type_id', $id)->select('id');
@@ -234,8 +234,14 @@ class EquipmentController
             ->join('rooms as r', 'r.id', '=', 'l.room_id')
             ->selectRaw("l.id, CONCAT(r.name, ' / ', l.name) AS label")
             ->pluck('label', 'l.id');
-        $locations = $canManage ? $this->activeLocations() : collect();
-        $transferSources = $canManage ? DB::table('stock_balances as b')
+        $locations = DB::table('locations as l')
+            ->join('rooms as r', 'r.id', '=', 'l.room_id')
+            ->where('l.is_active', true)
+            ->where('r.is_active', true)
+            ->orderBy('r.name')
+            ->orderBy('l.name')
+            ->get(['l.id', 'l.name', 'r.name as room']);
+        $transferSources = DB::table('stock_balances as b')
             ->join('locations as l', 'l.id', '=', 'b.location_id')
             ->join('rooms as r', 'r.id', '=', 'l.room_id')
             ->where('b.equipment_type_id', $id)
@@ -246,7 +252,7 @@ class EquipmentController
             ->where('r.is_active', true)
             ->orderBy('r.name')
             ->orderBy('l.name')
-            ->get(['l.id', 'l.name', 'r.name as room', 'b.quantity as ready']) : collect();
+            ->get(['l.id', 'l.name', 'r.name as room', 'b.quantity as ready']);
         return view('equipment.show', [
             'equipment' => $equipment,
             'rows' => EquipmentStock::byLocation()->where('e.id', $id)->get(),
@@ -254,9 +260,9 @@ class EquipmentController
             'locationLabels' => $locationLabels,
             'locations' => $locations,
             'transferSources' => $transferSources,
-            'receiptToken' => $canManage ? (string) Str::ulid() : null,
-            'transferToken' => $canManage ? (string) Str::ulid() : null,
-            'editToken' => $canManage ? $this->revision($equipment) : null,
+            'receiptToken' => (string) Str::ulid(),
+            'transferToken' => (string) Str::ulid(),
+            'editToken' => $this->revision($equipment),
         ]);
     }
 

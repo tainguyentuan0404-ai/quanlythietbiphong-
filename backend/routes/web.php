@@ -1,6 +1,8 @@
 <?php
 
+use App\Http\Controllers\BorrowerPortalController;
 use App\Http\Controllers\BorrowingController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EquipmentController;
 use App\Http\Controllers\HistoryReportController;
 use App\Http\Controllers\InventoryController;
@@ -18,6 +20,19 @@ Route::post('/register', [RegistrationController::class, 'store'])->middleware([
 Route::post('/login', [SessionController::class, 'store'])->middleware('throttle:10,1');
 Route::post('/logout', [SessionController::class, 'destroy'])->middleware('auth');
 Route::middleware(['auth', ActiveAccount::class])->group(function () {
+    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/muon-thiet-bi', [BorrowerPortalController::class, 'index'])->name('borrower.home');
+    Route::get('/muon-thiet-bi/phieu', [BorrowingController::class, 'index'])->name('personal.borrowing.index');
+    Route::get('/muon-thiet-bi/phieu/tao', [BorrowingController::class, 'create'])->name('personal.borrowing.create');
+    Route::post('/muon-thiet-bi/phieu', [BorrowingController::class, 'store'])->name('personal.borrowing.store');
+    Route::get('/muon-thiet-bi/phieu/{id}', [BorrowingController::class, 'show'])->whereNumber('id')->name('personal.borrowing.show');
+    Route::post('/muon-thiet-bi/phieu/{id}/huy', [BorrowingController::class, 'cancel'])->whereNumber('id')->name('personal.borrowing.cancel');
+    Route::get('/muon-thiet-bi/phieu/{id}/tra', [BorrowingController::class, 'returnForm'])->whereNumber('id')->name('personal.borrowing.return.create');
+    Route::post('/muon-thiet-bi/phieu/{id}/tra', [BorrowingController::class, 'requestReturn'])->whereNumber('id')->name('personal.borrowing.return.store');
+    Route::get('/muon-thiet-bi/bao-hong', [MaintenanceController::class, 'index'])->name('personal.maintenance.index');
+    Route::get('/muon-thiet-bi/bao-hong/tao', [MaintenanceController::class, 'createDamageReport'])->name('personal.maintenance.reports.create');
+    Route::post('/muon-thiet-bi/bao-hong', [MaintenanceController::class, 'storeDamageReport'])->name('personal.maintenance.reports.store');
+    Route::get('/muon-thiet-bi/bao-hong/{id}', [MaintenanceController::class, 'showDamageReport'])->whereNumber('id')->name('personal.maintenance.reports.show');
     Route::get('/borrowing', [BorrowingController::class, 'index'])->name('borrowing.index');
     Route::get('/borrowing/create', [BorrowingController::class, 'create'])->name('borrowing.create');
     Route::post('/borrowing', [BorrowingController::class, 'store'])->name('borrowing.store');

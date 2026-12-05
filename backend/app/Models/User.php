@@ -27,7 +27,7 @@ class User extends Authenticatable
 
     public function homePath(): string
     {
-        return '/equipment';
+        return $this->canManageEquipment() ? '/dashboard' : '/muon-thiet-bi';
     }
 
     public function canAccessIntendedUrl(string $url, string $expectedHost): bool
@@ -44,12 +44,15 @@ class User extends Authenticatable
         if ($path !== '/') {
             $path = rtrim($path, '/');
         }
-        if (in_array($path, ['/', '/login', '/logout', '/register'], true)) {
+        if (in_array($path, ['/', '/login', '/logout'], true)) {
             return false;
         }
 
         if ($this->canManageEquipment()) {
-            foreach (['/equipment', '/inventory', '/inventory-sessions', '/qr', '/borrowing', '/maintenance', '/history'] as $prefix) {
+            if ($this->isPersonalPortalPath($path)) {
+                return true;
+            }
+            foreach (['/dashboard', '/equipment', '/inventory', '/inventory-sessions', '/qr', '/borrowing', '/maintenance', '/history'] as $prefix) {
                 if ($path === $prefix || str_starts_with($path, $prefix.'/')) {
                     return true;
                 }
@@ -57,20 +60,67 @@ class User extends Authenticatable
             return false;
         }
 
-        if (!$this->is_active) {
+        if (!$this->canAccessBorrowing()) {
             return false;
         }
 
-        if ($path === '/equipment' || preg_match('#^/equipment/\d+$#', $path) === 1) {
+        if ($this->isPersonalPortalPath($path)) {
             return true;
         }
 
-        if ($this->canAccessBorrowing()) {
-            foreach (['/borrowing', '/maintenance', '/history'] as $prefix) {
-                if ($path === $prefix || str_starts_with($path, $prefix.'/')) {
-                    return true;
-                }
-            }
+        if (in_array($path, [
+            '/muon-thiet-bi',
+            '/borrowing',
+            '/borrowing/create',
+            '/maintenance',
+            '/maintenance/reports/create',
+            '/history',
+            '/history/export',
+        ], true)) {
+            return true;
+        }
+
+        if (preg_match('#^/borrowing/(\d+)(?:/return)?$#', $path, $matches) === 1) {
+            return DB::table('borrow_requests')
+                ->where('id', (int) $matches[1])
+                ->where('borrower_id', $this->id)
+                ->exists();
+        }
+
+        if (preg_match('#^/maintenance/reports/(\d+)$#', $path, $matches) === 1) {
+            return DB::table('damage_reports')
+                ->where('id', (int) $matches[1])
+                ->where('reporter_id', $this->id)
+                ->exists();
+        }
+
+        return false;
+    }
+
+    private function isPersonalPortalPath(string $path): bool
+    {
+        if (in_array($path, [
+            '/muon-thiet-bi',
+            '/muon-thiet-bi/phieu',
+            '/muon-thiet-bi/phieu/tao',
+            '/muon-thiet-bi/bao-hong',
+            '/muon-thiet-bi/bao-hong/tao',
+        ], true)) {
+            return true;
+        }
+
+        if (preg_match('#^/muon-thiet-bi/phieu/(\d+)(?:/tra)?$#', $path, $matches) === 1) {
+            return DB::table('borrow_requests')
+                ->where('id', (int) $matches[1])
+                ->where('borrower_id', $this->id)
+                ->exists();
+        }
+
+        if (preg_match('#^/muon-thiet-bi/bao-hong/(\d+)$#', $path, $matches) === 1) {
+            return DB::table('damage_reports')
+                ->where('id', (int) $matches[1])
+                ->where('reporter_id', $this->id)
+                ->exists();
         }
 
         return false;

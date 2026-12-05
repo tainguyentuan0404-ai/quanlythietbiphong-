@@ -10,29 +10,34 @@
     @if(!request()->routeIs('login', 'register') && auth()->check())
     <aside id="app-sidebar" class="sidebar" aria-label="Thanh bên">
         <div class="sidebar-head">
-            <a class="brand" href="/equipment">@include('partials.brand-icon')<span>Quản Lý Thiết Bị</span></a>
+            <a class="brand" href="{{ route('dashboard') }}">@include('partials.brand-icon')<span>Quản Lý Thiết Bị</span></a>
             <button type="button" class="sidebar-close" data-menu-close aria-label="Đóng menu">@include('partials.icon', ['name' => 'x-lg', 'size' => 16])</button>
         </div>
         <p class="subtitle">Quản lý phòng thực hành</p>
         <nav aria-label="Điều hướng">
             <p class="nav-label">Nghiệp vụ</p>
+            <a class="nav-top-link {{ request()->routeIs('dashboard') ? 'active' : '' }}" href="{{ route('dashboard') }}">@include('partials.icon', ['name' => 'speedometer2'])<span>Tổng quan</span></a>
             <details open>
-                <summary>{{ auth()->user()->canManageEquipment() ? 'Thiết bị & Kiểm kê' : 'Thiết bị' }}</summary>
+                <summary>Thiết bị &amp; Kiểm kê</summary>
                 <div class="nav-children">
                     <a class="{{ request()->is('equipment*') ? 'active' : '' }}" href="/equipment">@include('partials.icon', ['name' => 'pc-display-horizontal'])<span>Thiết bị</span></a>
-                    @if(auth()->user()->canManageEquipment())
-                        <a class="{{ request()->is('inventory*') ? 'active' : '' }}" href="/inventory-sessions">@include('partials.icon', ['name' => 'clipboard-check'])<span>Kiểm kê</span></a>
+                    <a class="{{ request()->is('inventory*') ? 'active' : '' }}" href="/inventory-sessions">@include('partials.icon', ['name' => 'clipboard-check'])<span>Kiểm kê</span></a>
+                </div>
+            </details>
+            @if(auth()->user()->canAccessBorrowing() || auth()->user()->canManageEquipment())
+            <details open>
+                <summary>Mượn trả &amp; Bảo trì</summary>
+                <div class="nav-children">
+                    @if(auth()->user()->canAccessBorrowing())
+                        <a class="{{ request()->is('borrowing*') ? 'active' : '' }}" href="{{ route('borrowing.index') }}">@include('partials.icon', ['name' => 'journal-arrow-up'])<span>Mượn trả thiết bị</span></a>
+                        <a href="{{ route('borrower.home') }}">@include('partials.icon', ['name' => 'journal-arrow-up'])<span>Mượn thiết bị cho tôi</span></a>
+                    @endif
+                    <a class="{{ request()->is('maintenance*') ? 'active' : '' }}" href="{{ route('maintenance.index') }}">@include('partials.icon', ['name' => 'tools'])<span>Báo hỏng &amp; Bảo trì</span></a>
+                    @if(auth()->user()->canAccessBorrowing())
+                        <a class="{{ request()->is('history*') ? 'active' : '' }}" href="{{ route('history.index') }}">@include('partials.icon', ['name' => 'clock-history'])<span>Lịch sử &amp; Báo cáo</span></a>
                     @endif
                 </div>
             </details>
-            @if(auth()->user()->canAccessBorrowing())
-                <a class="{{ request()->is('borrowing*') ? 'active' : '' }}" href="{{ route('borrowing.index') }}">Mượn trả thiết bị</a>
-            @endif
-            @if(auth()->user()->canManageEquipment() || auth()->user()->canAccessBorrowing())
-                <a class="{{ request()->is('maintenance*') ? 'active' : '' }}" href="{{ route('maintenance.index') }}">Báo hỏng &amp; Bảo trì</a>
-            @endif
-            @if(auth()->user()->canAccessBorrowing())
-                <a class="{{ request()->is('history*') ? 'active' : '' }}" href="{{ route('history.index') }}">Lịch sử &amp; Báo cáo</a>
             @endif
         </nav>
     </aside>
@@ -42,7 +47,7 @@
     @if(!request()->routeIs('login', 'register') && auth()->check())
     <header>
         <button type="button" class="menu-toggle" data-menu-toggle aria-controls="app-sidebar" aria-expanded="false" aria-label="Mở menu điều hướng">@include('partials.icon', ['name' => 'list', 'size' => 18])</button>
-        <a class="header-brand" href="/equipment">Quản Lý Thiết Bị</a>
+        <a class="header-brand" href="{{ route('dashboard') }}">Quản Lý Thiết Bị</a>
         <div class="account"><span>{{ auth()->user()->full_name }}</span><form method="post" action="/logout">@csrf<button>Đăng xuất</button></form></div>
     </header>
     @endif

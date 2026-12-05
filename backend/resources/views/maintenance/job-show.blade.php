@@ -10,10 +10,10 @@
         @if($canStart && $job->status === 'scheduled')
             <form method="post" action="{{ route('maintenance.jobs.start', $job->id) }}" onsubmit="return confirm('Bắt đầu bảo trì và chuyển thiết bị sang tồn kho maintenance?')">
                 @csrf
-                <button class="primary" type="submit">Bắt đầu bảo trì</button>
+                <button class="primary" type="submit">@include('partials.icon', ['name' => 'wrench-adjustable'])<span>Bắt đầu bảo trì</span></button>
             </form>
         @endif
-        <a class="button" href="{{ route('maintenance.jobs.index') }}">Danh sách công việc</a>
+        <a class="button" href="{{ route('maintenance.jobs.index') }}">@include('partials.icon', ['name' => 'arrow-left'])<span>Danh sách công việc</span></a>
     </div>
 </div>
 
@@ -65,7 +65,7 @@
         </div>
         @error('job')<p class="error">{{ $message }}</p>@enderror
         <div class="borrowing-form-actions">
-            <button class="primary" type="submit">Lưu tiến độ</button>
+            <button class="primary" type="submit">@include('partials.icon', ['name' => 'check2-all'])<span>Lưu tiến độ</span></button>
         </div>
     </form>
 @endif
@@ -78,7 +78,7 @@
             <form method="post" action="{{ route('maintenance.jobs.accept', $job->id) }}" onsubmit="return confirm('Xác nhận nghiệm thu và cập nhật tồn kho theo kết quả bảo trì?')">
                 @csrf
                 @error('job')<p class="error">{{ $message }}</p>@enderror
-                <button class="primary" type="submit">Hoàn tất nghiệm thu</button>
+                <button class="primary" type="submit">@include('partials.icon', ['name' => 'clipboard-check'])<span>Hoàn tất nghiệm thu</span></button>
             </form>
         @else
             <p class="hint">Cần phân loại đủ {{ $job->quantity }} thiết bị trước khi nghiệm thu. Hiện đã phân loại {{ $job->repaired_quantity + $job->damaged_quantity + $job->retired_quantity }}.</p>

@@ -1,4 +1,9 @@
-@extends('layout')
+@php
+    $maintenanceRoutePrefix = $maintenanceRoutePrefix ?? 'maintenance.';
+    $borrowingRoutePrefix = $borrowingRoutePrefix ?? 'borrowing.';
+    $useBorrowerLayout = $useBorrowerLayout ?? !auth()->user()->canManageEquipment();
+@endphp
+@extends($useBorrowerLayout ? 'layouts.borrower' : 'layout')
 @section('title', 'Báo hỏng & Bảo trì')
 @section('content')
 <div class="heading">
@@ -8,10 +13,10 @@
     </div>
     <div class="filters">
         @if($canManage)
-            <a class="button" href="{{ route('maintenance.jobs.index') }}">Lịch công việc bảo trì</a>
-            <a class="button" href="{{ route('maintenance.loss-cases.index') }}">Theo dõi thiết bị thất lạc</a>
+            <a class="button" href="{{ route('maintenance.jobs.index') }}">@include('partials.icon', ['name' => 'wrench-adjustable'])<span>Lịch công việc bảo trì</span></a>
+            <a class="button" href="{{ route('maintenance.loss-cases.index') }}">@include('partials.icon', ['name' => 'exclamation-triangle'])<span>Theo dõi thiết bị thất lạc</span></a>
         @endif
-        <a class="button primary" href="{{ route('maintenance.reports.create') }}">Báo hỏng thiết bị</a>
+        <a class="button primary" href="{{ route($maintenanceRoutePrefix . 'reports.create') }}">@include('partials.icon', ['name' => 'exclamation-triangle'])<span>Báo hỏng thiết bị</span></a>
     </div>
 </div>
 
@@ -39,7 +44,7 @@
         <h2>Danh sách báo hỏng &amp; công việc bảo trì</h2>
         <span class="muted">{{ $jobCount }} công việc bảo trì</span>
     </div>
-    <form class="filters" method="get" action="{{ route('maintenance.index') }}">
+    <form class="filters" method="get" action="{{ route($maintenanceRoutePrefix . 'index') }}">
         <label>Tìm kiếm
             <input type="search" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Mã, tên thiết bị, người báo, mô tả">
         </label>
@@ -51,8 +56,10 @@
                 @endforeach
             </select>
         </label>
-        <button class="primary" type="submit">Lọc</button>
-        <a href="{{ route('maintenance.index') }}">Đặt lại</a>
+        <div class="filter-actions">
+            <button class="primary" type="submit">@include('partials.icon', ['name' => 'search'])<span>Lọc</span></button>
+            <a class="button" href="{{ route($maintenanceRoutePrefix . 'index') }}">@include('partials.icon', ['name' => 'arrow-counterclockwise'])<span>Đặt lại</span></a>
+        </div>
     </form>
 
     <div class="scroll">
@@ -71,7 +78,7 @@
             <tbody>
                 @forelse($reports as $report)
                     <tr>
-                        <td><a class="code" href="{{ route('maintenance.reports.show', $report->id) }}">#{{ $report->id }}</a></td>
+                        <td><a class="code" href="{{ route($maintenanceRoutePrefix . 'reports.show', $report->id) }}">#{{ $report->id }}</a></td>
                         <td>
                             <span class="code">{{ $report->equipment_code }}</span>
                             <small>{{ $report->equipment_name }} · {{ $report->quantity }} chiếc</small>
@@ -84,12 +91,12 @@
                             @if($report->handover_item_id)
                                 Dòng bàn giao #{{ $report->handover_item_id }}
                                 @if($report->request_id)
-                                    <small><a href="{{ route('borrowing.show', $report->request_id) }}">Phiếu #{{ $report->request_id }}</a> · {{ $report->borrower_name }}</small>
+                                    <small><a href="{{ route($canManage ? 'borrowing.show' : $borrowingRoutePrefix . 'show', $report->request_id) }}">Phiếu #{{ $report->request_id }}</a> · <span @class(['borrower-name-staff' => ($report->borrower_role_code ?? null) === 'staff'])>{{ $report->borrower_name }}</span></small>
                                 @endif
                             @elseif($report->return_item_id)
                                 Dòng trả #{{ $report->return_item_id }}
                                 @if($report->request_id)
-                                    <small><a href="{{ route('borrowing.show', $report->request_id) }}">Phiếu #{{ $report->request_id }}</a> · {{ $report->borrower_name }}</small>
+                                    <small><a href="{{ route($canManage ? 'borrowing.show' : $borrowingRoutePrefix . 'show', $report->request_id) }}">Phiếu #{{ $report->request_id }}</a> · <span @class(['borrower-name-staff' => ($report->borrower_role_code ?? null) === 'staff'])>{{ $report->borrower_name }}</span></small>
                                 @endif
                                 @if($report->location_name)
                                     <small>{{ $report->room_name }} / {{ $report->location_name }}</small>

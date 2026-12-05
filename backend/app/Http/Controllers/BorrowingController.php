@@ -2,10 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\BorrowActivityFormatter;
+use App\Support\BorrowRequestStatus;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -13,7 +16,9 @@ class BorrowingController
 {
     public function create(Request $request)
     {
-        abort_unless($request->user()->canAccessBorrowing(), 403);
+        $user = $request->user();
+        abort_unless($user->canAccessBorrowing(), 403);
+        $isPersonal = $this->isPersonalContext($request);
 
         $equipmentTypes = DB::table('equipment_types')
             ->where('is_active', true)
@@ -46,12 +51,24 @@ class BorrowingController
             ])
             ->all();
 
+        $preselectedEquipmentTypeId = '';
+        $requestedEquipmentTypeId = $request->query('equipment_type_id');
+        if (is_string($requestedEquipmentTypeId) && ctype_digit($requestedEquipmentTypeId)) {
+            $candidateId = (int) $requestedEquipmentTypeId;
+            if ($equipmentTypes->contains(fn ($type) => (int) $type->id === $candidateId)) {
+                $preselectedEquipmentTypeId = (string) $candidateId;
+            }
+        }
+
         return view('borrowing.create', [
             'equipmentTypes' => $equipmentTypes,
             'locations' => $locations,
             'availability' => $availability,
-            'initialItems' => old('items', [['equipment_type_id' => '', 'source_location_id' => '', 'quantity' => 1]]),
+            'initialItems' => old('items', [['equipment_type_id' => $preselectedEquipmentTypeId, 'source_location_id' => '', 'quantity' => 1]]),
             'token' => old('token', (string) Str::ulid()),
+            'useBorrowerLayout' => $isPersonal || !$user->canManageEquipment(),
+            'borrowingRoutePrefix' => $isPersonal ? 'personal.borrowing.' : 'borrowing.',
+            'maintenanceRoutePrefix' => $isPersonal ? 'personal.maintenance.' : 'maintenance.',
         ]);
     }
 
@@ -59,8 +76,20 @@ class BorrowingController
     {
         $user = $request->user();
         abort_unless($user->canAccessBorrowing(), 403);
+        $isPersonal = $this->isPersonalContext($request);
 
-        $data = $request->validate([
+        $inputForValidation = $request->all();
+        if (is_array($inputForValidation['items'] ?? null)) {
+            $filteredItems = [];
+            foreach ($inputForValidation['items'] as $index => $line) {
+                if (!$this->isEmptyBorrowItem($line)) {
+                    $filteredItems[$index] = $line;
+                }
+            }
+            $inputForValidation['items'] = $filteredItems;
+        }
+
+        $data = Validator::make($inputForValidation, [
             'token' => ['required', 'ulid'],
             'pickup_at' => ['required', 'date_format:Y-m-d\TH:i'],
             'due_at' => ['required', 'date_format:Y-m-d\TH:i', 'after:pickup_at'],
@@ -72,6 +101,8 @@ class BorrowingController
             'items.*.source_location_id' => ['required', 'integer', 'min:1'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:4294967295'],
         ], [
+            'token.required' => 'Biểu mẫu đã hết hạn. Vui lòng tải lại trang.',
+            'token.ulid' => 'Mã gửi phiếu không hợp lệ. Vui lòng tải lại trang.',
             'pickup_at.required' => 'Vui lòng chọn thời gian nhận thiết bị.',
             'pickup_at.date_format' => 'Thời gian nhận không đúng định dạng.',
             'due_at.required' => 'Vui lòng chọn thời gian dự kiến trả.',
@@ -80,22 +111,22 @@ class BorrowingController
             'purpose.required' => 'Vui lòng chọn mục đích mượn.',
             'purpose.in' => 'Mục đích mượn chỉ được là dạy học hoặc thực hành.',
             'purpose_confirmed.accepted' => 'Vui lòng xác nhận mục đích mượn.',
-            'items.required' => 'Vui lòng thêm ít nhất một loại thiết bị.',
+            'items.required' => 'Vui lòng chọn ít nhất một thiết bị.',
             'items.array' => 'Danh sách thiết bị không hợp lệ.',
-            'items.min' => 'Phiếu mượn phải có ít nhất một dòng thiết bị.',
+            'items.min' => 'Vui lòng chọn ít nhất một thiết bị.',
             'items.*.required' => 'Dòng thiết bị không hợp lệ.',
             'items.*.array' => 'Thông tin dòng thiết bị không hợp lệ.',
             'items.*.equipment_type_id.required' => 'Vui lòng chọn loại thiết bị.',
             'items.*.equipment_type_id.integer' => 'Loại thiết bị không hợp lệ.',
             'items.*.equipment_type_id.min' => 'Loại thiết bị không hợp lệ.',
-            'items.*.source_location_id.required' => 'Vui lòng chọn vị trí lấy thiết bị.',
+            'items.*.source_location_id.required' => 'Vui lòng chọn phòng / vị trí lấy thiết bị.',
             'items.*.source_location_id.integer' => 'Vị trí lấy thiết bị không hợp lệ.',
             'items.*.source_location_id.min' => 'Vị trí lấy thiết bị không hợp lệ.',
             'items.*.quantity.required' => 'Vui lòng nhập số lượng cần mượn.',
             'items.*.quantity.integer' => 'Số lượng cần mượn phải là số nguyên.',
             'items.*.quantity.min' => 'Số lượng cần mượn phải lớn hơn 0.',
             'items.*.quantity.max' => 'Số lượng cần mượn vượt giới hạn cho phép.',
-        ]);
+        ])->validate();
 
         $seenPairs = [];
         $linesByPair = [];
@@ -259,23 +290,25 @@ class BorrowingController
         });
 
         if ($idempotencyError !== null) {
-            return redirect()->route('borrowing.create')
+            return redirect()->route($isPersonal ? 'personal.borrowing.create' : 'borrowing.create')
                 ->withErrors(['token' => $idempotencyError])
                 ->withInput($request->except(['token', '_token']));
         }
         if ($alreadySubmitted) {
-            return redirect()->route('borrowing.show', $requestId)
+            return redirect()->route($isPersonal ? 'personal.borrowing.show' : 'borrowing.show', $requestId)
                 ->with('status', 'Yêu cầu này đã được ghi nhận trước đó.');
         }
 
-        return redirect()->route('borrowing.index')->with('status', 'Đã gửi phiếu đăng ký mượn thiết bị.');
+        return redirect()->route($isPersonal ? 'personal.borrowing.index' : 'borrowing.index')
+            ->with('status', 'Đã gửi phiếu đăng ký mượn thiết bị.');
     }
 
     public function index(Request $request)
     {
         $user = $request->user();
         abort_unless($user->canAccessBorrowing(), 403);
-        $canViewAll = $user->canManageEquipment();
+        $isPersonal = $this->isPersonalContext($request);
+        $canViewAll = !$isPersonal && $user->canManageEquipment();
         $filters = $request->validate([
             'q' => 'nullable|string|max:255',
             'status' => 'nullable|in:submitted,approved,handed_over,returned,overdue,rejected,cancelled',
@@ -338,6 +371,7 @@ class BorrowingController
                 ->join('handovers as h', 'h.id', '=', 'rr.handover_id')
                 ->join('borrow_requests as br', 'br.id', '=', 'h.request_id')
                 ->join('users as borrower', 'borrower.id', '=', 'br.borrower_id')
+                ->join('roles as borrower_role', 'borrower_role.id', '=', 'borrower.role_id')
                 ->join('users as requester', 'requester.id', '=', 'rr.requested_by')
                 ->where('rr.status', 'requested')
                 ->orderBy('rr.requested_at')
@@ -349,6 +383,7 @@ class BorrowingController
                     'br.due_at',
                     'rr.requested_at',
                     'borrower.full_name as borrower_name',
+                    'borrower_role.code as borrower_role_code',
                     'requester.full_name as requester_name',
                 ], 'returns_page')
                 ->withQueryString();
@@ -377,6 +412,7 @@ class BorrowingController
 
         $query = $scopedRequests()
             ->join('users as borrower', 'borrower.id', '=', 'br.borrower_id')
+            ->join('roles as borrower_role', 'borrower_role.id', '=', 'borrower.role_id')
             ->leftJoin('users as reviewer', 'reviewer.id', '=', 'br.reviewed_by')
             ->leftJoin('handovers as h', 'h.request_id', '=', 'br.id')
             ->leftJoin('users as handover_actor', 'handover_actor.id', '=', 'h.handed_by')
@@ -393,6 +429,7 @@ class BorrowingController
                 'br.reviewed_at',
                 'br.rejection_reason',
                 'borrower.full_name as borrower_name',
+                'borrower_role.code as borrower_role_code',
                 'reviewer.full_name as reviewer_name',
                 'h.handed_at',
                 'handover_actor.full_name as handed_by_name',
@@ -498,6 +535,9 @@ class BorrowingController
             'overdueCount' => $overdueCount,
             'canViewAll' => $canViewAll,
             'pendingReturns' => $pendingReturns,
+            'useBorrowerLayout' => $isPersonal || !$user->canManageEquipment(),
+            'borrowingRoutePrefix' => $isPersonal ? 'personal.borrowing.' : 'borrowing.',
+            'maintenanceRoutePrefix' => $isPersonal ? 'personal.maintenance.' : 'maintenance.',
         ]);
     }
 
@@ -658,7 +698,8 @@ class BorrowingController
     public function cancel(Request $request, int $id)
     {
         $user = $request->user();
-        $canManage = $user->canManageEquipment();
+        $isPersonal = $this->isPersonalContext($request);
+        $canManage = !$isPersonal && $user->canManageEquipment();
         abort_unless($canManage || $user->canAccessBorrowing(), 403);
 
         DB::transaction(function () use ($user, $canManage, $id) {
@@ -666,10 +707,10 @@ class BorrowingController
                 ->where('id', $id)
                 ->lockForUpdate()
                 ->first(['id', 'borrower_id', 'status']);
-            abort_unless($borrowRequest, 404);
+            abort_unless($borrowRequest, 404, 'Không tìm thấy phiếu mượn.');
 
             if (!$canManage) {
-                abort_unless((int) $borrowRequest->borrower_id === (int) $user->id, 404);
+                abort_unless((int) $borrowRequest->borrower_id === (int) $user->id, 404, 'Không tìm thấy phiếu mượn.');
                 if ($borrowRequest->status !== 'submitted') {
                     throw ValidationException::withMessages([
                         'request' => 'Người mượn chỉ được hủy phiếu đang chờ xét duyệt.',
@@ -704,7 +745,8 @@ class BorrowingController
             ], $now);
         });
 
-        return redirect()->route('borrowing.show', $id)->with('status', 'Đã hủy phiếu mượn.');
+        return redirect()->route($isPersonal ? 'personal.borrowing.show' : 'borrowing.show', $id)
+            ->with('status', 'Đã hủy phiếu mượn.');
     }
 
     public function handoverForm(Request $request, int $id)
@@ -713,6 +755,7 @@ class BorrowingController
 
         $borrowRequest = DB::table('borrow_requests as br')
             ->join('users as borrower', 'borrower.id', '=', 'br.borrower_id')
+            ->join('roles as borrower_role', 'borrower_role.id', '=', 'borrower.role_id')
             ->where('br.id', $id)
             ->first([
                 'br.id',
@@ -720,6 +763,7 @@ class BorrowingController
                 'br.pickup_at',
                 'br.status',
                 'borrower.full_name as borrower_name',
+                'borrower_role.code as borrower_role_code',
             ]);
         abort_unless($borrowRequest, 404);
 
@@ -957,11 +1001,13 @@ class BorrowingController
     public function returnForm(Request $request, int $id)
     {
         $user = $request->user();
-        $canManage = $user->canManageEquipment();
+        $isPersonal = $this->isPersonalContext($request);
+        $canManage = !$isPersonal && $user->canManageEquipment();
         abort_unless($canManage || $user->canAccessBorrowing(), 403);
 
         $borrowRequest = DB::table('borrow_requests as br')
             ->join('users as borrower', 'borrower.id', '=', 'br.borrower_id')
+            ->join('roles as borrower_role', 'borrower_role.id', '=', 'borrower.role_id')
             ->join('handovers as h', 'h.request_id', '=', 'br.id')
             ->where('br.id', $id)
             ->first([
@@ -970,14 +1016,17 @@ class BorrowingController
                 'br.due_at',
                 'br.status',
                 'borrower.full_name as borrower_name',
+                'borrower_role.code as borrower_role_code',
                 'h.id as handover_id',
                 'h.status as handover_status',
             ]);
-        abort_unless($borrowRequest, 404);
-        abort_unless($canManage || (int) $borrowRequest->borrower_id === (int) $user->id, 404);
+        abort_unless($borrowRequest, 404, 'Không tìm thấy phiếu mượn.');
+        abort_unless($canManage || (int) $borrowRequest->borrower_id === (int) $user->id, 404, 'Không tìm thấy phiếu mượn.');
+
+        $showRoute = $isPersonal ? 'personal.borrowing.show' : 'borrowing.show';
 
         if ($borrowRequest->status !== 'handed_over' || $borrowRequest->handover_status !== 'handed_over') {
-            return redirect()->route('borrowing.show', $id)
+            return redirect()->route($showRoute, $id)
                 ->withErrors(['request' => 'Chỉ có thể yêu cầu trả cho phiếu đã được bàn giao.']);
         }
 
@@ -988,7 +1037,7 @@ class BorrowingController
             $message = $existingReturn->status === 'requested'
                 ? 'Phiếu này đã có yêu cầu trả đang chờ tiếp nhận.'
                 : 'Phiếu trả cho lần bàn giao này đã được xử lý.';
-            return redirect()->route('borrowing.show', $id)->withErrors(['request' => $message]);
+            return redirect()->route($showRoute, $id)->withErrors(['request' => $message]);
         }
 
         $items = DB::table('handover_items as hi')
@@ -1010,20 +1059,24 @@ class BorrowingController
             ]);
 
         if ($items->isEmpty()) {
-            return redirect()->route('borrowing.show', $id)
+            return redirect()->route($showRoute, $id)
                 ->withErrors(['request' => 'Lần bàn giao chưa có chi tiết thiết bị để yêu cầu trả.']);
         }
 
         return view('borrowing.return', [
             'borrowRequest' => $borrowRequest,
             'items' => $items,
+            'useBorrowerLayout' => $isPersonal || !$user->canManageEquipment(),
+            'borrowingRoutePrefix' => $isPersonal ? 'personal.borrowing.' : 'borrowing.',
+            'maintenanceRoutePrefix' => $isPersonal ? 'personal.maintenance.' : 'maintenance.',
         ]);
     }
 
     public function requestReturn(Request $request, int $id)
     {
         $user = $request->user();
-        $canManage = $user->canManageEquipment();
+        $isPersonal = $this->isPersonalContext($request);
+        $canManage = !$isPersonal && $user->canManageEquipment();
         abort_unless($canManage || $user->canAccessBorrowing(), 403);
 
         $request->validate([
@@ -1038,8 +1091,8 @@ class BorrowingController
                 ->where('id', $id)
                 ->lockForUpdate()
                 ->first(['id', 'borrower_id', 'status']);
-            abort_unless($borrowRequest, 404);
-            abort_unless($canManage || (int) $borrowRequest->borrower_id === (int) $user->id, 404);
+            abort_unless($borrowRequest, 404, 'Không tìm thấy phiếu mượn.');
+            abort_unless($canManage || (int) $borrowRequest->borrower_id === (int) $user->id, 404, 'Không tìm thấy phiếu mượn.');
 
             if ($borrowRequest->status !== 'handed_over') {
                 throw ValidationException::withMessages([
@@ -1104,7 +1157,7 @@ class BorrowingController
             ]);
         });
 
-        return redirect()->route('borrowing.show', $id)
+        return redirect()->route($isPersonal ? 'personal.borrowing.show' : 'borrowing.show', $id)
             ->with('status', 'Đã gửi yêu cầu trả; đang chờ nhân viên tiếp nhận.');
     }
 
@@ -1114,6 +1167,7 @@ class BorrowingController
 
         $returnRequest = DB::table('borrow_requests as br')
             ->join('users as borrower', 'borrower.id', '=', 'br.borrower_id')
+            ->join('roles as borrower_role', 'borrower_role.id', '=', 'borrower.role_id')
             ->join('handovers as h', 'h.request_id', '=', 'br.id')
             ->join('return_records as rr', 'rr.handover_id', '=', 'h.id')
             ->join('users as requester', 'requester.id', '=', 'rr.requested_by')
@@ -1123,6 +1177,7 @@ class BorrowingController
                 'br.due_at',
                 'br.status as request_status',
                 'borrower.full_name as borrower_name',
+                'borrower_role.code as borrower_role_code',
                 'h.id as handover_id',
                 'h.status as handover_status',
                 'rr.id as return_record_id',
@@ -1544,10 +1599,21 @@ class BorrowingController
     {
         $user = $request->user();
         abort_unless($user->canAccessBorrowing(), 403);
-        $canViewAll = $user->canManageEquipment();
+        $isPersonal = $this->isPersonalContext($request);
+        $canViewAll = !$isPersonal && $user->canManageEquipment();
+
+        if (!$isPersonal && !$user->canManageEquipment()) {
+            $ownsRequest = DB::table('borrow_requests')
+                ->where('id', $id)
+                ->where('borrower_id', $user->id)
+                ->exists();
+            abort_unless($ownsRequest, 404, 'Không tìm thấy phiếu mượn.');
+            return redirect()->route('personal.borrowing.show', $id);
+        }
 
         $query = DB::table('borrow_requests as br')
             ->join('users as borrower', 'borrower.id', '=', 'br.borrower_id')
+            ->join('roles as borrower_role', 'borrower_role.id', '=', 'borrower.role_id')
             ->leftJoin('users as reviewer', 'reviewer.id', '=', 'br.reviewed_by')
             ->leftJoin('handovers as h', 'h.request_id', '=', 'br.id')
             ->leftJoin('users as handover_actor', 'handover_actor.id', '=', 'h.handed_by')
@@ -1568,6 +1634,7 @@ class BorrowingController
                 'br.reviewed_at',
                 'br.rejection_reason',
                 'borrower.full_name as borrower_name',
+                'borrower_role.code as borrower_role_code',
                 'borrower.login as borrower_login',
                 'reviewer.full_name as reviewer_name',
                 'h.id as handover_id',
@@ -1587,7 +1654,7 @@ class BorrowingController
         }
 
         $borrowRequest = $query->first();
-        abort_unless($borrowRequest, 404);
+        abort_unless($borrowRequest, 404, 'Không tìm thấy phiếu mượn.');
         $this->applyStatusLabel($borrowRequest, now('UTC'));
 
         $items = DB::table('borrow_request_items as bri')
@@ -1695,7 +1762,7 @@ class BorrowingController
             }
         }
 
-        $activityQuery = DB::table('activity_logs as a')
+        $activityRows = DB::table('activity_logs as a')
             ->leftJoin('users as actor', 'actor.id', '=', 'a.actor_id')
             ->where(function ($subjects) use ($activitySubjects) {
                 foreach ($activitySubjects as $index => [$subjectType, $subjectId]) {
@@ -1711,33 +1778,15 @@ class BorrowingController
             })
             ->orderBy('a.happened_at')
             ->orderBy('a.id')
-            ->get(['a.action', 'a.details_json', 'a.happened_at', 'actor.full_name as actor_name'])
-            ->map(function ($activity) {
-                $details = $activity->details_json === null
-                    ? []
-                    : json_decode($activity->details_json, true, 512, JSON_THROW_ON_ERROR);
-                $activity->details = is_array($details) ? $details : ['value' => $details];
-                $activity->action_label = [
-                    'create' => 'Tạo phiếu',
-                    'submit' => 'Gửi phiếu',
-                    'approve' => 'Duyệt phiếu',
-                    'reject' => 'Từ chối phiếu',
-                    'handover' => 'Bàn giao thiết bị',
-                    'return' => 'Xử lý trả thiết bị',
-                    'return_confirm' => 'Xác nhận trả thiết bị',
-                    'report' => 'Báo hỏng thiết bị',
-                    'verify_return' => 'Đối chiếu báo hỏng khi trả thiết bị',
-                    'open' => 'Mở hồ sơ thất lạc',
-                    'recover' => 'Thu hồi thiết bị thất lạc',
-                    'write_off' => 'Ghi giảm thiết bị thất lạc',
-                    'resolve' => 'Cập nhật hồ sơ thất lạc',
-                    'close' => 'Đóng hồ sơ thất lạc',
-                    'cancel' => 'Hủy phiếu',
-                    'update' => 'Cập nhật phiếu',
-                ][$activity->action] ?? $activity->action;
+            ->get(['a.action', 'a.details_json', 'a.happened_at', 'actor.full_name as actor_name']);
 
-                return $activity;
-            });
+        $activityQuery = BorrowActivityFormatter::formatCollection(
+            $activityRows,
+            $borrowRequest,
+            $items,
+            $handoverItems,
+            $returnItems
+        );
 
         return view('borrowing.show', [
             'borrowRequest' => $borrowRequest,
@@ -1745,6 +1794,9 @@ class BorrowingController
             'handoverItems' => $handoverItems,
             'returnItems' => $returnItems,
             'activityLogs' => $activityQuery,
+            'useBorrowerLayout' => $isPersonal || !$user->canManageEquipment(),
+            'borrowingRoutePrefix' => $isPersonal ? 'personal.borrowing.' : 'borrowing.',
+            'maintenanceRoutePrefix' => $isPersonal ? 'personal.maintenance.' : 'maintenance.',
             'canViewLossCases' => $canViewAll,
             'canRequestReturn' => $borrowRequest->status === 'handed_over'
                 && $borrowRequest->handover_id
@@ -1994,56 +2046,29 @@ class BorrowingController
             });
     }
 
-    private function applyStatusLabel(object $borrowRequest, Carbon $now): void
+    private function isEmptyBorrowItem(mixed $line): bool
     {
-        $dueAt = Carbon::parse($borrowRequest->due_at, 'UTC');
-        $requestedAt = $borrowRequest->return_requested_at
-            ? Carbon::parse($borrowRequest->return_requested_at, 'UTC')
-            : null;
-        $borrowRequest->return_requested_on_time = $borrowRequest->return_status === 'requested'
-            && $requestedAt !== null
-            && $requestedAt->lte($dueAt);
-        $borrowRequest->is_overdue = $borrowRequest->status === 'handed_over'
-            && $borrowRequest->return_status !== 'confirmed'
-            && $dueAt->lt($now)
-            && !$borrowRequest->return_requested_on_time;
-        $borrowRequest->overdue_duration = $borrowRequest->is_overdue
-            ? $this->formatOverdueDuration($dueAt, $now)
-            : null;
-        if ($borrowRequest->return_status === 'confirmed') {
-            $borrowRequest->status_label = 'Đã hoàn trả';
-        } elseif ($borrowRequest->is_overdue && $borrowRequest->return_status === 'requested') {
-            $borrowRequest->status_label = 'Quá hạn · chờ tiếp nhận trả';
-        } elseif ($borrowRequest->is_overdue) {
-            $borrowRequest->status_label = 'Quá hạn';
-        } elseif ($borrowRequest->return_status === 'requested') {
-            $borrowRequest->status_label = $borrowRequest->return_requested_on_time
-                ? 'Chờ tiếp nhận trả · đã yêu cầu đúng hạn'
-                : 'Chờ tiếp nhận trả thiết bị';
-        } else {
-            $borrowRequest->status_label = [
-                'submitted' => 'Chờ xét duyệt',
-                'approved' => 'Đã duyệt, chờ nhận',
-                'rejected' => 'Đã từ chối',
-                'cancelled' => 'Đã hủy',
-            ][$borrowRequest->status] ?? 'Đang mượn';
+        if (!is_array($line)) {
+            return false;
         }
+        if (array_diff(array_keys($line), ['equipment_type_id', 'source_location_id', 'quantity']) !== []) {
+            return false;
+        }
+
+        $equipment = trim((string) ($line['equipment_type_id'] ?? ''));
+        $location = trim((string) ($line['source_location_id'] ?? ''));
+        $quantity = trim((string) ($line['quantity'] ?? ''));
+
+        return $equipment === '' && $location === '' && ($quantity === '' || $quantity === '1');
     }
 
-    private function formatOverdueDuration(Carbon $dueAt, Carbon $now): string
+    private function applyStatusLabel(object $borrowRequest, Carbon $now): void
     {
-        $minutes = max(1, (int) ceil(($now->getTimestamp() - $dueAt->getTimestamp()) / 60));
-        $days = intdiv($minutes, 1440);
-        $hours = intdiv($minutes % 1440, 60);
-        $remainingMinutes = $minutes % 60;
+        BorrowRequestStatus::apply($borrowRequest, $now);
+    }
 
-        if ($days > 0) {
-            return $days.' ngày'.($hours > 0 ? ' '.$hours.' giờ' : '');
-        }
-        if ($hours > 0) {
-            return $hours.' giờ'.($remainingMinutes > 0 ? ' '.$remainingMinutes.' phút' : '');
-        }
-
-        return $remainingMinutes.' phút';
+    private function isPersonalContext(Request $request): bool
+    {
+        return $request->is('muon-thiet-bi*');
     }
 }

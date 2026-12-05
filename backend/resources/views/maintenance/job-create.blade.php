@@ -6,7 +6,7 @@
         <h1>Lập lịch bảo trì cho báo cáo #{{ $report->id }}</h1>
         <p class="muted">Lập lịch sẽ tiếp nhận báo cáo. Tồn kho chỉ chuyển sang maintenance khi bắt đầu công việc.</p>
     </div>
-    <a class="button" href="{{ route('maintenance.reports.show', $report->id) }}">Quay lại báo cáo</a>
+    <a class="button" href="{{ route('maintenance.reports.show', $report->id) }}">@include('partials.icon', ['name' => 'arrow-left'])<span>Quay lại báo cáo</span></a>
 </div>
 
 <section class="panel">
@@ -27,7 +27,7 @@
             @endif
         </strong></div>
         @if($report->request_id)
-            <div><span class="detail-label">Phiếu mượn liên quan</span><strong><a href="{{ route('borrowing.show', $report->request_id) }}">#{{ $report->request_id }}</a> · {{ $report->borrower_name ?? '—' }}</strong></div>
+            <div><span class="detail-label">Phiếu mượn liên quan</span><strong><a href="{{ route('borrowing.show', $report->request_id) }}">#{{ $report->request_id }}</a> · <span @class(['borrower-name-staff' => ($report->borrower_role_code ?? null) === 'staff'])>{{ $report->borrower_name ?? '—' }}</span></strong></div>
         @endif
         @if($source['balance'])
             <div><span class="detail-label">Tồn damaged/blocked tại vị trí</span><strong>{{ $source['balance']->room_name }} / {{ $source['balance']->location_name }} · {{ $source['available'] }} chiếc chưa phân công</strong></div>
@@ -70,8 +70,8 @@
     @endif
     <p class="hint">Lịch mới có trạng thái scheduled. Khi bắt đầu, hệ thống khóa tồn damaged/blocked và chuyển đúng số lượng sang damaged/maintenance; thiết bị chưa được trả về sẽ không bị chuyển tồn kho.</p>
     <div class="borrowing-form-actions">
-        <button class="primary" type="submit" @disabled($maxSchedulable < 1 || $technicians->isEmpty())>Tiếp nhận và lập lịch</button>
-        <a href="{{ route('maintenance.reports.show', $report->id) }}">Hủy</a>
+        <button class="primary" type="submit" @disabled($maxSchedulable < 1 || $technicians->isEmpty())>@include('partials.icon', ['name' => 'wrench-adjustable'])<span>Tiếp nhận và lập lịch</span></button>
+        <a class="button" href="{{ route('maintenance.reports.show', $report->id) }}">Hủy</a>
     </div>
 </form>
 @endsection

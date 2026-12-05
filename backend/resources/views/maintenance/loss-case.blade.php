@@ -6,7 +6,7 @@
         <h1>Hồ sơ thất lạc #{{ $lossCase->id }}</h1>
         <span class="tag status-tag">{{ $lossCase->status === 'closed' ? 'Đã xử lý' : 'Đang xử lý' }}</span>
     </div>
-    <a class="button" href="{{ route('maintenance.loss-cases.index') }}">Quay lại danh sách</a>
+    <a class="button" href="{{ route('maintenance.loss-cases.index') }}">@include('partials.icon', ['name' => 'arrow-left'])<span>Quay lại danh sách</span></a>
 </div>
 
 <section class="panel">
@@ -14,7 +14,7 @@
     <div class="detail-grid">
         <div><span class="detail-label">Thiết bị</span><strong><span class="code">{{ $lossCase->equipment_code }}</span> · {{ $lossCase->equipment_name }}</strong></div>
         <div><span class="detail-label">Phiếu mượn</span><strong><a href="{{ route('borrowing.show', $lossCase->request_id) }}">#{{ $lossCase->request_id }}</a></strong></div>
-        <div><span class="detail-label">Người mượn</span><strong>{{ $lossCase->borrower_name }}</strong></div>
+        <div><span class="detail-label">Người mượn</span><strong @class(['borrower-name-staff' => ($lossCase->borrower_role_code ?? null) === 'staff'])>{{ $lossCase->borrower_name }}</strong></div>
         <div><span class="detail-label">Dòng bàn giao</span><strong>#{{ $lossCase->handover_item_id }}</strong></div>
         <div><span class="detail-label">Vị trí nhập trả ban đầu</span><strong>{{ $lossCase->return_room_name ? $lossCase->return_room_name.' / '.$lossCase->return_location_name : 'Không có thiết bị thực tế được trả tại thời điểm ghi nhận mất' }}</strong></div>
         <div><span class="detail-label">Số lượng thất lạc</span><strong>{{ $lossCase->quantity }}</strong></div>
@@ -104,7 +104,7 @@
         <label for="damage-description">Mô tả hư hỏng <span class="muted">(bắt buộc nếu thiết bị thu hồi ở tình trạng hỏng)</span>
             <textarea id="damage-description" name="damage_description" maxlength="2000">{{ old('damage_description') }}</textarea>
         </label>
-        <button class="primary" type="submit">Lưu tiến độ hồ sơ</button>
+        <button class="primary" type="submit">@include('partials.icon', ['name' => 'check2-all'])<span>Lưu tiến độ hồ sơ</span></button>
     </form>
 @endif
 
