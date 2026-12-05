@@ -388,3 +388,31 @@ nav details + .nav-label { margin-top: 18px; }
 }
 .borrowing-schedule label { min-width: 0; }
 .borrowing-schedule input, .borrowing-schedule select { width: 100%; min-width: 0; box-sizing: border-box; }
+.login-backdrop-solo .login-backdrop-photo { filter: blur(2px); transform: scale(1.02); }
+.login-backdrop-solo .login-backdrop-tint { background: radial-gradient(ellipse 46% 70% at 50% 50%, rgba(9, 22, 46, 0.9) 0%, rgba(11, 26, 54, 0.78) 45%, rgba(16, 35, 68, 0.5) 100%); }
+.login-solo { position: relative; z-index: 1; width: 100%; max-width: 400px; margin: 0 auto; color: #ffffff; }
+.login-solo-card { display: grid; gap: 0; }
+.login-solo-brand { display: inline-flex; align-items: center; gap: 8px; margin-bottom: 14px; color: #dce6f5; font-size: 15px; font-weight: 600; }
+.login-solo-brand .brand-icon { width: 22px; height: 22px; color: #9cc2ff; }
+.login-solo h1 { margin: 0 0 22px; font-size: 28px; line-height: 1.2; color: #ffffff; }
+.login-solo .login-form { gap: 18px; }
+.login-solo .login-field label { color: #eef3fb; }
+.login-solo .login-field input { background: rgba(8, 20, 44, 0.62); border: 1px solid rgba(214, 228, 250, 0.5); color: #ffffff; caret-color: #ffffff; }
+.login-solo .login-field input:focus { outline: 2px solid #9cc2ff; outline-offset: 1px; border-color: #9cc2ff; }
+.login-solo .login-field input:-webkit-autofill { -webkit-text-fill-color: #ffffff; box-shadow: 0 0 0 1000px #12284d inset; caret-color: #ffffff; }
+.login-solo .login-field input[aria-invalid="true"] { border-color: #ff9d92; }
+.login-solo .password-toggle { background: transparent; color: #e3ecfa; }
+.login-solo .password-toggle:hover { background: rgba(255, 255, 255, 0.14); color: #ffffff; }
+.login-solo .password-toggle:focus-visible { outline-color: #9cc2ff; }
+.login-solo .field-error { color: #ffc2bb; }
+.login-solo .login-submit { margin-top: 6px; background: #1d5fd0; border-color: #1d5fd0; color: #ffffff; }
+.login-solo .login-submit:hover { background: #174fb0; border-color: #174fb0; }
+.login-solo .login-submit:focus-visible { outline: 2px solid #9cc2ff; outline-offset: 2px; }
+.login-solo .auth-switch { margin-top: 18px; color: #dce6f5; }
+.login-solo .auth-switch a { color: #ffffff; text-decoration: underline; text-underline-offset: 3px; }
+.login-solo .auth-switch a:focus-visible { outline: 2px solid #9cc2ff; outline-offset: 2px; }
+@media (max-width: 840px) {
+    .login-backdrop.login-backdrop-solo { display: block; }
+    .login-backdrop-solo .login-backdrop-tint { background: linear-gradient(180deg, rgba(11, 26, 54, 0.8) 0%, rgba(9, 22, 46, 0.88) 50%, rgba(11, 26, 54, 0.8) 100%); }
+    .login-solo { max-width: none; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; justify-content: center; padding: 32px 20px; box-sizing: border-box; }
+}
