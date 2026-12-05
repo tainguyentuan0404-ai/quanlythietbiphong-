@@ -39,6 +39,10 @@
                 </div>
             </details>
             @endif
+            @if(auth()->user()->canManageEquipment())
+            <p class="nav-label">Hệ thống</p>
+            <a class="nav-top-link {{ request()->is('schedule*') ? 'active' : '' }}" href="{{ route('schedule.index') }}">@include('partials.icon', ['name' => 'calendar3'])<span>Lịch</span></a>
+            @endif
         </nav>
     </aside>
     <div class="sidebar-backdrop" data-menu-backdrop hidden></div>

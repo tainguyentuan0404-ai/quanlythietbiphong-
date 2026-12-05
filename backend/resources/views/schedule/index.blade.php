@@ -1,0 +1,79 @@
+@extends('layout')
+@section('title', 'Lịch sử dụng phòng')
+@section('content')
+@php
+    $weekdays = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ nhật'];
+    $dayName = fn ($date) => $weekdays[$date->dayOfWeekIso - 1];
+@endphp
+<div class="heading">
+    <div>
+        <h1>Lịch sử dụng phòng</h1>
+        <p class="muted">Theo phiếu mượn đã duyệt hoặc đang mượn. Mỗi phiếu là một buổi dùng thiết bị tại phòng sử dụng.</p>
+    </div>
+</div>
+<section class="panel">
+    <form class="filters schedule-filters" method="get" action="{{ route('schedule.index') }}">
+        <label>Mã người mượn<input type="search" name="code" value="{{ $code }}" placeholder="MSSV hoặc mã giảng viên" maxlength="32" autocapitalize="characters" spellcheck="false"></label>
+        <label>Từ ngày<input type="date" name="from" value="{{ $from->format('Y-m-d') }}"></label>
+        <label>Đến ngày<input type="date" name="to" value="{{ $to->format('Y-m-d') }}"></label>
+        <div class="filter-actions">
+            <button class="primary" type="submit">@include('partials.icon', ['name' => 'search'])<span>Xem lịch</span></button>
+            <a class="button" href="{{ route('schedule.index') }}">@include('partials.icon', ['name' => 'arrow-counterclockwise'])<span>Hôm nay</span></a>
+        </div>
+    </form>
+    <p class="schedule-legend"><span class="schedule-chip is-teaching">Dạy học</span><span class="schedule-chip is-practice">Thực hành</span></p>
+</section>
+
+@if(!$hasSessions)
+    <section class="panel"><p class="schedule-empty">Chưa có lịch mượn thiết bị trong khoảng này.</p></section>
+@else
+    @foreach($weeks as $week)
+        @php $hours = $week['end_hour'] - $week['start_hour']; @endphp
+        <section class="panel schedule-week" aria-label="{{ $week['label'] }}">
+            <h2>{{ $week['label'] }}</h2>
+            <div class="schedule-grid" style="--days: {{ count($week['days']) }}; --hours: {{ $hours }}">
+                <div class="schedule-corner"></div>
+                @foreach($week['days'] as $day)
+                    <div class="schedule-day-head {{ $day['date']->isToday() ? 'is-today' : '' }}">{{ $dayName($day['date']) }}<small>{{ $day['date']->format('d/m') }}</small></div>
+                @endforeach
+                <div class="schedule-hours" aria-hidden="true">
+                    @for($hour = $week['start_hour']; $hour < $week['end_hour']; $hour++)
+                        <span>{{ sprintf('%02d:00', $hour) }}</span>
+                    @endfor
+                </div>
+                @foreach($week['days'] as $day)
+                    <div class="schedule-day">
+                        @foreach($day['segments'] as $segment)
+                            @php $session = $segment['session']; @endphp
+                            <a class="schedule-event is-{{ $session->purpose }}" href="{{ route('borrowing.show', $session->id) }}"
+                               style="--top: {{ $segment['start_minute'] - $week['start_hour'] * 60 }}; --len: {{ $segment['end_minute'] - $segment['start_minute'] }}; --lane: {{ $segment['lane'] }}; --lanes: {{ $day['lanes'] }}">
+                                <strong>{{ $session->room_name }}</strong>
+                                <span>{{ $session->start->format('H:i') }}–{{ $session->end->format('H:i') }}</span>
+                                <span class="schedule-chip is-{{ $session->purpose }}">{{ $purposeLabels[$session->purpose] ?? $session->purpose }}</span>
+                                <span>{{ $session->borrower_name }}@if($session->school_code) · {{ $session->school_code }}@endif</span>
+                            </a>
+                        @endforeach
+                    </div>
+                @endforeach
+            </div>
+            <ol class="schedule-agenda">
+                @foreach($week['days'] as $day)
+                    <li>
+                        <h3 class="{{ $day['date']->isToday() ? 'is-today' : '' }}">{{ $dayName($day['date']) }}, {{ $day['date']->format('d/m') }}</h3>
+                        @forelse($day['segments'] as $segment)
+                            @php $session = $segment['session']; @endphp
+                            <a class="schedule-event is-{{ $session->purpose }}" href="{{ route('borrowing.show', $session->id) }}">
+                                <strong>{{ $session->start->format('H:i') }}–{{ $session->end->format('H:i') }} · {{ $session->room_name }}</strong>
+                                <span class="schedule-chip is-{{ $session->purpose }}">{{ $purposeLabels[$session->purpose] ?? $session->purpose }}</span>
+                                <span>{{ $session->borrower_name }}@if($session->school_code) · {{ $session->school_code }}@endif</span>
+                            </a>
+                        @empty
+                            <p class="muted">Không có lịch.</p>
+                        @endforelse
+                    </li>
+                @endforeach
+            </ol>
+        </section>
+    @endforeach
+@endif
+@endsection

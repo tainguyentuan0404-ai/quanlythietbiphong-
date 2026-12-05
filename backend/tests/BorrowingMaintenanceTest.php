@@ -16,6 +16,7 @@ class BorrowingMaintenanceTest extends TestCase
     private User $borrower;
     private int $equipmentTypeId;
     private int $locationId;
+    private int $roomId;
     private int $balanceId;
     private bool $inTransaction = false;
 
@@ -29,7 +30,7 @@ class BorrowingMaintenanceTest extends TestCase
 
         $this->staff = $this->user('staff');
         $this->borrower = $this->user('borrower');
-        $roomId = DB::table('rooms')->insertGetId([
+        $this->roomId = $roomId = DB::table('rooms')->insertGetId([
             'code' => (string) Str::ulid(),
             'name' => 'Phòng thử nghiệm',
         ]);
@@ -192,6 +193,9 @@ class BorrowingMaintenanceTest extends TestCase
             'due_at' => $pickupAt->copy()->addHours(2)->format('Y-m-d\TH:i'),
             'purpose' => 'practice',
             'purpose_confirmed' => '1',
+            'usage_room_id' => $this->roomId,
+            'session_start_at' => $pickupAt->copy()->addMinutes(30)->format('Y-m-d\TH:i'),
+            'session_end_at' => $pickupAt->copy()->addMinutes(90)->format('Y-m-d\TH:i'),
             'items' => $items,
         ];
     }

@@ -31,6 +31,23 @@
             </select>
         </label>
     </div>
+    <div class="borrowing-schedule">
+        <label>Phòng sử dụng
+            <select name="usage_room_id" required>
+                <option value="">Chọn phòng</option>
+                @foreach($rooms as $room)
+                    <option value="{{ $room->id }}" @selected((string) old('usage_room_id') === (string) $room->id)>{{ $room->name }}</option>
+                @endforeach
+            </select>
+        </label>
+        <label>Bắt đầu tiết
+            <input type="datetime-local" name="session_start_at" value="{{ old('session_start_at') }}" required>
+        </label>
+        <label>Kết thúc tiết
+            <input type="datetime-local" name="session_end_at" value="{{ old('session_end_at') }}" required>
+        </label>
+    </div>
+    <p class="muted borrowing-session-hint">Phòng sử dụng là nơi diễn ra tiết học, có thể khác phòng lấy thiết bị. Giờ tiết phải nằm trong khoảng từ lúc nhận đến lúc dự kiến trả.</p>
 
     <div class="heading borrowing-items-heading">
         <div>
