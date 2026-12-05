@@ -83,6 +83,8 @@
         <div><span class="detail-label">Ngày đăng ký</span><strong>{{ \Illuminate\Support\Carbon::parse($borrowRequest->submitted_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</strong></div>
         <div><span class="detail-label">Thời gian nhận dự kiến</span><strong>{{ \Illuminate\Support\Carbon::parse($borrowRequest->pickup_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</strong></div>
         <div><span class="detail-label">Hạn trả</span><strong>{{ \Illuminate\Support\Carbon::parse($borrowRequest->due_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</strong></div>
+        <div><span class="detail-label">Phòng sử dụng</span><strong>{{ $borrowRequest->usage_room_name ?? 'Chưa ghi' }}</strong></div>
+        <div><span class="detail-label">Giờ tiết</span><strong>@if($borrowRequest->session_start_at){{ \Illuminate\Support\Carbon::parse($borrowRequest->session_start_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }} – {{ \Illuminate\Support\Carbon::parse($borrowRequest->session_end_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}@else Chưa ghi @endif</strong></div>
         <div><span class="detail-label">Mục đích sử dụng</span><strong>{{ ['teaching' => 'Dạy học', 'practice' => 'Thực hành'][$borrowRequest->purpose] ?? $borrowRequest->purpose }}</strong></div>
         <div><span class="detail-label">Xác nhận mục đích lúc</span><strong>{{ \Illuminate\Support\Carbon::parse($borrowRequest->purpose_confirmed_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</strong></div>
     </div>

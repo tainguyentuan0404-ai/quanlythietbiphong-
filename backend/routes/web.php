@@ -9,6 +9,7 @@ use App\Http\Controllers\HistoryReportController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\MaintenanceController;
 use App\Http\Controllers\RegistrationController;
+use App\Http\Controllers\ScheduleController;
 use App\Http\Controllers\SessionController;
 use App\Http\Controllers\StockMovementController;
 use App\Http\Middleware\ActiveAccount;
@@ -52,6 +53,7 @@ Route::middleware(['auth', ActiveAccount::class])->group(function () {
     Route::get('/borrowing/{id}/return/receive', [BorrowingController::class, 'receiveReturnForm'])->whereNumber('id')->name('borrowing.return.receive.create');
     Route::post('/borrowing/{id}/return/receive', [BorrowingController::class, 'confirmReturn'])->whereNumber('id')->name('borrowing.return.receive.store');
     Route::get('/borrowing/{id}', [BorrowingController::class, 'show'])->whereNumber('id')->name('borrowing.show');
+    Route::get('/schedule', [ScheduleController::class, 'index'])->name('schedule.index');
     Route::get('/history', [HistoryReportController::class, 'index'])->name('history.index');
     Route::get('/history/export', [HistoryReportController::class, 'export'])->name('history.export');
     Route::get('/maintenance', [MaintenanceController::class, 'index'])->name('maintenance.index');

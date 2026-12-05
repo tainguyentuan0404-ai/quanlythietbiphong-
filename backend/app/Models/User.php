@@ -64,7 +64,7 @@ class User extends Authenticatable
             if ($this->isPersonalPortalPath($path)) {
                 return true;
             }
-            foreach (['/dashboard', '/accounts', '/equipment', '/inventory', '/inventory-sessions', '/qr', '/borrowing', '/maintenance', '/history'] as $prefix) {
+            foreach (['/dashboard', '/accounts', '/schedule', '/equipment', '/inventory', '/inventory-sessions', '/qr', '/borrowing', '/maintenance', '/history'] as $prefix) {
                 if ($path === $prefix || str_starts_with($path, $prefix.'/')) {
                     return true;
                 }

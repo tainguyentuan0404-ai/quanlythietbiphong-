@@ -63,6 +63,7 @@ class BorrowingController
         return view('borrowing.create', [
             'equipmentTypes' => $equipmentTypes,
             'locations' => $locations,
+            'rooms' => DB::table('rooms')->where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'availability' => $availability,
             'initialItems' => old('items', [['equipment_type_id' => $preselectedEquipmentTypeId, 'source_location_id' => '', 'quantity' => 1]]),
             'token' => old('token', (string) Str::ulid()),
@@ -95,6 +96,9 @@ class BorrowingController
             'due_at' => ['required', 'date_format:Y-m-d\TH:i', 'after:pickup_at'],
             'purpose' => ['required', 'in:teaching,practice'],
             'purpose_confirmed' => ['accepted'],
+            'usage_room_id' => ['required', 'integer', 'min:1'],
+            'session_start_at' => ['bail', 'required', 'date_format:Y-m-d\TH:i', 'after_or_equal:pickup_at'],
+            'session_end_at' => ['bail', 'required', 'date_format:Y-m-d\TH:i', 'after:session_start_at', 'before_or_equal:due_at'],
             'items' => ['required', 'array', 'min:1'],
             'items.*' => ['required', 'array:equipment_type_id,source_location_id,quantity'],
             'items.*.equipment_type_id' => ['required', 'integer', 'min:1'],
@@ -111,6 +115,16 @@ class BorrowingController
             'purpose.required' => 'Vui lòng chọn mục đích mượn.',
             'purpose.in' => 'Mục đích mượn chỉ được là dạy học hoặc thực hành.',
             'purpose_confirmed.accepted' => 'Vui lòng xác nhận mục đích mượn.',
+            'usage_room_id.required' => 'Vui lòng chọn phòng sử dụng.',
+            'usage_room_id.integer' => 'Phòng sử dụng không hợp lệ.',
+            'usage_room_id.min' => 'Phòng sử dụng không hợp lệ.',
+            'session_start_at.required' => 'Vui lòng chọn giờ bắt đầu tiết.',
+            'session_start_at.date_format' => 'Giờ bắt đầu tiết không đúng định dạng.',
+            'session_start_at.after_or_equal' => 'Giờ bắt đầu tiết không được trước thời gian nhận thiết bị.',
+            'session_end_at.required' => 'Vui lòng chọn giờ kết thúc tiết.',
+            'session_end_at.date_format' => 'Giờ kết thúc tiết không đúng định dạng.',
+            'session_end_at.after' => 'Giờ kết thúc tiết phải sau giờ bắt đầu tiết.',
+            'session_end_at.before_or_equal' => 'Giờ kết thúc tiết không được sau thời gian dự kiến trả.',
             'items.required' => 'Vui lòng chọn ít nhất một thiết bị.',
             'items.array' => 'Danh sách thiết bị không hợp lệ.',
             'items.min' => 'Vui lòng chọn ít nhất một thiết bị.',
@@ -156,6 +170,9 @@ class BorrowingController
         $token = strtoupper($data['token']);
         $pickupAt = Carbon::createFromFormat('Y-m-d\TH:i', $data['pickup_at'], 'Asia/Ho_Chi_Minh')->utc();
         $dueAt = Carbon::createFromFormat('Y-m-d\TH:i', $data['due_at'], 'Asia/Ho_Chi_Minh')->utc();
+        $usageRoomId = (int) $data['usage_room_id'];
+        $sessionStartAt = Carbon::createFromFormat('Y-m-d\TH:i', $data['session_start_at'], 'Asia/Ho_Chi_Minh')->utc();
+        $sessionEndAt = Carbon::createFromFormat('Y-m-d\TH:i', $data['session_end_at'], 'Asia/Ho_Chi_Minh')->utc();
         $fingerprintItems = array_map(fn ($line) => [
             'equipment_type_id' => $line['equipment_type_id'],
             'source_location_id' => $line['source_location_id'],
@@ -165,6 +182,9 @@ class BorrowingController
             'pickup_at' => $pickupAt->format('Y-m-d H:i:s'),
             'due_at' => $dueAt->format('Y-m-d H:i:s'),
             'purpose' => $data['purpose'],
+            'usage_room_id' => $usageRoomId,
+            'session_start_at' => $sessionStartAt->format('Y-m-d H:i:s'),
+            'session_end_at' => $sessionEndAt->format('Y-m-d H:i:s'),
             'items' => $fingerprintItems,
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
 
@@ -177,7 +197,10 @@ class BorrowingController
             $pickupAt,
             $dueAt,
             $token,
-            $payloadFingerprint
+            $payloadFingerprint,
+            $usageRoomId,
+            $sessionStartAt,
+            $sessionEndAt
         ) {
             $lockedUser = DB::table('users')
                 ->where('id', $user->id)
@@ -216,6 +239,12 @@ class BorrowingController
             if (count($activeEquipmentTypeIds) !== count($equipmentTypeIds)) {
                 throw ValidationException::withMessages([
                     'items' => 'Có loại thiết bị không tồn tại hoặc đã ngừng hoạt động. Vui lòng tải lại danh sách.',
+                ]);
+            }
+
+            if (!DB::table('rooms')->where('id', $usageRoomId)->where('is_active', true)->exists()) {
+                throw ValidationException::withMessages([
+                    'usage_room_id' => 'Phòng sử dụng không tồn tại hoặc đã ngừng hoạt động. Vui lòng tải lại danh sách.',
                 ]);
             }
 
@@ -259,6 +288,9 @@ class BorrowingController
                 'due_at' => $dueAt,
                 'purpose' => $data['purpose'],
                 'purpose_confirmed_at' => $now,
+                'usage_room_id' => $usageRoomId,
+                'session_start_at' => $sessionStartAt,
+                'session_end_at' => $sessionEndAt,
                 'status' => 'submitted',
                 'submitted_at' => $now,
             ]);
@@ -1620,6 +1652,7 @@ class BorrowingController
             ->join('users as borrower', 'borrower.id', '=', 'br.borrower_id')
             ->join('roles as borrower_role', 'borrower_role.id', '=', 'borrower.role_id')
             ->leftJoin('users as reviewer', 'reviewer.id', '=', 'br.reviewed_by')
+            ->leftJoin('rooms as usage_room', 'usage_room.id', '=', 'br.usage_room_id')
             ->leftJoin('handovers as h', 'h.request_id', '=', 'br.id')
             ->leftJoin('users as handover_actor', 'handover_actor.id', '=', 'h.handed_by')
             ->leftJoin('users as handover_recipient', 'handover_recipient.id', '=', 'h.received_by')
@@ -1635,6 +1668,9 @@ class BorrowingController
                 'br.due_at',
                 'br.purpose',
                 'br.purpose_confirmed_at',
+                'br.session_start_at',
+                'br.session_end_at',
+                'usage_room.name as usage_room_name',
                 'br.status',
                 'br.reviewed_at',
                 'br.rejection_reason',
