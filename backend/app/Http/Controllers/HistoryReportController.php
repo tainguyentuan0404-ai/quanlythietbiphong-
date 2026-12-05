@@ -17,13 +17,20 @@ class HistoryReportController
         abort_unless($user->canAccessBorrowing(), 403);
         $filters = $this->validatedFilters($request, $user);
 
+        $staffUserIds = DB::table('users')
+            ->join('roles', 'roles.id', '=', 'users.role_id')
+            ->where('roles.code', 'staff')
+            ->pluck('users.id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
         $query = $this->filteredEvents($filters, $user);
         $events = $query
             ->orderByDesc('history.occurred_at')
             ->orderBy('history.event_key')
             ->paginate(30)
             ->withQueryString();
-        $events->getCollection()->transform(fn ($event) => $this->presentEvent($event));
+        $events->getCollection()->transform(fn ($event) => $this->presentEvent($event, $staffUserIds));
 
         $visibleEvents = $this->filteredEvents([], $user);
         $statuses = (clone $visibleEvents)
@@ -793,7 +800,7 @@ class HistoryReportController
         ]);
     }
 
-    private function presentEvent(object $event): object
+    private function presentEvent(object $event, array $staffUserIds = []): object
     {
         $eventLabels = [
             'borrow_registered' => 'Đăng ký mượn',
@@ -862,6 +869,9 @@ class HistoryReportController
                 default => 'Cập nhật hồ sơ thất lạc',
             };
         }
+
+        $event->is_staff_borrower = $event->borrower_id !== null
+            && in_array((int) $event->borrower_id, $staffUserIds, true);
 
         return $event;
     }

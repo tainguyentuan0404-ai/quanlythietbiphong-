@@ -1,4 +1,9 @@
-@extends('layout')
+@php
+    $maintenanceRoutePrefix = $maintenanceRoutePrefix ?? 'maintenance.';
+    $borrowingRoutePrefix = $borrowingRoutePrefix ?? 'borrowing.';
+    $useBorrowerLayout = $useBorrowerLayout ?? !auth()->user()->canManageEquipment();
+@endphp
+@extends($useBorrowerLayout ? 'layouts.borrower' : 'layout')
 @section('title', 'Chi tiết báo hỏng')
 @section('content')
 <div class="heading">
@@ -10,9 +15,9 @@
     </div>
     <div class="filters">
         @if($canManage && $remainingQuantity > 0 && in_array($report->status, ['open', 'in_progress'], true))
-            <a class="button primary" href="{{ route('maintenance.jobs.create', $report->id) }}">Lập lịch bảo trì (còn {{ $remainingQuantity }})</a>
+            <a class="button primary" href="{{ route('maintenance.jobs.create', $report->id) }}">@include('partials.icon', ['name' => 'wrench-adjustable'])<span>Lập lịch bảo trì (còn {{ $remainingQuantity }})</span></a>
         @endif
-        <a class="button" href="{{ route('maintenance.index') }}">Quay lại danh sách</a>
+        <a class="button" href="{{ route($maintenanceRoutePrefix . 'index') }}">@include('partials.icon', ['name' => 'arrow-left'])<span>Quay lại danh sách</span></a>
     </div>
 </div>
 
@@ -34,8 +39,8 @@
             <div><span class="detail-label">Nguồn thiết bị đang mượn</span><strong>Dòng bàn giao #{{ $report->handover_item_id }}</strong></div>
         @endif
         @if($report->request_id)
-            <div><span class="detail-label">Phiếu mượn liên quan</span><strong><a href="{{ route('borrowing.show', $report->request_id) }}">#{{ $report->request_id }}</a></strong></div>
-            <div><span class="detail-label">Người mượn</span><strong>{{ $report->borrower_name ?? '—' }}</strong></div>
+            <div><span class="detail-label">Phiếu mượn liên quan</span><strong><a href="{{ route($canManage ? 'borrowing.show' : $borrowingRoutePrefix . 'show', $report->request_id) }}">#{{ $report->request_id }}</a></strong></div>
+            <div><span class="detail-label">Người mượn</span><strong @class(['borrower-name-staff' => ($report->borrower_role_code ?? null) === 'staff'])>{{ $report->borrower_name ?? '—' }}</strong></div>
         @endif
         @if($report->return_item_id)
             <div><span class="detail-label">Nguồn thiết bị trả</span><strong>Dòng trả #{{ $report->return_item_id }}</strong></div>

@@ -6,7 +6,7 @@
         <h1>Theo dõi thiết bị thất lạc</h1>
         <p class="muted">Cập nhật số lượng thu hồi hoặc ghi giảm; hồ sơ chỉ đóng khi toàn bộ số lượng đã được xử lý.</p>
     </div>
-    <a class="button" href="{{ route('maintenance.index') }}">Quay lại bảo trì</a>
+    <a class="button" href="{{ route('maintenance.index') }}">@include('partials.icon', ['name' => 'arrow-left'])<span>Quay lại bảo trì</span></a>
 </div>
 
 <div class="summary-grid" aria-label="Thống kê hồ sơ thất lạc">
@@ -32,8 +32,10 @@
                 <option value="closed" @selected(($filters['status'] ?? '') === 'closed')>Đã xử lý</option>
             </select>
         </label>
-        <button class="primary" type="submit">Lọc</button>
-        <a href="{{ route('maintenance.loss-cases.index') }}">Đặt lại</a>
+        <div class="filter-actions">
+            <button class="primary" type="submit">@include('partials.icon', ['name' => 'search'])<span>Lọc</span></button>
+            <a class="button" href="{{ route('maintenance.loss-cases.index') }}">@include('partials.icon', ['name' => 'arrow-counterclockwise'])<span>Đặt lại</span></a>
+        </div>
     </form>
 
     <div class="scroll">
@@ -54,7 +56,7 @@
                     <tr>
                         <td class="code">#{{ $case->id }}<small>Dòng trả #{{ $case->return_item_id }}</small></td>
                         <td><span class="code">{{ $case->equipment_code }}</span><small>{{ $case->equipment_name }}</small></td>
-                        <td><a href="{{ route('borrowing.show', $case->request_id) }}">Phiếu #{{ $case->request_id }}</a><small>{{ $case->borrower_name }}</small></td>
+                        <td><a href="{{ route('borrowing.show', $case->request_id) }}">Phiếu #{{ $case->request_id }}</a><small @class(['borrower-name-staff' => ($case->borrower_role_code ?? null) === 'staff'])>{{ $case->borrower_name }}</small></td>
                         <td class="num">{{ $case->quantity }}</td>
                         <td>
                             Thu hồi {{ $case->recovered_quantity }} · Ghi giảm {{ $case->written_off_quantity }}

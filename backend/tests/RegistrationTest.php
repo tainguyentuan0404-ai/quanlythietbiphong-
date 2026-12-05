@@ -80,16 +80,14 @@ class RegistrationTest extends TestCase
 
         foreach ([$fields['login'], $email, strtoupper($email)] as $identifier) {
             $this->post('/login', ['login' => $identifier, 'password' => $fields['password']])
-                ->assertRedirect('/equipment');
+                ->assertRedirect('/muon-thiet-bi');
             $this->assertAuthenticatedAs($user);
-            $this->get('/register')->assertRedirect('/equipment');
-            $this->get('/')->assertRedirect('/equipment');
-            $this->get('/equipment')
-                ->assertOk()
-                ->assertDontSee('Thêm loại thiết bị')
-                ->assertDontSee('/inventory-sessions');
-            $this->get('/equipment/create')->assertForbidden();
+            $this->get('/register')->assertRedirect('/muon-thiet-bi');
+            $this->get('/')->assertRedirect('/muon-thiet-bi');
+            $this->get('/muon-thiet-bi')->assertOk()->assertDontSee('/inventory-sessions');
+            $this->get('/equipment')->assertForbidden();
             $this->get('/inventory-sessions')->assertForbidden();
+            $this->get('/equipment/create')->assertForbidden();
             $this->post('/logout')->assertRedirect('/login');
         }
     }
@@ -190,9 +188,9 @@ class RegistrationTest extends TestCase
         ]);
         $legacyStaff = User::where('login', 'staff.legacy')->firstOrFail();
         $this->post('/login', ['login' => 'staff.legacy', 'password' => 'mat-khau-dung-cho-test'])
-            ->assertRedirect('/equipment');
-        $this->actingAs($legacyStaff)->get('/register')->assertRedirect('/equipment');
-        $this->get('/')->assertRedirect('/equipment');
+            ->assertRedirect('/dashboard');
+        $this->actingAs($legacyStaff)->get('/register')->assertRedirect('/dashboard');
+        $this->get('/')->assertRedirect('/dashboard');
         $this->post('/logout')->assertRedirect('/login');
 
         $emailShapedLogin = 'DHGVold@example.com';
@@ -208,6 +206,6 @@ class RegistrationTest extends TestCase
             ->post('/register', $this->fields($emailShapedLogin, 'other.login'))
             ->assertSessionHasErrors(['email']);
         $this->post('/login', ['login' => $emailShapedLogin, 'password' => 'mat-khau-dung-cho-test'])
-            ->assertRedirect('/equipment');
+            ->assertRedirect('/dashboard');
     }
 }

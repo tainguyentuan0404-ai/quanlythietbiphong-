@@ -1005,7 +1005,8 @@ class BorrowingMaintenanceTest extends TestCase
 
         $requestId = $this->createBorrowRequest($this->borrower->id);
         DB::table('locations')->where('id', $this->locationId)->update(['is_active' => false]);
-        $this->post(route('borrowing.approve', $requestId))
+        $this->from(route('borrowing.show', $requestId))
+            ->post(route('borrowing.approve', $requestId))
             ->assertRedirect(route('borrowing.show', $requestId))
             ->assertSessionHasErrors('items');
         self::assertSame('submitted', DB::table('borrow_requests')->where('id', $requestId)->value('status'));
@@ -1014,7 +1015,8 @@ class BorrowingMaintenanceTest extends TestCase
         $roomId = DB::table('locations')->where('id', $this->locationId)->value('room_id');
         $requestId = $this->createBorrowRequest($this->borrower->id);
         DB::table('rooms')->where('id', $roomId)->update(['is_active' => false]);
-        $this->post(route('borrowing.approve', $requestId))
+        $this->from(route('borrowing.show', $requestId))
+            ->post(route('borrowing.approve', $requestId))
             ->assertRedirect(route('borrowing.show', $requestId))
             ->assertSessionHasErrors('items');
         self::assertSame('submitted', DB::table('borrow_requests')->where('id', $requestId)->value('status'));

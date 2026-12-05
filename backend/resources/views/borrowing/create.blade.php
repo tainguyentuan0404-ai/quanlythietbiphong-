@@ -1,4 +1,8 @@
-@extends('layout')
+@php
+    $borrowingRoutePrefix = $borrowingRoutePrefix ?? 'borrowing.';
+    $useBorrowerLayout = $useBorrowerLayout ?? !auth()->user()->canManageEquipment();
+@endphp
+@extends($useBorrowerLayout ? 'layouts.borrower' : 'layout')
 @section('title', 'Đăng ký mượn thiết bị')
 @section('content')
 <div class="heading">
@@ -6,10 +10,10 @@
         <h1>Đăng ký mượn thiết bị</h1>
         <p class="muted">Chọn thiết bị, vị trí lấy và số lượng. Tồn kho chỉ được kiểm tra, không bị trừ khi gửi phiếu.</p>
     </div>
-    <a class="button" href="{{ route('borrowing.index') }}">Quay lại danh sách</a>
+    <a class="button" href="{{ route($borrowingRoutePrefix . 'index') }}">@include('partials.icon', ['name' => 'arrow-left'])<span>Quay lại danh sách</span></a>
 </div>
 
-<form class="panel borrowing-form" id="borrowing-form" method="post" action="{{ route('borrowing.store') }}">
+<form class="panel borrowing-form" id="borrowing-form" method="post" action="{{ route($borrowingRoutePrefix . 'store') }}">
     @csrf
     <input type="hidden" name="token" value="{{ $token }}">
     <div class="borrowing-schedule">
@@ -31,24 +35,25 @@
     <div class="heading borrowing-items-heading">
         <div>
             <h2>Thiết bị cần mượn</h2>
-            <p class="muted">Có thể thêm nhiều loại thiết bị. Mỗi loại và vị trí chỉ được khai báo một lần trong phiếu.</p>
+            <p class="muted">Có thể thêm nhiều loại thiết bị. Để trống cả loại và vị trí để bỏ qua dòng thừa.</p>
         </div>
-        <button class="button" type="button" id="add-borrow-item">Thêm thiết bị</button>
+        <button class="button" type="button" id="add-borrow-item">@include('partials.icon', ['name' => 'plus-lg'])<span>Thêm thiết bị</span></button>
     </div>
 
     <div class="borrowing-item-list" id="borrow-item-list"></div>
     <template id="borrow-item-template">
         <div class="panel borrowing-item-row">
-            <label>Loại thiết bị
-                <select class="equipment-choice" name="items[__INDEX__][equipment_type_id]" required>
+            <label class="borrowing-field-equipment">Loại thiết bị
+                <select class="equipment-choice" name="items[__INDEX__][equipment_type_id]">
                     <option value="">Chọn thiết bị</option>
                     @foreach($equipmentTypes as $equipment)
                         <option value="{{ $equipment->id }}">{{ $equipment->code }} · {{ $equipment->name }}</option>
                     @endforeach
                 </select>
+                <span class="field-error" data-field-error="equipment_type_id" hidden></span>
             </label>
-            <label>Phòng / vị trí lấy
-                <select class="location-choice" name="items[__INDEX__][source_location_id]" required>
+            <label class="borrowing-field-location">Phòng / vị trí lấy
+                <select class="location-choice" name="items[__INDEX__][source_location_id]">
                     <option value="" data-label="Chọn vị trí">Chọn vị trí</option>
                     @foreach($locations as $location)
                         <option value="{{ $location->id }}" data-label="{{ $location->room_name }} / {{ $location->name }}">
@@ -56,12 +61,13 @@
                         </option>
                     @endforeach
                 </select>
-                <small class="available-count" aria-live="polite">Chọn thiết bị và vị trí để xem số lượng sẵn sàng.</small>
+                <span class="field-error" data-field-error="source_location_id" hidden></span>
             </label>
-            <label>Số lượng
-                <input class="quantity-choice" type="number" name="items[__INDEX__][quantity]" min="1" step="1" value="1" required>
+            <label class="borrowing-field-quantity">Số lượng
+                <input class="quantity-choice" type="number" name="items[__INDEX__][quantity]" min="1" step="1" value="1">
+                <span class="field-error" data-field-error="quantity" hidden></span>
             </label>
-            <button class="button remove-borrow-item" type="button">Xóa dòng</button>
+            <small class="available-count" aria-live="polite">Chọn thiết bị và vị trí để xem số lượng sẵn sàng.</small>
         </div>
     </template>
 
@@ -79,8 +85,8 @@
     @endif
 
     <div class="borrowing-form-actions">
-        <button class="primary" id="borrowing-submit" type="submit">Gửi phiếu đăng ký</button>
-        <a href="{{ route('borrowing.index') }}">Hủy</a>
+        <button class="primary" id="borrowing-submit" type="submit">@include('partials.icon', ['name' => 'send'])<span>Gửi phiếu đăng ký</span></button>
+        <a class="button" href="{{ route($borrowingRoutePrefix . 'index') }}">Hủy</a>
     </div>
     <p id="borrowing-submit-status" class="muted" role="status" aria-live="polite" hidden>Đang gửi phiếu, vui lòng chờ...</p>
 </form>
@@ -89,9 +95,11 @@
 (() => {
     const form = document.getElementById('borrowing-form');
     const submitButton = document.getElementById('borrowing-submit');
+    const submitLabel = submitButton.querySelector('span');
     const submitStatus = document.getElementById('borrowing-submit-status');
     const availability = @json($availability);
     const initialItems = @json($initialItems);
+    const fieldErrors = @json($errors->getMessages());
     const list = document.getElementById('borrow-item-list');
     const template = document.getElementById('borrow-item-template');
     let nextIndex = 0;
@@ -119,43 +127,125 @@
             : 'Chọn thiết bị và vị trí để xem số lượng sẵn sàng.';
     }
 
-    function addRow(item = {}) {
+    function isEmptyRow(row) {
+        const eq = row.querySelector('.equipment-choice').value;
+        const loc = row.querySelector('.location-choice').value;
+        const qty = row.querySelector('.quantity-choice').value.trim();
+        return eq === '' && loc === '' && (qty === '' || qty === '1');
+    }
+
+    function syncRowConstraints() {
+        const rows = Array.from(list.children);
+        const hasNonEmpty = rows.some((row) => !isEmptyRow(row));
+        rows.forEach((row, index) => {
+            const mustRequire = !isEmptyRow(row) || (!hasNonEmpty && index === 0);
+            const eq = row.querySelector('.equipment-choice');
+            const loc = row.querySelector('.location-choice');
+            const qty = row.querySelector('.quantity-choice');
+            eq.required = mustRequire;
+            loc.required = mustRequire;
+            qty.required = mustRequire;
+            if (mustRequire) {
+                qty.setAttribute('min', '1');
+            } else {
+                qty.removeAttribute('min');
+            }
+        });
+    }
+
+    function applyRowErrors(row, rowIndex) {
+        if (!fieldErrors || Array.isArray(fieldErrors)) return;
+        [
+            ['equipment_type_id', '.equipment-choice'],
+            ['source_location_id', '.location-choice'],
+            ['quantity', '.quantity-choice'],
+        ].forEach(([fieldKey, selector]) => {
+            const msgs = fieldErrors[`items.${rowIndex}.${fieldKey}`];
+            const errorEl = row.querySelector(`[data-field-error="${fieldKey}"]`);
+            const control = row.querySelector(selector);
+            if (Array.isArray(msgs) && msgs.length > 0 && errorEl && control) {
+                errorEl.textContent = msgs[0];
+                errorEl.hidden = false;
+                control.setAttribute('aria-invalid', 'true');
+            }
+        });
+    }
+
+    function addRow(item = {}, explicitIndex = null) {
         const fragment = template.content.cloneNode(true);
         const row = fragment.querySelector('.borrowing-item-row');
+        const rowIndex = explicitIndex !== null ? Number(explicitIndex) : nextIndex;
+        nextIndex = Math.max(nextIndex, rowIndex + 1);
         row.querySelectorAll('[name]').forEach((field) => {
-            field.name = field.name.replace('__INDEX__', String(nextIndex));
+            field.name = field.name.replace('__INDEX__', String(rowIndex));
         });
-        nextIndex += 1;
         row.querySelector('.equipment-choice').value = item.equipment_type_id ?? '';
         row.querySelector('.location-choice').value = item.source_location_id ?? '';
-        row.querySelector('.quantity-choice').value = item.quantity ?? 1;
+        row.querySelector('.quantity-choice').value = Object.prototype.hasOwnProperty.call(item, 'quantity')
+            ? (item.quantity ?? '')
+            : 1;
+        applyRowErrors(row, rowIndex);
         list.appendChild(fragment);
         updateAvailability(list.lastElementChild);
+        syncRowConstraints();
+    }
+
+    function clearControlError(target) {
+        target.removeAttribute('aria-invalid');
+        const errorEl = target.closest('label')?.querySelector('[data-field-error]');
+        if (errorEl) {
+            errorEl.textContent = '';
+            errorEl.hidden = true;
+        }
     }
 
     list.addEventListener('change', (event) => {
         const row = event.target.closest('.borrowing-item-row');
-        if (row && (event.target.matches('.equipment-choice') || event.target.matches('.location-choice'))) {
+        if (!row) return;
+        clearControlError(event.target);
+        if (event.target.matches('.equipment-choice') || event.target.matches('.location-choice')) {
             updateAvailability(row);
+        }
+        syncRowConstraints();
+    });
+
+    list.addEventListener('input', (event) => {
+        if (event.target.matches('.quantity-choice')) {
+            clearControlError(event.target);
+            syncRowConstraints();
         }
     });
 
-    list.addEventListener('click', (event) => {
-        const removeButton = event.target.closest('.remove-borrow-item');
-        if (!removeButton) return;
-        removeButton.closest('.borrowing-item-row').remove();
-        if (list.children.length === 0) addRow();
-    });
-
     document.getElementById('add-borrow-item').addEventListener('click', () => addRow());
-    form.addEventListener('submit', () => {
+    form.addEventListener('submit', (event) => {
+        if (form.dataset.submitting === '1') {
+            event.preventDefault();
+            return;
+        }
+        form.dataset.submitting = '1';
         submitButton.disabled = true;
-        submitButton.textContent = 'Đang gửi...';
+        if (submitLabel) {
+            submitLabel.textContent = 'Đang gửi...';
+        }
         form.setAttribute('aria-busy', 'true');
         submitStatus.hidden = false;
     });
-    initialItems.forEach(addRow);
-    if (initialItems.length === 0) addRow();
+    window.addEventListener('pageshow', (event) => {
+        if (event.persisted) {
+            delete form.dataset.submitting;
+            submitButton.disabled = false;
+            if (submitLabel) {
+                submitLabel.textContent = 'Gửi phiếu đăng ký';
+            }
+            form.removeAttribute('aria-busy');
+            submitStatus.hidden = true;
+        }
+    });
+    const entries = Array.isArray(initialItems)
+        ? initialItems.map((item, idx) => [String(idx), item])
+        : Object.entries(initialItems || {});
+    entries.forEach(([idx, item]) => addRow(item || {}, idx));
+    if (entries.length === 0) addRow();
 })();
 </script>
 @endsection

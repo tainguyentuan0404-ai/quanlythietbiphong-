@@ -1,4 +1,4 @@
-@extends('layout')
+@extends(auth()->user()->canManageEquipment() ? 'layout' : 'layouts.borrower')
 @section('title', 'Lịch sử & Báo cáo')
 @section('content')
 <div class="heading">
@@ -6,7 +6,7 @@
         <h1>Lịch sử &amp; Báo cáo</h1>
         <p class="muted">Lịch sử mượn trả, báo hỏng, bảo trì và hồ sơ thất lạc từ dữ liệu nghiệp vụ.</p>
     </div>
-    <a class="button" href="{{ route('history.export', request()->except('page')) }}">Xuất CSV theo bộ lọc</a>
+    <a class="button" href="{{ route('history.export', request()->except('page')) }}">@include('partials.icon', ['name' => 'files'])<span>Xuất CSV theo bộ lọc</span></a>
 </div>
 
 <div class="summary-grid" aria-label="Thống kê mượn trả thiết bị">
@@ -97,8 +97,10 @@
         <label>Đến ngày
             <input type="date" name="to" value="{{ $filters['to'] ?? '' }}">
         </label>
-        <button class="primary" type="submit">Lọc</button>
-        <a href="{{ route('history.index') }}">Đặt lại</a>
+        <div class="filter-actions">
+            <button class="primary" type="submit">@include('partials.icon', ['name' => 'search'])<span>Lọc</span></button>
+            <a class="button" href="{{ route('history.index') }}">@include('partials.icon', ['name' => 'arrow-counterclockwise'])<span>Đặt lại</span></a>
+        </div>
     </form>
 
     <div class="scroll">
@@ -131,7 +133,7 @@
                             <span class="code">{{ $event->equipment_code }}</span>
                             <small>{{ $event->equipment_name }} · {{ $event->quantity }}</small>
                         </td>
-                        <td>{{ $event->borrower_name ?? '—' }}</td>
+                        <td @class(['borrower-name-staff' => (bool) ($event->is_staff_borrower ?? false)])>{{ $event->borrower_name ?? '—' }}</td>
                         <td>
                             {{ $event->actor_name ?? '—' }}
                             @if($event->recipient_name && $event->recipient_name !== $event->actor_name)

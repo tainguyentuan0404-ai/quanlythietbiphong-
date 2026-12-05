@@ -354,13 +354,17 @@ class MaintenanceController
     {
         $user = $request->user();
         abort_unless($user->canAccessBorrowing(), 403);
-        $canManage = $user->canManageEquipment();
+        $isPersonal = $this->isPersonalContext($request);
+        $canManage = !$isPersonal && $user->canManageEquipment();
 
         return view('maintenance.create-report', [
                 'submissionToken' => (string) Str::ulid(),
                 'stockBalances' => $canManage ? $this->reportableStockBalances() : collect(),
                 'handoverItems' => $this->reportableHandoverItems($user->id, $canManage),
                 'returnItems' => $canManage ? $this->reportableReturnItems($user->id, true) : collect(),
+                'useBorrowerLayout' => $isPersonal || !$user->canManageEquipment(),
+                'maintenanceRoutePrefix' => $isPersonal ? 'personal.maintenance.' : 'maintenance.',
+                'borrowingRoutePrefix' => $isPersonal ? 'personal.borrowing.' : 'borrowing.',
         ]);
     }
 
@@ -368,6 +372,8 @@ class MaintenanceController
     {
         $user = $request->user();
         abort_unless($user->canAccessBorrowing(), 403);
+        $isPersonal = $this->isPersonalContext($request);
+        $canManage = !$isPersonal && $user->canManageEquipment();
         $data = $request->validate([
                 'source' => ['required', 'string', 'regex:/^(stock|handover|return):[1-9][0-9]*$/'],
                 'quantity' => ['required', 'integer', 'min:1', 'max:4294967295'],
@@ -387,7 +393,7 @@ class MaintenanceController
         ]);
         [$sourceType, $sourceId] = explode(':', $data['source'], 2);
         if (in_array($sourceType, ['stock', 'return'], true)) {
-            abort_unless($user->canManageEquipment(), 403);
+            abort_unless($canManage, 403);
         }
         $quantity = (int) $data['quantity'];
         $description = trim($data['description']);
@@ -397,7 +403,7 @@ class MaintenanceController
                 ]);
         }
 
-        [$reportId, $alreadySubmitted] = DB::transaction(function () use ($data, $description, $quantity, $sourceId, $sourceType, $user) {
+        [$reportId, $alreadySubmitted] = DB::transaction(function () use ($data, $description, $quantity, $sourceId, $sourceType, $user, $canManage) {
                 return match ($sourceType) {
                     'stock' => $this->reportWarehouseDamage(
                         (int) $sourceId,
@@ -411,7 +417,8 @@ class MaintenanceController
                         $quantity,
                         $description,
                         $data['submission_token'],
-                        $user
+                        $user,
+                        $canManage
                     ),
                     'return' => $this->reportReturnedDamage(
                         (int) $sourceId,
@@ -423,7 +430,7 @@ class MaintenanceController
                 };
         });
 
-        return redirect()->route('maintenance.reports.show', $reportId)
+        return redirect()->route($isPersonal ? 'personal.maintenance.reports.show' : 'maintenance.reports.show', $reportId)
                 ->with('status', $alreadySubmitted
                     ? 'Báo cáo này đã được ghi nhận trước đó.'
                     : 'Đã gửi báo cáo hư hỏng thiết bị.');
@@ -433,7 +440,8 @@ class MaintenanceController
     {
         $user = $request->user();
         abort_unless($user->canAccessBorrowing(), 403);
-        $canManage = $user->canManageEquipment();
+        $isPersonal = $this->isPersonalContext($request);
+        $canManage = !$isPersonal && $user->canManageEquipment();
 
         $query = $this->damageReportQuery()->where('dr.id', $id);
         if (!$canManage) {
@@ -495,6 +503,9 @@ class MaintenanceController
                 'remainingQuantity' => max(0, (int) $report->quantity - $assignedQuantity),
                 'canManage' => $canManage,
                 'activityLogs' => $activityLogs,
+                'useBorrowerLayout' => $isPersonal || !$user->canManageEquipment(),
+                'maintenanceRoutePrefix' => $isPersonal ? 'personal.maintenance.' : 'maintenance.',
+                'borrowingRoutePrefix' => $isPersonal ? 'personal.borrowing.' : 'borrowing.',
         ]);
     }
 
@@ -1226,7 +1237,8 @@ class MaintenanceController
     {
         $user = $request->user();
         abort_unless($user->canAccessBorrowing(), 403);
-        $canManage = $user->canManageEquipment();
+        $isPersonal = $this->isPersonalContext($request);
+        $canManage = !$isPersonal && $user->canManageEquipment();
         $filters = $request->validate([
             'q' => 'nullable|string|max:255',
             'status' => 'nullable|string|max:32',
@@ -1288,6 +1300,7 @@ class MaintenanceController
                     'r.name as room_name',
                     DB::raw('COALESCE(br.id, return_br.id) as request_id'),
                     DB::raw('COALESCE(borrower.full_name, return_borrower.full_name) as borrower_name'),
+                    DB::raw('COALESCE(borrower_role.code, return_borrower_role.code) as borrower_role_code'),
                     'mj.id as maintenance_job_id',
                     'mj.status as job_status',
                     'mj.planned_at',
@@ -1325,6 +1338,9 @@ class MaintenanceController
                 'acceptedThisMonthCount' => $acceptedThisMonthCount,
                 'retiredQuantity' => $retiredQuantity,
                 'canManage' => $canManage,
+                'useBorrowerLayout' => $isPersonal || !$user->canManageEquipment(),
+                'maintenanceRoutePrefix' => $isPersonal ? 'personal.maintenance.' : 'maintenance.',
+                'borrowingRoutePrefix' => $isPersonal ? 'personal.borrowing.' : 'borrowing.',
         ]);
     }
 
@@ -1694,13 +1710,14 @@ class MaintenanceController
         int $quantity,
         string $description,
         string $submissionToken,
-        $user
+        $user,
+        bool $canManage = false
     ): array {
         $borrowRequest = DB::table('handovers as h')
                 ->join('borrow_requests as br', 'br.id', '=', 'h.request_id')
                 ->where('h.status', 'handed_over')
                 ->where('br.status', 'handed_over')
-                ->when(!$user->canManageEquipment(), fn ($query) => $query->where('br.borrower_id', $user->id))
+                ->when(!$canManage, fn ($query) => $query->where('br.borrower_id', $user->id))
                 ->where('h.id', function ($query) use ($handoverItemId) {
                     $query->select('hi.handover_id')
                         ->from('handover_items as hi')
@@ -1907,11 +1924,13 @@ class MaintenanceController
                 ->leftJoin('borrow_request_items as bri', 'bri.id', '=', 'hi.request_item_id')
                 ->leftJoin('borrow_requests as br', 'br.id', '=', 'bri.request_id')
                 ->leftJoin('users as borrower', 'borrower.id', '=', 'br.borrower_id')
+                ->leftJoin('roles as borrower_role', 'borrower_role.id', '=', 'borrower.role_id')
                 ->leftJoin('return_items as ri', 'ri.id', '=', 'dr.return_item_id')
                 ->leftJoin('return_records as rr', 'rr.id', '=', 'ri.return_record_id')
                 ->leftJoin('handovers as return_h', 'return_h.id', '=', 'rr.handover_id')
                 ->leftJoin('borrow_requests as return_br', 'return_br.id', '=', 'return_h.request_id')
                 ->leftJoin('users as return_borrower', 'return_borrower.id', '=', 'return_br.borrower_id')
+                ->leftJoin('roles as return_borrower_role', 'return_borrower_role.id', '=', 'return_borrower.role_id')
                 ->leftJoin('stock_balances as sb', 'sb.id', '=', 'dr.source_balance_id')
                 ->leftJoin('locations as l', 'l.id', '=', 'sb.location_id')
                 ->leftJoin('rooms as r', 'r.id', '=', 'l.room_id')
@@ -1932,7 +1951,9 @@ class MaintenanceController
                     'l.name as location_name',
                     'r.name as room_name',
                     DB::raw('COALESCE(br.id, return_br.id) as request_id'),
+                    DB::raw('COALESCE(br.borrower_id, return_br.borrower_id) as borrower_id'),
                     DB::raw('COALESCE(borrower.full_name, return_borrower.full_name) as borrower_name'),
+                    DB::raw('COALESCE(borrower_role.code, return_borrower_role.code) as borrower_role_code'),
                     'rr.status as return_status',
                     'rr.requested_at as return_requested_at',
                     'rr.received_at as return_received_at',
@@ -1948,6 +1969,7 @@ class MaintenanceController
             ->join('borrow_request_items as bri', 'bri.id', '=', 'hi.request_item_id')
             ->join('borrow_requests as br', 'br.id', '=', 'bri.request_id')
             ->join('users as borrower', 'borrower.id', '=', 'br.borrower_id')
+            ->join('roles as borrower_role', 'borrower_role.id', '=', 'borrower.role_id')
             ->join('equipment_types as e', 'e.id', '=', 'bri.equipment_type_id')
             ->leftJoin('locations as l', 'l.id', '=', 'ri.destination_location_id')
             ->leftJoin('rooms as r', 'r.id', '=', 'l.room_id')
@@ -1966,6 +1988,7 @@ class MaintenanceController
                 'br.id as request_id',
                 'br.due_at',
                 'borrower.full_name as borrower_name',
+                'borrower_role.code as borrower_role_code',
                 'e.code as equipment_code',
                 'e.name as equipment_name',
                 'l.name as return_location_name',
@@ -2016,5 +2039,10 @@ class MaintenanceController
         if (DB::table('stock_balances')->where('id', $balance->id)->increment('quantity', $quantity) !== 1) {
             throw new \RuntimeException('Unable to increase recovered equipment stock.');
         }
+    }
+
+    private function isPersonalContext(Request $request): bool
+    {
+        return $request->is('muon-thiet-bi*');
     }
 }

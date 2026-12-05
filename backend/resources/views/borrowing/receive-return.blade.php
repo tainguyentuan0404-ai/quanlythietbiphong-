@@ -6,13 +6,13 @@
         <h1>Tiếp nhận trả · Phiếu #{{ $returnRequest->id }}</h1>
         <p class="muted">Đối chiếu từng dòng với số đã bàn giao. Chỉ thiết bị thực tế nhận lại mới được cộng vào kho.</p>
     </div>
-    <a class="button" href="{{ route('borrowing.show', $returnRequest->id) }}">Quay lại phiếu</a>
+    <a class="button" href="{{ route('borrowing.show', $returnRequest->id) }}">@include('partials.icon', ['name' => 'arrow-left'])<span>Quay lại phiếu</span></a>
 </div>
 
 <section class="panel">
     <h2>Thông tin yêu cầu trả</h2>
     <div class="detail-grid">
-        <div><span class="detail-label">Người mượn</span><strong>{{ $returnRequest->borrower_name }}</strong></div>
+        <div><span class="detail-label">Người mượn</span><strong @class(['borrower-name-staff' => ($returnRequest->borrower_role_code ?? null) === 'staff'])>{{ $returnRequest->borrower_name }}</strong></div>
         <div><span class="detail-label">Người gửi yêu cầu</span><strong>{{ $returnRequest->requester_name }}</strong></div>
         <div><span class="detail-label">Hạn trả</span><strong>{{ \Illuminate\Support\Carbon::parse($returnRequest->due_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</strong></div>
         <div><span class="detail-label">Yêu cầu lúc</span><strong>{{ \Illuminate\Support\Carbon::parse($returnRequest->requested_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</strong></div>
@@ -58,6 +58,6 @@
             </label>
         </section>
     @endforeach
-    <button class="primary" type="submit">Xác nhận trả và cập nhật tồn kho</button>
+    <button class="primary" type="submit">@include('partials.icon', ['name' => 'check2-all'])<span>Xác nhận trả và cập nhật tồn kho</span></button>
 </form>
 @endsection

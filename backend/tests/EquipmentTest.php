@@ -77,11 +77,12 @@ class EquipmentTest extends TestCase
     public function test_borrower_and_disabled_user_cannot_write(): void
     {
         $borrower = $this->user('borrower');
-        $this->actingAs($borrower)->get('/equipment')->assertOk();
+        $this->actingAs($borrower)->get('/equipment')->assertForbidden();
+        $this->get('/muon-thiet-bi')->assertOk();
         $this->post('/equipment', $this->input())->assertForbidden();
         $borrower->is_active = false;
         $borrower->save();
-        $this->get('/equipment')->assertRedirect('/login');
+        $this->get('/muon-thiet-bi')->assertRedirect('/login');
         $this->post('/login', ['login' => $borrower->login, 'password' => 'mat-khau-chi-danh-cho-test'])->assertSessionHasErrors('login');
     }
 
@@ -332,22 +333,20 @@ class EquipmentTest extends TestCase
         $this->flushSession();
         $borrower = $this->user('borrower');
         $this->post('/login', ['login' => $borrower->login, 'password' => 'mat-khau-chi-danh-cho-test'])
-            ->assertRedirect('/equipment');
-        $this->get('/equipment')
+            ->assertRedirect('/muon-thiet-bi');
+        $this->get('/muon-thiet-bi')
             ->assertOk()
             ->assertSee('· Quản Lý Thiết Bị')
-            ->assertSee('class="brand-icon"', false)
-            ->assertSee('data-menu-toggle', false)
-            ->assertSee('/nav.js', false)
-            ->assertDontSee('LabDevice Hub')
-            ->assertDontSee('Thêm loại thiết bị')
-            ->assertDontSee('/inventory-sessions');
+            ->assertSee('Phiếu của tôi')
+            ->assertDontSee('<aside id="app-sidebar"', false)
+            ->assertDontSee('LabDevice Hub');
+        $this->get('/equipment')->assertForbidden();
         $this->post('/equipment', $this->input())->assertForbidden();
         $this->post('/logout')->assertRedirect('/login');
 
         $this->get('/inventory-sessions')->assertRedirect('/login');
         $this->post('/login', ['login' => $borrower->login, 'password' => 'mat-khau-chi-danh-cho-test'])
-            ->assertRedirect('/equipment');
+            ->assertRedirect('/muon-thiet-bi');
     }
 
     public function test_resubmitting_create_form_after_receipt_or_transfer_and_zero_opening_is_idempotent(): void
@@ -565,13 +564,7 @@ class EquipmentTest extends TestCase
 
         $borrower = $this->user('borrower');
         $this->actingAs($borrower);
-        $this->get('/equipment/'.$id)
-            ->assertOk()
-            ->assertDontSee('id="equipment-edit-dialog"', false)
-            ->assertDontSee('data-open-equipment-modal="equipment-edit-dialog"', false)
-            ->assertDontSee('/equipment/'.$id.'/edit')
-            ->assertDontSee('Lưu nhập thêm')
-            ->assertDontSee('Xác nhận chuyển tủ');
+        $this->get('/equipment/'.$id)->assertForbidden();
         $this->get('/equipment/'.$id.'/edit')->assertForbidden();
         $this->patch('/equipment/'.$id, ['edit_mode' => 'modal', 'token' => $tokenWindowB, 'name' => 'Hack'])->assertForbidden();
         $this->patch('/equipment/'.$id, ['token' => $tokenWindowB, 'name' => 'Hack'])->assertForbidden();
