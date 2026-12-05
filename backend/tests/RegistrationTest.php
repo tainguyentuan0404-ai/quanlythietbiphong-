@@ -113,7 +113,10 @@ class RegistrationTest extends TestCase
             ->assertDontSee('activation_code')
             ->assertDontSee('Mã kích hoạt')
             ->assertSee('Nhập lại mật khẩu')
-            ->assertSee('data-password-toggle', false);
+            ->assertSee('data-password-toggle', false)
+            ->assertSee('class="login-backdrop login-backdrop-solo"', false)
+            ->assertSee('class="login-solo"', false)
+            ->assertDontSee('login-hero', false);
 
         $usersBefore = DB::table('users')->count();
         $fields = $this->fields('  '.strtoupper($email).' ');

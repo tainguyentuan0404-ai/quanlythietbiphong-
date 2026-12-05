@@ -90,7 +90,7 @@ class AccountTest extends TestCase
             $this->get('/accounts?q='.urlencode($q))->assertOk()->assertSee('Trần Thị Mai')->assertDontSee('giangvien.trong@gmail.com');
         }
         $this->get('/accounts?q=DHGV9400001')->assertOk()->assertSee('giangvien.trong@gmail.com')->assertDontSee('Trần Thị Mai');
-        $this->get('/accounts/'.$freeId)->assertOk()->assertSee('Suất này chưa được đăng ký')->assertDontSee('Thu hồi tài khoản');
+        $this->get('/accounts/'.$freeId)->assertOk()->assertSee('<h1>Tài khoản</h1>', false)->assertSee('Chưa đăng ký')->assertDontSee('Suất trường cấp')->assertDontSee('Thu hồi tài khoản');
 
         $this->actingAs($student);
         $this->get('/accounts')->assertForbidden();
@@ -112,11 +112,16 @@ class AccountTest extends TestCase
             ->assertOk()
             ->assertSee('Người Chưa Phiếu')
             ->assertSee('chưa có phiếu hay lịch sử')
-            ->assertSee('Thu hồi tài khoản Người Chưa Phiếu · dhsv94000002@gmail.com');
+            ->assertSee('Gmail sinh viên')
+            ->assertSee('MSSV')
+            ->assertSee('data-revoke-open', false)
+            ->assertSee('Xác nhận thu hồi')
+            ->assertDontSee('Còn 0 phiếu')
+            ->assertDontSee('confirm(', false);
         $this->get('/accounts/'.$usedInvitation)
             ->assertOk()
             ->assertSee('đã có lịch sử nghiệp vụ')
-            ->assertSee('1 phiếu');
+            ->assertSee('Còn 1 phiếu chưa kết thúc.');
 
         $this->post('/accounts/'.$freshInvitation.'/revoke', ['user_id' => $used->id])
             ->assertRedirect('/accounts/'.$freshInvitation)
@@ -171,8 +176,8 @@ class AccountTest extends TestCase
             ->assertSee('Lê Văn Bình')
             ->assertSee('sv.hoso')
             ->assertSee('dhsv94000004@gmail.com')
-            ->assertSee('Sinh viên')
-            ->assertSee('DHSV94000004')
+            ->assertSee('Sinh viên · MSSV DHSV94000004')
+            ->assertSee('data-password-panel', false)
             ->assertSee('id="doi-mat-khau"', false)
             ->assertDontSee('khac.hoso@gmail.com');
 
