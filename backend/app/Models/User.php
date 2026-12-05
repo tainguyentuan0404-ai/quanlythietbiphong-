@@ -25,6 +25,18 @@ class User extends Authenticatable
             ->where('id', $this->role_id)->whereIn('code', ['staff', 'borrower'])->exists();
     }
 
+    public function initials(): string
+    {
+        $parts = preg_split('/\s+/u', trim((string) $this->full_name)) ?: [];
+        if (count($parts) === 1 && $parts[0] !== '') {
+            return mb_strtoupper(mb_substr($parts[0], 0, 2, 'UTF-8'), 'UTF-8');
+        }
+        if (count($parts) > 1) {
+            return mb_strtoupper(mb_substr($parts[count($parts) - 2], 0, 1, 'UTF-8').mb_substr($parts[count($parts) - 1], 0, 1, 'UTF-8'), 'UTF-8');
+        }
+        return '';
+    }
+
     public function homePath(): string
     {
         return $this->canManageEquipment() ? '/dashboard' : '/muon-thiet-bi';
@@ -52,7 +64,7 @@ class User extends Authenticatable
             if ($this->isPersonalPortalPath($path)) {
                 return true;
             }
-            foreach (['/dashboard', '/schedule', '/equipment', '/inventory', '/inventory-sessions', '/qr', '/borrowing', '/maintenance', '/history'] as $prefix) {
+            foreach (['/dashboard', '/accounts', '/schedule', '/equipment', '/inventory', '/inventory-sessions', '/qr', '/borrowing', '/maintenance', '/history'] as $prefix) {
                 if ($path === $prefix || str_starts_with($path, $prefix.'/')) {
                     return true;
                 }
@@ -100,6 +112,7 @@ class User extends Authenticatable
     private function isPersonalPortalPath(string $path): bool
     {
         if (in_array($path, [
+            '/tai-khoan',
             '/muon-thiet-bi',
             '/muon-thiet-bi/phieu',
             '/muon-thiet-bi/phieu/tao',

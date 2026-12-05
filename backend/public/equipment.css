@@ -210,6 +210,10 @@ small { display: block; color: #516074; }
 .empty-state { padding: 22px 10px; text-align: center; }
 .empty-state strong { display: block; margin-bottom: 4px; }
 .status-tag { white-space: nowrap; }
+.accounts-email { overflow-wrap: anywhere; }
+.accounts-table td { vertical-align: top; }
+.accounts-table .code { white-space: nowrap; }
+nav details + .nav-label { margin-top: 18px; }
 .disabled-action { opacity: 0.6; cursor: not-allowed; }
 .pagination-summary { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding-top: 16px; }
 .pagination-summary nav { display: flex; align-items: center; gap: 6px; }

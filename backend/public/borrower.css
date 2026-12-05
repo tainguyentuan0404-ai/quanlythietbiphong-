@@ -113,19 +113,165 @@ body.borrower-portal {
     text-overflow: ellipsis;
     max-width: 180px;
 }
-.bp-logout {
-    padding: 6px 12px;
-    font-size: 13px;
-    font-weight: 500;
-    background: #ffffff;
-    border: 1px solid #cbd5e1;
-    color: #1e3557;
-    border-radius: 8px;
-    white-space: nowrap;
+.bp-account-menu {
+    position: relative;
 }
-.bp-logout:hover {
-    background: #f1f5f9;
-    border-color: #94a3b8;
+.bp-account-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 42px;
+    padding: 4px 10px 4px 4px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: transparent;
+    color: #0f2447;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+.bp-account-trigger:hover,
+.bp-account-trigger[aria-expanded="true"] {
+    background: #eff6ff;
+    border-color: #e2e8f0;
+}
+.bp-menu {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    width: 260px;
+    max-width: calc(100vw - 24px);
+    padding: 6px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    box-shadow: 0 12px 32px rgba(15, 36, 71, 0.14);
+    z-index: 30;
+}
+.bp-menu-head {
+    display: grid;
+    gap: 2px;
+    padding: 10px 12px 12px;
+    border-bottom: 1px solid #e2e8f0;
+    margin-bottom: 6px;
+}
+.bp-menu-head strong {
+    font-size: 15px;
+    color: #0f2447;
+    overflow-wrap: anywhere;
+}
+.bp-menu-head span {
+    font-size: 13px;
+    font-weight: 400;
+    color: #516074;
+    overflow-wrap: anywhere;
+}
+.bp-menu form {
+    margin: 0;
+}
+.bp-menu [role="menuitem"] {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    justify-content: flex-start;
+    width: 100%;
+    min-height: 40px;
+    padding: 8px 12px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #0f2447;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+}
+.bp-menu [role="menuitem"]:hover,
+.bp-menu [role="menuitem"]:focus {
+    background: #eff6ff;
+    color: #1560d8;
+}
+.bp-menu [role="menuitem"]:focus-visible {
+    outline: 2px solid #1463e2;
+    outline-offset: -2px;
+}
+.bp-menu-separator {
+    height: 1px;
+    margin: 6px 4px;
+    background: #e2e8f0;
+}
+.bp-profile {
+    max-width: 760px;
+    margin: 0 auto;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    overflow: hidden;
+}
+.bp-profile-band {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 22px 24px;
+    background: #e7f0ff;
+}
+.bp-profile-band h1 {
+    margin: 0;
+    font-size: 22px;
+    color: #0f2447;
+}
+.bp-profile-band p {
+    margin: 2px 0 0;
+    color: #1e3557;
+    overflow-wrap: anywhere;
+}
+.bp-profile-avatar {
+    width: 56px;
+    height: 56px;
+    font-size: 19px;
+    background: #ffffff;
+}
+.bp-profile-body {
+    padding: 22px 24px;
+    color: #0f2447;
+}
+.bp-profile-body + .bp-profile-body {
+    border-top: 1px solid #e2e8f0;
+}
+.bp-profile-body h2 {
+    margin: 0 0 14px;
+    font-size: 18px;
+}
+.bp-profile-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 24px;
+    margin: 0;
+}
+.bp-profile-list dt {
+    font-size: 13px;
+    color: #516074;
+}
+.bp-profile-list dd {
+    margin: 2px 0 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+.bp-profile-note {
+    margin: 16px 0 0;
+    font-size: 13px;
+    color: #516074;
+}
+.bp-password-form {
+    max-width: 420px;
+}
+.bp-password-form input {
+    min-height: 42px;
+}
+#doi-mat-khau {
+    scroll-margin-top: 80px;
 }
 .bp-hero {
     position: relative;
@@ -544,7 +690,8 @@ body.borrower-portal {
 .bp-hero a:focus-visible,
 .bp-main a:focus-visible,
 .bp-main button:focus-visible,
-.bp-main input:focus-visible {
+.bp-main input:focus-visible,
+.bp-account-trigger:focus-visible {
     outline: 2px solid #1463e2;
     outline-offset: 2px;
 }
@@ -583,12 +730,17 @@ body.borrower-portal {
         gap: 8px;
     }
     .bp-user-name {
-        max-width: 96px;
-        font-size: 13px;
+        display: none;
     }
-    .bp-logout {
-        padding: 5px 10px;
-        font-size: 12.5px;
+    .bp-account-trigger {
+        padding: 2px;
+    }
+    .bp-profile-band,
+    .bp-profile-body {
+        padding: 18px 16px;
+    }
+    .bp-profile-list {
+        grid-template-columns: 1fr;
     }
     .bp-nav {
         order: 3;
@@ -643,11 +795,6 @@ body.borrower-portal {
     }
     .bp-return-btn {
         width: 100%;
-    }
-}
-@media (max-width: 480px) {
-    .bp-avatar {
-        display: none;
     }
 }
 .bp-cta,

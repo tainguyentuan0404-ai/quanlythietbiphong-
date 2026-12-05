@@ -41,6 +41,7 @@
             @endif
             @if(auth()->user()->canManageEquipment())
             <p class="nav-label">Hệ thống</p>
+            <a class="nav-top-link {{ request()->is('accounts*') ? 'active' : '' }}" href="{{ route('accounts.index') }}">@include('partials.icon', ['name' => 'people'])<span>Quản lý tài khoản</span></a>
             <a class="nav-top-link {{ request()->is('schedule*') ? 'active' : '' }}" href="{{ route('schedule.index') }}">@include('partials.icon', ['name' => 'calendar3'])<span>Lịch</span></a>
             @endif
         </nav>
