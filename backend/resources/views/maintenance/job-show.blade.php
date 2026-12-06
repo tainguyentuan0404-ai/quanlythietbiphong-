@@ -1,6 +1,9 @@
 @extends('layout')
 @section('title', 'Chi tiết công việc bảo trì')
 @section('content')
+@php
+    $stockState = fn ($condition, $use) => (['good' => 'Tốt', 'damaged' => 'Hỏng', 'unknown' => 'Chưa rõ'][$condition] ?? 'Không rõ').', '.(['ready' => 'sẵn sàng', 'blocked' => 'chờ xử lý', 'maintenance' => 'đang bảo trì', 'retired' => 'thanh lý'][$use] ?? 'không rõ');
+@endphp
 <div class="heading">
     <div>
         <h1>Công việc bảo trì #{{ $job->id }}</h1>
@@ -21,7 +24,7 @@
     <h2>Thông tin công việc</h2>
     <div class="detail-grid">
         <div><span class="detail-label">Báo cáo hư hỏng</span><strong><a href="{{ route('maintenance.reports.show', $job->damage_report_id) }}">#{{ $job->damage_report_id }}</a></strong></div>
-        <div><span class="detail-label">Thiết bị</span><strong><span class="code">{{ $job->equipment_code }}</span> · {{ $job->equipment_name }}</strong></div>
+        <div><span class="detail-label">Thiết bị</span><span class="entity-stack"><strong>{{ $job->equipment_name }}</strong><span class="code">{{ $job->equipment_code }}</span></span></div>
         <div><span class="detail-label">Số lượng công việc</span><strong>{{ $job->quantity }} / {{ $job->report_quantity }} chiếc được báo hỏng</strong></div>
         <div><span class="detail-label">Người phụ trách</span><strong>{{ $job->technician_name ?? 'Chưa phân công' }}</strong></div>
         <div><span class="detail-label">Thời gian dự kiến</span><strong>{{ $job->planned_at ? \Illuminate\Support\Carbon::parse($job->planned_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') : 'Chưa đặt lịch' }}</strong></div>
@@ -30,7 +33,7 @@
         <div><span class="detail-label">Thời lượng thực hiện</span><strong>{{ $executionDuration ?? 'Chưa bắt đầu' }}</strong></div>
         <div><span class="detail-label">Vị trí nguồn</span><strong>{{ $job->room_name ? $job->room_name.' / '.$job->location_name : 'Thiết bị chưa có trong kho' }}</strong></div>
         <div><span class="detail-label">Tiến độ kết quả</span><strong>{{ $job->repaired_quantity + $job->damaged_quantity + $job->retired_quantity }} / {{ $job->quantity }} thiết bị đã phân loại</strong></div>
-        <div><span class="detail-label">Kết quả hiện tại</span><strong>Đã sửa {{ $job->repaired_quantity }} · Còn hỏng {{ $job->damaged_quantity }} · Không thể sửa {{ $job->retired_quantity }}</strong></div>
+        <div><span class="detail-label">Kết quả hiện tại</span><span class="metric-inline"><span class="metric-pair">Đã sửa <strong>{{ $job->repaired_quantity }}</strong></span><span class="metric-pair">Còn hỏng <strong>{{ $job->damaged_quantity }}</strong></span><span class="metric-pair">Không thể sửa <strong>{{ $job->retired_quantity }}</strong></span></span></div>
         <div><span class="detail-label">Chi phí bảo trì</span><strong>{{ $job->cost_amount !== null ? number_format((float) $job->cost_amount, 2, ',', '.').' đ' : 'Chưa ghi nhận' }}</strong></div>
         @if($job->request_id)
             <div><span class="detail-label">Phiếu mượn liên quan</span><strong><a href="{{ route('borrowing.show', $job->request_id) }}">#{{ $job->request_id }}</a></strong></div>
@@ -44,7 +47,6 @@
     <form class="panel borrowing-form" method="post" action="{{ route('maintenance.jobs.progress', $job->id) }}">
         @csrf
         <h2>Cập nhật tiến độ bảo trì</h2>
-        <p class="hint">Nhập kết quả lũy kế. Thiết bị đã sửa vẫn nằm trong nhóm maintenance cho đến khi nghiệm thu.</p>
         <div class="detail-grid">
             <label for="repaired-quantity">Số lượng sửa thành công
                 <input id="repaired-quantity" type="number" name="repaired_quantity" min="0" max="{{ $job->quantity }}" step="1" value="{{ old('repaired_quantity', $job->repaired_quantity) }}" required>
@@ -74,7 +76,6 @@
     <section class="panel">
         <h2>Nghiệm thu</h2>
         @if((int) $job->repaired_quantity + (int) $job->damaged_quantity + (int) $job->retired_quantity === (int) $job->quantity)
-            <p>Khi nghiệm thu, thiết bị sửa thành công chuyển sang good/ready; thiết bị còn hỏng và không thể sửa tiếp tục ở trạng thái không khả dụng phù hợp.</p>
             <form method="post" action="{{ route('maintenance.jobs.accept', $job->id) }}" onsubmit="return confirm('Xác nhận nghiệm thu và cập nhật tồn kho theo kết quả bảo trì?')">
                 @csrf
                 @error('job')<p class="error">{{ $message }}</p>@enderror
@@ -91,12 +92,12 @@
     @if($movements->isNotEmpty())
         @foreach($movements as $movement)
             <article class="activity-entry">
-                <p>{{ $movement->quantity }} chiếc chuyển từ <strong>{{ $movement->source_condition }}/{{ $movement->source_use_state }}</strong> sang <strong>{{ $movement->physical_condition }}/{{ $movement->use_state }}</strong> tại {{ $movement->room_name }} / {{ $movement->location_name }}.</p>
+                <p>{{ $movement->quantity }} chiếc chuyển từ <strong>{{ $stockState($movement->source_condition, $movement->source_use_state) }}</strong> sang <strong>{{ $stockState($movement->physical_condition, $movement->use_state) }}</strong> tại {{ $movement->room_name }} / {{ $movement->location_name }}.</p>
                 <small>{{ \Illuminate\Support\Carbon::parse($movement->happened_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</small>
             </article>
         @endforeach
     @else
-        <p class="muted">Lập lịch chưa thay đổi tồn kho. Khi công việc bắt đầu, hệ thống chuyển số lượng đã phân công từ damaged/blocked sang damaged/maintenance.</p>
+        <p class="muted">Chưa có biến động tồn kho.</p>
     @endif
 </section>
 
@@ -106,7 +107,7 @@
         <article class="activity-entry">
             <div class="activity-heading">
                 <strong>{{ $activity->action_label }}</strong>
-                <span class="muted">{{ $activity->actor_name ?? 'Hệ thống' }} · {{ \Illuminate\Support\Carbon::parse($activity->happened_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</span>
+                <span class="activity-meta"><span>{{ $activity->actor_name ?? 'Hệ thống' }}</span><span>{{ \Illuminate\Support\Carbon::parse($activity->happened_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</span></span>
             </div>
             @if($activity->details)
                 <details>

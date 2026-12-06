@@ -6,10 +6,7 @@
 @section('title', 'Báo hỏng thiết bị')
 @section('content')
 <div class="heading">
-    <div>
-        <h1>Báo hỏng thiết bị</h1>
-        <p class="muted">Chọn thiết bị, số lượng bị hỏng và mô tả sự cố.</p>
-    </div>
+    <h1>Báo hỏng thiết bị</h1>
     <a class="button" href="{{ route($maintenanceRoutePrefix . 'index') }}">@include('partials.icon', ['name' => 'arrow-left'])<span>Quay lại danh sách</span></a>
 </div>
 
@@ -56,7 +53,7 @@
                     <optgroup label="Thiết bị tại kho">
                         @foreach($stockBalances as $balance)
                             <option value="stock:{{ $balance->id }}" data-source-type="stock" data-max="{{ (int) $balance->quantity }}" @selected($selectedSource === 'stock:'.$balance->id)>
-                                {{ $balance->equipment_code }} · {{ $balance->equipment_name }} — {{ $balance->room_name }} / {{ $balance->location_name }}
+                                {{ $balance->equipment_code }} - {{ $balance->equipment_name }} — {{ $balance->room_name }} / {{ $balance->location_name }}
                             </option>
                         @endforeach
                     </optgroup>
@@ -65,7 +62,7 @@
                     <optgroup label="Thiết bị đang mượn">
                         @foreach($handoverItems as $item)
                             <option value="handover:{{ $item->id }}" data-source-type="handover" data-max="{{ (int) $item->reportable_quantity }}" data-request-id="{{ $item->request_id }}" @selected($selectedSource === 'handover:'.$item->id)>
-                                {{ $item->equipment_code }} · {{ $item->equipment_name }} — Phiếu #{{ $item->request_id }}
+                                {{ $item->equipment_code }} - {{ $item->equipment_name }} — Phiếu #{{ $item->request_id }}
                             </option>
                         @endforeach
                     </optgroup>
@@ -74,7 +71,7 @@
                     <optgroup label="Thiết bị hỏng khi trả">
                         @foreach($returnItems as $item)
                             <option value="return:{{ $item->id }}" data-source-type="return" data-max="{{ (int) $item->reportable_quantity }}" data-request-id="{{ $item->request_id }}" @selected($selectedSource === 'return:'.$item->id)>
-                                {{ $item->equipment_code }} · {{ $item->equipment_name }} — Phiếu #{{ $item->request_id }}
+                                {{ $item->equipment_code }} - {{ $item->equipment_name }} — Phiếu #{{ $item->request_id }}
                             </option>
                         @endforeach
                     </optgroup>

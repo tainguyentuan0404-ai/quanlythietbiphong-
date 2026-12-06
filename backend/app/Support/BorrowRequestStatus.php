@@ -29,7 +29,7 @@ class BorrowRequestStatus
             return;
         }
         if ($borrowRequest->is_overdue && $borrowRequest->return_status === 'requested') {
-            $borrowRequest->status_label = 'Quá hạn · chờ tiếp nhận trả';
+            $borrowRequest->status_label = 'Quá hạn (chờ tiếp nhận trả)';
             $borrowRequest->badge_tone = 'overdue';
             return;
         }
@@ -40,7 +40,7 @@ class BorrowRequestStatus
         }
         if ($borrowRequest->return_status === 'requested') {
             $borrowRequest->status_label = $borrowRequest->return_requested_on_time
-                ? 'Chờ tiếp nhận trả · đã yêu cầu đúng hạn'
+                ? 'Chờ tiếp nhận trả (đúng hạn)'
                 : 'Chờ tiếp nhận trả thiết bị';
             $borrowRequest->badge_tone = 'returning';
             return;

@@ -855,7 +855,7 @@ class BorrowingController
                 $equipment = $resources['equipment_types'][(int) $item->equipment_type_id];
                 $location = $resources['locations'][(int) $item->source_location_id];
                 $room = $resources['rooms'][(int) $location->room_id];
-                $resourceLabel = $equipment->code.' · '.$equipment->name.' tại '.$room->name.' / '.$location->name;
+                $resourceLabel = $equipment->code.' - '.$equipment->name.' tại '.$room->name.' / '.$location->name;
                 $buckets = DB::table('stock_balances')
                     ->where('equipment_type_id', $item->equipment_type_id)
                     ->where('location_id', $item->source_location_id)
@@ -869,7 +869,7 @@ class BorrowingController
 
                 if (!$balance) {
                     throw ValidationException::withMessages([
-                        'items' => 'Thiết bị '.$resourceLabel.' không còn ở trạng thái tốt và sẵn sàng (good/ready), không thể bàn giao.',
+                        'items' => 'Thiết bị '.$resourceLabel.' không còn ở trạng thái tốt và sẵn sàng, không thể bàn giao.',
                     ]);
                 }
                 if ((int) $balance->quantity < (int) $item->quantity) {
@@ -2148,7 +2148,7 @@ class BorrowingController
             if (!$equipment) {
                 $errors[] = 'Không tìm thấy loại thiết bị mã '.$equipmentTypeId.' trong phiếu.';
             } elseif (!(bool) $equipment->is_active) {
-                $errors[] = 'Loại thiết bị '.$equipment->code.' · '.$equipment->name.' đã ngừng hoạt động.';
+                $errors[] = 'Loại thiết bị '.$equipment->code.' - '.$equipment->name.' đã ngừng hoạt động.';
             }
         }
         foreach ($locationIds as $locationId) {

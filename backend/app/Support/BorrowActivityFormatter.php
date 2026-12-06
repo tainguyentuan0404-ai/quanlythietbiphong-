@@ -166,7 +166,7 @@ class BorrowActivityFormatter
         ): object {
             $details = $activity->details;
             $activity->action_label = self::resolveActionLabel((string) $activity->action, $details);
-            $activity->summary_lines = self::buildSummaryLines(
+            $activity->summary_items = array_map(fn ($line) => (array) $line, self::buildSummaryLines(
                 (string) $activity->action,
                 $details,
                 $borrowRequest,
@@ -176,7 +176,8 @@ class BorrowActivityFormatter
                 $equipmentNames,
                 $locationNames,
                 $userNames
-            );
+            ));
+            $activity->summary_lines = array_map(fn ($parts) => implode(', ', $parts), $activity->summary_items);
 
             return $activity;
         });
@@ -249,7 +250,7 @@ class BorrowActivityFormatter
                     $parts[] = 'Duyệt '.((int) $entry['quantity']).' chiếc';
                 }
                 if ($parts !== []) {
-                    $lines[] = implode(' · ', $parts);
+                    $lines[] = $parts;
                 }
             }
         }
@@ -307,7 +308,7 @@ class BorrowActivityFormatter
                     $parts[] = 'Tình trạng: '.$condition;
                 }
                 if ($parts !== []) {
-                    $lines[] = implode(' · ', $parts);
+                    $lines[] = $parts;
                 }
             }
         }
@@ -363,7 +364,7 @@ class BorrowActivityFormatter
                 }
             }
             if ($quantities !== []) {
-                $parts[] = implode(' · ', $quantities);
+                $parts[] = implode(', ', $quantities);
             }
 
             if (isset($entry['destination_location_id']) && isset($locationNames[(int) $entry['destination_location_id']])) {
@@ -371,7 +372,7 @@ class BorrowActivityFormatter
             }
 
             if ($parts !== []) {
-                $lines[] = implode(' · ', $parts);
+                $lines[] = $parts;
             }
         }
 
@@ -422,7 +423,7 @@ class BorrowActivityFormatter
             }
         }
 
-        return $parts !== [] ? [implode(' · ', $parts)] : [];
+        return $parts !== [] ? [$parts] : [];
     }
 
     private static function formatVerifyReturn(array $details, array $returnItemsById): array
@@ -441,7 +442,7 @@ class BorrowActivityFormatter
             $parts[] = 'Xác nhận hỏng khi trả: '.((int) $details['confirmed_damaged_quantity']).' chiếc';
         }
 
-        return $parts !== [] ? [implode(' · ', $parts)] : [];
+        return $parts !== [] ? [$parts] : [];
     }
 
     private static function formatLossOpen(array $details, array $returnItemsById): array
@@ -457,7 +458,7 @@ class BorrowActivityFormatter
             $parts[] = 'Số lượng thất lạc: '.((int) $details['quantity']).' chiếc';
         }
 
-        return $parts !== [] ? [implode(' · ', $parts)] : [];
+        return $parts !== [] ? [$parts] : [];
     }
 
     private static function formatLossRecover(array $details, array $locationNames): array
@@ -479,7 +480,7 @@ class BorrowActivityFormatter
             $parts[] = 'Nhập về: '.$locationNames[(int) $details['destination_location_id']];
         }
 
-        return $parts !== [] ? [implode(' · ', $parts)] : [];
+        return $parts !== [] ? [$parts] : [];
     }
 
     private static function formatLossWriteOff(array $details): array
@@ -492,7 +493,7 @@ class BorrowActivityFormatter
             $parts[] = 'Tổng đã ghi giảm '.((int) $details['written_off_total']).' chiếc';
         }
 
-        return $parts !== [] ? [implode(' · ', $parts)] : [];
+        return $parts !== [] ? [$parts] : [];
     }
 
     private static function formatLossClose(array $details): array
@@ -505,7 +506,7 @@ class BorrowActivityFormatter
             $parts[] = 'Ghi giảm '.((int) $details['written_off_quantity']).' chiếc';
         }
 
-        return count($parts) > 1 ? [implode(' · ', $parts)] : [];
+        return count($parts) > 1 ? [$parts] : [];
     }
 
     private static function formatBasicRequest(array $details): array

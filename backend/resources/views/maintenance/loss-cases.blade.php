@@ -2,10 +2,7 @@
 @section('title', 'Hồ sơ thất lạc')
 @section('content')
 <div class="heading">
-    <div>
-        <h1>Theo dõi thiết bị thất lạc</h1>
-        <p class="muted">Cập nhật số lượng thu hồi hoặc ghi giảm; hồ sơ chỉ đóng khi toàn bộ số lượng đã được xử lý.</p>
-    </div>
+    <h1>Theo dõi thiết bị thất lạc</h1>
     <a class="button" href="{{ route('maintenance.index') }}">@include('partials.icon', ['name' => 'arrow-left'])<span>Quay lại bảo trì</span></a>
 </div>
 
@@ -59,14 +56,13 @@
                         <td><a href="{{ route('borrowing.show', $case->request_id) }}">Phiếu #{{ $case->request_id }}</a><small @class(['borrower-name-staff' => ($case->borrower_role_code ?? null) === 'staff'])>{{ $case->borrower_name }}</small></td>
                         <td class="num">{{ $case->quantity }}</td>
                         <td>
-                            Thu hồi {{ $case->recovered_quantity }} · Ghi giảm {{ $case->written_off_quantity }}
-                            <small>Còn {{ $case->quantity - $case->recovered_quantity - $case->written_off_quantity }}</small>
+                            <span class="metric-inline"><span class="metric-pair">Thu hồi <strong>{{ $case->recovered_quantity }}</strong></span><span class="metric-pair">Ghi giảm <strong>{{ $case->written_off_quantity }}</strong></span><span class="metric-pair">Còn <strong>{{ $case->quantity - $case->recovered_quantity - $case->written_off_quantity }}</strong></span></span>
                         </td>
                         <td><span class="tag status-tag">{{ $case->status === 'closed' ? 'Đã xử lý' : 'Đang xử lý' }}</span></td>
                         <td><a class="button" href="{{ route('maintenance.loss-cases.show', $case->id) }}">{{ $case->status === 'closed' ? 'Xem hồ sơ' : 'Xử lý hồ sơ' }}</a></td>
                     </tr>
                 @empty
-                    <tr><td colspan="7"><div class="empty-state"><strong>Chưa có hồ sơ thất lạc phù hợp</strong><span class="muted">Hồ sơ được tạo khi nhân viên xác nhận có thiết bị bị mất trong lần trả.</span></div></td></tr>
+                    <tr><td colspan="7"><div class="empty-state"><strong>Chưa có hồ sơ thất lạc phù hợp</strong></div></td></tr>
                 @endforelse
             </tbody>
         </table>

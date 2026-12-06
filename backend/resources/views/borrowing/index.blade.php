@@ -7,10 +7,7 @@
 @section('title', $canViewAll ? 'Mượn trả thiết bị' : 'Phiếu của tôi')
 @section('content')
 <div class="heading">
-    <div>
-        <h1>{{ $canViewAll ? 'Mượn trả thiết bị' : 'Phiếu của tôi' }}</h1>
-        <p class="muted">{{ $canViewAll ? 'Theo dõi yêu cầu mượn, thời hạn trả và thông tin bàn giao từ dữ liệu hệ thống.' : 'Theo dõi các phiếu mượn, thời hạn trả và yêu cầu trả thiết bị của tài khoản bạn.' }}</p>
-    </div>
+    <h1>{{ $canViewAll ? 'Mượn trả thiết bị' : 'Phiếu của tôi' }}</h1>
     <div class="filters">
         @unless($canViewAll)
             <a class="button" href="{{ route($maintenanceRoutePrefix . 'index') }}">@include('partials.icon', ['name' => 'exclamation-triangle'])<span>Báo hỏng thiết bị</span></a>
@@ -49,7 +46,6 @@
 <section class="panel">
     <div class="heading">
         <h2>Danh sách phiếu mượn thiết bị</h2>
-        @unless($canViewAll)<span class="muted">Chỉ hiển thị yêu cầu của tài khoản bạn.</span>@endunless
     </div>
     <form class="filters" method="get" action="{{ route($borrowingRoutePrefix . 'index') }}">
         <label>Tìm kiếm
@@ -106,8 +102,10 @@
                         @endif
                         <td>
                             @forelse($borrowRequest->items as $item)
-                                <span class="code">{{ $item->code }}</span> · {{ $item->name }}
-                                <small>{{ $item->quantity }} chiếc · {{ $item->room_name }} / {{ $item->location_name }}</small>
+                                <div class="entity-stack">
+                                    <span>{{ $item->name }}</span>
+                                    <span class="meta-strip"><span class="code">{{ $item->code }}</span><span>{{ $item->quantity }} chiếc</span><span>{{ $item->room_name }} / {{ $item->location_name }}</span></span>
+                                </div>
                             @empty
                                 <span class="muted">Chưa có dòng thiết bị</span>
                             @endforelse
@@ -123,7 +121,7 @@
                             @if($borrowRequest->is_overdue)
                                 <small><span class="tag tag-warn">Quá hạn {{ $borrowRequest->overdue_duration }}</span></small>
                             @elseif($borrowRequest->return_requested_on_time)
-                                <small><span class="tag tag-ok">Đã yêu cầu đúng hạn · chờ tiếp nhận</span></small>
+                                <small><span class="tag tag-ok">Đã yêu cầu đúng hạn (chờ tiếp nhận)</span></small>
                             @endif
                         </td>
                         <td>{{ ['teaching' => 'Dạy học', 'practice' => 'Thực hành'][$borrowRequest->purpose] ?? $borrowRequest->purpose }}</td>
@@ -148,7 +146,6 @@
                         <td colspan="{{ $canViewAll ? 8 : 7 }}">
                             <div class="empty-state">
                                 <strong>Chưa có phiếu mượn phù hợp</strong>
-                                <span class="muted">Danh sách sẽ hiển thị dữ liệu khi có yêu cầu mượn trong hệ thống.</span>
                             </div>
                         </td>
                     </tr>
@@ -195,8 +192,10 @@
                             <td>{{ $returnRequest->requester_name }}</td>
                             <td>
                                 @forelse($returnRequest->items as $item)
-                                    {{ $item->equipment_name }} · {{ $item->quantity }} chiếc
-                                    <small>{{ $item->location_name }}</small>
+                                    <div class="entity-stack">
+                                        <span>{{ $item->equipment_name }}</span>
+                                        <span class="meta-strip"><span>{{ $item->quantity }} chiếc</span><span>{{ $item->location_name }}</span></span>
+                                    </div>
                                 @empty
                                     <span class="muted">Không có chi tiết thiết bị</span>
                                 @endforelse

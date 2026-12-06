@@ -1,6 +1,9 @@
 @extends('layout')
 @section('title', 'Chi tiết hồ sơ thất lạc')
 @section('content')
+@php
+    $stockState = fn ($condition, $use) => (['good' => 'Tốt', 'damaged' => 'Hỏng', 'unknown' => 'Chưa rõ'][$condition] ?? 'Không rõ').', '.(['ready' => 'sẵn sàng', 'blocked' => 'chờ xử lý', 'maintenance' => 'đang bảo trì', 'retired' => 'thanh lý'][$use] ?? 'không rõ');
+@endphp
 <div class="heading">
     <div>
         <h1>Hồ sơ thất lạc #{{ $lossCase->id }}</h1>
@@ -12,7 +15,7 @@
 <section class="panel">
     <h2>Thông tin hồ sơ</h2>
     <div class="detail-grid">
-        <div><span class="detail-label">Thiết bị</span><strong><span class="code">{{ $lossCase->equipment_code }}</span> · {{ $lossCase->equipment_name }}</strong></div>
+        <div><span class="detail-label">Thiết bị</span><span class="entity-stack"><strong>{{ $lossCase->equipment_name }}</strong><span class="code">{{ $lossCase->equipment_code }}</span></span></div>
         <div><span class="detail-label">Phiếu mượn</span><strong><a href="{{ route('borrowing.show', $lossCase->request_id) }}">#{{ $lossCase->request_id }}</a></strong></div>
         <div><span class="detail-label">Người mượn</span><strong @class(['borrower-name-staff' => ($lossCase->borrower_role_code ?? null) === 'staff'])>{{ $lossCase->borrower_name }}</strong></div>
         <div><span class="detail-label">Dòng bàn giao</span><strong>#{{ $lossCase->handover_item_id }}</strong></div>
@@ -34,8 +37,8 @@
         @foreach($damageReports as $report)
             <article class="activity-entry">
                 <div class="activity-heading">
-                    <strong>Báo cáo #{{ $report->id }} · {{ $report->quantity }} chiếc · {{ $report->status }}</strong>
-                    <span class="muted">{{ $report->reporter_name }} · {{ \Illuminate\Support\Carbon::parse($report->reported_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</span>
+                    <span class="meta-strip"><strong>Báo cáo #{{ $report->id }}</strong><span>{{ $report->quantity }} chiếc</span><span class="tag status-tag">{{ ['open' => 'Chờ tiếp nhận', 'in_progress' => 'Đang xử lý', 'closed' => 'Đã xử lý'][$report->status] ?? $report->status }}</span></span>
+                    <span class="activity-meta"><span>{{ $report->reporter_name }}</span><span>{{ \Illuminate\Support\Carbon::parse($report->reported_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</span></span>
                 </div>
                 <p>{{ $report->description }}</p>
             </article>
@@ -56,7 +59,7 @@
                         <tr>
                             <td>{{ \Illuminate\Support\Carbon::parse($recovery->happened_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</td>
                             <td class="num">{{ $recovery->quantity }}</td>
-                            <td>{{ $recovery->physical_condition }} / {{ $recovery->use_state }}</td>
+                            <td>{{ $stockState($recovery->physical_condition, $recovery->use_state) }}</td>
                             <td>{{ $recovery->room_name }} / {{ $recovery->location_name }}</td>
                             <td>{{ $recovery->actor_name }}</td>
                         </tr>
@@ -71,7 +74,6 @@
     <form class="panel borrowing-form" method="post" action="{{ route('maintenance.loss-cases.resolve', $lossCase->id) }}" onsubmit="return confirm('Lưu số lượng thu hồi và ghi giảm mới cho hồ sơ này?')">
         @csrf
         <h2>Cập nhật tiến độ xử lý</h2>
-        <p class="hint">Nhập tổng số lượng lũy kế, không phải số phát sinh trong lần này. Không thể giảm số đã ghi nhận; tổng thu hồi và ghi giảm không được vượt {{ $lossCase->quantity }}.</p>
         @error('loss_case')<p class="field-error" role="alert">{{ $message }}</p>@enderror
         <div class="detail-grid">
             <label for="recovered-quantity">Tổng số lượng đã thu hồi
@@ -84,7 +86,6 @@
             </label>
         </div>
         <h3>Thông tin đợt thu hồi mới</h3>
-        <p class="hint">Chỉ cần chọn khi tổng số lượng thu hồi tăng. Thiết bị tốt vào nhóm good/ready; thiết bị hỏng vào nhóm damaged/blocked.</p>
         <div class="detail-grid">
             <label for="physical-condition">Tình trạng thiết bị thu hồi
                 <select id="physical-condition" name="physical_condition">
@@ -120,7 +121,7 @@
         <article class="activity-entry">
             <div class="activity-heading">
                 <strong>{{ $activity->action_label }}</strong>
-                <span class="muted">{{ $activity->actor_name ?? 'Hệ thống' }} · {{ \Illuminate\Support\Carbon::parse($activity->happened_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</span>
+                <span class="activity-meta"><span>{{ $activity->actor_name ?? 'Hệ thống' }}</span><span>{{ \Illuminate\Support\Carbon::parse($activity->happened_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</span></span>
             </div>
             @if($activity->details)
                 <ul class="activity-details">

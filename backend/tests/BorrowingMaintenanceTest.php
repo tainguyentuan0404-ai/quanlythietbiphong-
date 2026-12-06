@@ -502,7 +502,9 @@ class BorrowingMaintenanceTest extends TestCase
             ->assertSee('Xử lý trả thiết bị')
             ->assertSee('Thực hành')
             ->assertSee('Mục đích mượn: Thực hành')
-            ->assertDontSee('purpose: practice');
+            ->assertSee('class="activity-kv-list"', false)
+            ->assertDontSee('purpose: practice')
+            ->assertDontSee('·');
     }
 
     public function test_borrower_can_submit_multi_item_request_without_stock_decrement(): void
@@ -1072,8 +1074,8 @@ class BorrowingMaintenanceTest extends TestCase
     public function test_handover_rechecks_ready_stock_condition_and_quantity_after_approval(): void
     {
         $cases = [
-            ['physical_condition' => 'damaged', 'use_state' => 'blocked', 'quantity' => 1, 'message' => 'good/ready'],
-            ['physical_condition' => 'damaged', 'use_state' => 'maintenance', 'quantity' => 1, 'message' => 'good/ready'],
+            ['physical_condition' => 'damaged', 'use_state' => 'blocked', 'quantity' => 1, 'message' => 'trạng thái tốt và sẵn sàng'],
+            ['physical_condition' => 'damaged', 'use_state' => 'maintenance', 'quantity' => 1, 'message' => 'trạng thái tốt và sẵn sàng'],
             ['physical_condition' => 'good', 'use_state' => 'ready', 'quantity' => 0, 'message' => 'hiện còn: 0'],
         ];
 
@@ -2329,7 +2331,9 @@ class BorrowingMaintenanceTest extends TestCase
             ->get('/maintenance')
             ->assertOk()
             ->assertSee('Sự cố thiết bị kiểm thử')
-            ->assertSee('accepted')
+            ->assertSee('Đã nghiệm thu')
+            ->assertDontSee('accepted')
+            ->assertDontSee('·')
             ->assertSee('Thiết bị kiểm thử');
 
         $this->actingAs($this->borrower)
