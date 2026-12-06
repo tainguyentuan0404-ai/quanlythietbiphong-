@@ -211,6 +211,73 @@ class AccountTest extends TestCase
         $this->actingAs($staff)->get('/tai-khoan')->assertOk()->assertSee('Nhân viên phụ trách')->assertSee('staff.hoso');
     }
 
+    private function profileRequest(User $user, string $status, string $typeName, int $quantity, $submittedAt, $dueAt, ?User $reviewer = null): int
+    {
+        $code = 'TB-HS-'.$user->id.'-'.$status.'-'.$quantity;
+        $typeId = DB::table('equipment_types')->insertGetId(['code' => $code, 'name' => $typeName, 'qr_code' => $code]);
+        $id = DB::table('borrow_requests')->insertGetId([
+            'borrower_id' => $user->id,
+            'pickup_at' => $dueAt->copy()->subDay(),
+            'due_at' => $dueAt,
+            'purpose' => 'practice',
+            'purpose_confirmed_at' => $submittedAt,
+            'status' => $status,
+            'submitted_at' => $submittedAt,
+        ] + ($reviewer ? ['reviewed_by' => $reviewer->id, 'reviewed_at' => $submittedAt] : []));
+        $roomId = DB::table('rooms')->insertGetId(['code' => $code, 'name' => 'Phòng '.$code]);
+        $locationId = DB::table('locations')->insertGetId(['room_id' => $roomId, 'code' => 'A', 'name' => 'Tủ '.$code]);
+        DB::table('borrow_request_items')->insert(['request_id' => $id, 'equipment_type_id' => $typeId, 'source_location_id' => $locationId, 'quantity' => $quantity]);
+
+        return $id;
+    }
+
+    public function test_profile_shows_only_own_borrow_activity(): void
+    {
+        $student = $this->user('borrower', 'sv.hoatdong', 'dhsv94000010@gmail.com', 'Sinh Viên Hoạt Động');
+        $this->invite('dhsv94000010@gmail.com', 'DHSV94000010', 'student', $student);
+        DB::table('registration_invitations')->where('user_id', $student->id)->update(['used_at' => '2026-11-30 17:30:00']);
+        $other = $this->user('borrower', 'sv.hoatdong.khac', 'dhsv94000011@gmail.com');
+        $staff = $this->user('staff', 'staff.hoatdong', null, 'Nhân Viên Hoạt Động');
+        $now = now('UTC');
+
+        $this->profileRequest($student, 'submitted', 'Máy đo hồ sơ cũ nhất', 1, $now->copy()->subDays(5), $now->copy()->addDays(3));
+        $overdueId = $this->profileRequest($student, 'handed_over', 'Máy hiện sóng hồ sơ', 2, $now->copy()->subDays(4), $now->copy()->subHours(3), $staff);
+        $approvedId = $this->profileRequest($student, 'approved', 'Đồng hồ hồ sơ', 1, $now->copy()->subDays(3), $now->copy()->addDays(2), $staff);
+        $submittedId = $this->profileRequest($student, 'submitted', 'Cảm biến hồ sơ', 4, $now->copy()->subDays(2), $now->copy()->addDays(4));
+        $otherId = $this->profileRequest($other, 'submitted', 'Thiết bị người khác', 9, $now->copy()->subDay(), $now->copy()->addDays(2));
+
+        $response = $this->actingAs($student)->get('/tai-khoan')->assertOk();
+        self::assertSame(['active' => 1, 'pending' => 3, 'total' => 4, 'overdue' => 1], $response->viewData('borrowStats'));
+        self::assertSame([$submittedId, $approvedId, $overdueId], $response->viewData('recentRequests')->pluck('id')->all());
+        $response->assertSee('01/12/2026 00:30')
+            ->assertSee('Hoạt động mượn trả của tôi')
+            ->assertSee('Cảm biến hồ sơ × 4')
+            ->assertSee('Quá hạn')
+            ->assertSee('Đã duyệt, chờ nhận')
+            ->assertSee(route('borrowing.show', $submittedId), false)
+            ->assertSee(route('borrowing.create'), false)
+            ->assertSee('id="doi-mat-khau"', false)
+            ->assertSee('data-password-panel', false)
+            ->assertSee('data-password-toggle', false)
+            ->assertSee('/login.js', false)
+            ->assertDontSee('Máy đo hồ sơ cũ nhất')
+            ->assertDontSee('Thiết bị người khác')
+            ->assertDontSee('Phiếu #'.sprintf('%03d', $otherId))
+            ->assertDontSee('handed_over')
+            ->assertDontSee('·');
+
+        $this->actingAs($other)->get('/tai-khoan')->assertOk()->assertDontSee('Máy hiện sóng hồ sơ');
+
+        $staffRequest = $this->profileRequest($staff, 'submitted', 'Thiết bị của nhân viên', 1, $now->copy()->subHour(), $now->copy()->addDay());
+        $this->actingAs($staff)->get('/tai-khoan')->assertOk()
+            ->assertSee(route('personal.borrowing.show', $staffRequest), false)
+            ->assertSee(route('personal.borrowing.create'), false)
+            ->assertDontSee('Sinh Viên Hoạt Động');
+
+        $fresh = $this->user('borrower', 'sv.chuamuon', 'dhsv94000012@gmail.com');
+        $this->actingAs($fresh)->get('/tai-khoan')->assertOk()->assertSee('Bạn chưa có phiếu mượn nào.');
+    }
+
     public function test_user_changes_only_own_password(): void
     {
         $student = $this->user('borrower', 'sv.doimk', 'dhsv94000005@gmail.com');
