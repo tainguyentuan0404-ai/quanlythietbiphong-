@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\EquipmentStock;
+use App\Support\QrCodeSvg;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -263,6 +264,72 @@ class EquipmentController
             'receiptToken' => (string) Str::ulid(),
             'transferToken' => (string) Str::ulid(),
             'editToken' => $this->revision($equipment),
+            'qrSvg' => QrCodeSvg::render((string) $equipment->qr_code, 136),
+        ]);
+    }
+
+    public function printQr(Request $request)
+    {
+        abort_unless($request->user()->canManageEquipment(), 403);
+        $filter = $request->validate([
+            'equipment_type_id' => 'nullable|integer|min:1',
+            'q' => 'nullable|string|max:255',
+            'room' => 'nullable|integer|min:1',
+            'copies' => 'nullable|integer|min:1|max:24',
+        ], [
+            'copies.max' => 'Mỗi loại in tối đa 24 tem.',
+            'copies.min' => 'Số tem mỗi loại phải từ 1.',
+        ]);
+        $copies = (int) ($filter['copies'] ?? 1);
+        $types = DB::table('equipment_types as e')->orderBy('e.code');
+        if (isset($filter['equipment_type_id'])) {
+            $types->where('e.id', $filter['equipment_type_id']);
+        } else {
+            $types->where('e.is_active', true);
+            if (isset($filter['q'])) {
+                $types->where(function ($query) use ($filter) {
+                    $query->whereLike('e.name', '%'.$filter['q'].'%')->orWhereLike('e.code', '%'.$filter['q'].'%')
+                        ->orWhere('e.qr_code', $filter['q']);
+                });
+            }
+            if (isset($filter['room'])) {
+                $types->whereExists(function ($query) use ($filter) {
+                    $query->selectRaw('1')
+                        ->from('stock_balances as sb')
+                        ->join('locations as l', 'l.id', '=', 'sb.location_id')
+                        ->whereColumn('sb.equipment_type_id', 'e.id')
+                        ->where('sb.quantity', '>', 0)
+                        ->where('l.room_id', $filter['room']);
+                });
+            }
+        }
+        $types = $types->limit(200)->get(['e.id', 'e.code', 'e.name', 'e.qr_code']);
+        abort_if(isset($filter['equipment_type_id']) && $types->isEmpty(), 404);
+
+        $places = $types->isEmpty() ? collect() : DB::table('stock_balances as sb')
+            ->join('locations as l', 'l.id', '=', 'sb.location_id')
+            ->join('rooms as r', 'r.id', '=', 'l.room_id')
+            ->whereIn('sb.equipment_type_id', $types->pluck('id'))
+            ->when(isset($filter['room']), fn ($query) => $query->where('r.id', $filter['room']))
+            ->groupBy('sb.equipment_type_id', 'r.name', 'l.name')
+            ->orderByRaw('SUM(sb.quantity) DESC')
+            ->get(['sb.equipment_type_id', 'r.name as room', 'l.name as location'])
+            ->groupBy('equipment_type_id')
+            ->map(fn ($rows) => $rows->first()->room.' / '.$rows->first()->location);
+
+        $labels = [];
+        foreach ($types as $type) {
+            $svg = QrCodeSvg::render((string) $type->qr_code, 112, 'Tem QR '.$type->code);
+            for ($i = 0; $i < $copies; $i++) {
+                $labels[] = ['code' => $type->code, 'name' => $type->name, 'place' => $places->get($type->id), 'svg' => $svg];
+            }
+        }
+
+        return view('equipment.qr-print', [
+            'labels' => $labels,
+            'typeCount' => $types->count(),
+            'copies' => $copies,
+            'filter' => array_filter(['equipment_type_id' => $filter['equipment_type_id'] ?? null, 'q' => $filter['q'] ?? null, 'room' => $filter['room'] ?? null]),
         ]);
     }
 
