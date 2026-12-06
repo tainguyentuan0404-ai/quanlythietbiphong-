@@ -11,7 +11,16 @@
         <h1>Chi tiết phiếu mượn #{{ $borrowRequest->id }}</h1>
         <span class="tag status-tag {{ $borrowRequest->is_overdue ? 'tag-warn' : '' }}">{{ $borrowRequest->status_label }}</span>
     </div>
-    <a class="button" href="{{ route($borrowingRoutePrefix . 'index') }}">@include('partials.icon', ['name' => 'arrow-left'])<span>Quay lại danh sách</span></a>
+    <div class="heading-actions no-print">
+        @if($canEditRequest)
+            <a class="button" href="{{ route($borrowingRoutePrefix . 'edit', $borrowRequest->id) }}">@include('partials.icon', ['name' => 'pencil-square'])<span>Sửa phiếu</span></a>
+        @endif
+        @if($canRepeatRequest)
+            <a class="button" href="{{ route($borrowingRoutePrefix . 'create', ['from_request_id' => $borrowRequest->id]) }}">@include('partials.icon', ['name' => 'arrow-repeat'])<span>Mượn lại từ phiếu này</span></a>
+        @endif
+        <button type="button" data-print-report>@include('partials.icon', ['name' => 'printer'])<span>In phiếu</span></button>
+        <a class="button" href="{{ route($borrowingRoutePrefix . 'index') }}">@include('partials.icon', ['name' => 'arrow-left'])<span>Quay lại danh sách</span></a>
+    </div>
 </div>
 @if($borrowRequest->is_overdue)
     <p class="hint"><span class="tag tag-warn">Đã quá hạn {{ $borrowRequest->overdue_duration }}</span> · Chưa có xác nhận trả.</p>
@@ -24,7 +33,7 @@
     $rejectPanelOpen = $errors->has('rejection_reason') || old('rejection_reason') !== null;
 @endphp
 @if($canReview || $canCancel || $canHandover || $canRequestReturn || $canConfirmReturn || $canReportBorrowingDamage)
-    <section class="panel">
+    <section class="panel no-print">
         <h2>Thao tác phiếu</h2>
         <div class="request-action-bar">
             @if($canRequestReturn || $canReportBorrowingDamage || $canConfirmReturn || $canHandover || $canReview)
@@ -240,7 +249,20 @@
     </section>
 @endif
 
-<section class="panel">
+<div class="print-only borrow-sign">
+    <div class="report-sign">
+        <p>Người mượn</p>
+        <p class="report-sign-hint">Ký và ghi rõ họ tên</p>
+        <p class="report-sign-name">{{ $borrowRequest->borrower_name }}</p>
+    </div>
+    <div class="report-sign">
+        <p>Nhân viên phụ trách</p>
+        <p class="report-sign-hint">Ký và ghi rõ họ tên</p>
+        <p class="report-sign-name">{{ $borrowRequest->handed_by_name ?? $borrowRequest->reviewer_name ?? '' }}</p>
+    </div>
+</div>
+
+<section class="panel no-print">
     <h2 class="section-heading-with-icon">@include('partials.icon', ['name' => 'clock-history', 'size' => 18])<span>Lịch sử xử lý</span></h2>
     @forelse($activityLogs as $activity)
         <article class="activity-entry">
@@ -266,4 +288,5 @@
 @if($canReview)
     <script src="/borrowing-show.js" defer></script>
 @endif
+<script src="/print-report.js?v={{ filemtime(public_path('print-report.js')) }}" defer></script>
 @endsection

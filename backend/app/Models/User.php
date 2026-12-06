@@ -92,7 +92,7 @@ class User extends Authenticatable
             return true;
         }
 
-        if (preg_match('#^/borrowing/(\d+)(?:/return)?$#', $path, $matches) === 1) {
+        if (preg_match('#^/borrowing/(\d+)(?:/return|/edit)?$#', $path, $matches) === 1) {
             return DB::table('borrow_requests')
                 ->where('id', (int) $matches[1])
                 ->where('borrower_id', $this->id)
@@ -122,7 +122,11 @@ class User extends Authenticatable
             return true;
         }
 
-        if (preg_match('#^/muon-thiet-bi/phieu/(\d+)(?:/tra)?$#', $path, $matches) === 1) {
+        if (preg_match('#^/muon-thiet-bi/thiet-bi/\d+$#', $path) === 1) {
+            return true;
+        }
+
+        if (preg_match('#^/muon-thiet-bi/phieu/(\d+)(?:/tra|/sua)?$#', $path, $matches) === 1) {
             return DB::table('borrow_requests')
                 ->where('id', (int) $matches[1])
                 ->where('borrower_id', $this->id)

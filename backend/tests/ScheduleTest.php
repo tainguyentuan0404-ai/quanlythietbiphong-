@@ -176,7 +176,8 @@ class ScheduleTest extends TestCase
         self::assertSame(1, substr_count($html, 'class="schedule-grid"'));
         self::assertStringContainsString('07:30–09:00', $html);
         self::assertStringContainsString('Phòng học B', $html);
-        self::assertStringNotContainsString('Phòng lấy A', $html);
+        self::assertStringNotContainsString('<strong>Phòng lấy A</strong>', $html);
+        self::assertStringNotContainsString('· Phòng lấy A', $html);
         self::assertStringContainsString('Sinh Viên Lịch · DHSV95000001', $html);
         self::assertStringContainsString('Thực hành', $html);
     }
@@ -192,7 +193,8 @@ class ScheduleTest extends TestCase
         $range = ['from' => '2027-01-07', 'to' => '2027-01-12'];
 
         $html = $this->actingAs($this->staff)->get(route('schedule.index', $range))->assertOk()->getContent();
-        self::assertStringContainsString('Tuần 07/01 – 10/01/2027', $html);
+        self::assertStringContainsString('Tuần 07/01 – 09/01/2027', $html);
+        self::assertStringNotContainsString('Chủ nhật', $html);
         self::assertStringContainsString('Tuần 11/01 – 12/01/2027', $html);
         self::assertStringContainsString(route('borrowing.show', $practice), $html);
         self::assertStringContainsString(route('borrowing.show', $teaching), $html);
@@ -254,5 +256,45 @@ class ScheduleTest extends TestCase
 
         $this->actingAs($borrower)->get(route('schedule.index'))->assertForbidden();
         $this->get(route('borrower.home'))->assertOk()->assertDontSee(route('schedule.index'));
+    }
+
+    public function test_week_frame_is_monday_to_saturday_with_room_filter_and_summary(): void
+    {
+        $roomA = $this->room('Phòng lịch E');
+        $roomB = $this->room('Phòng lịch F');
+        $borrower = $this->user('borrower', 'Người Mượn Tóm Tắt', 'DHSV95000004');
+        $inA = $this->request($borrower, $roomA, '2027-03-02 07:00', '2027-03-02 09:00');
+        $line = $this->stock($roomA, 'Tủ E1', 'Máy đo tóm tắt');
+        DB::table('borrow_request_items')->insert(['request_id' => $inA, 'equipment_type_id' => $line['equipment_type_id'], 'source_location_id' => $line['source_location_id'], 'quantity' => 2]);
+        $inB = $this->request($borrower, $roomB, '2027-03-03 13:00', '2027-03-03 15:00');
+        $sunday = $this->request($borrower, $roomA, '2027-03-07 07:00', '2027-03-07 09:00');
+        $week = ['from' => '2027-03-01', 'to' => '2027-03-07'];
+
+        $html = $this->actingAs($this->staff)->get(route('schedule.index', $week))->assertOk()->getContent();
+        self::assertStringContainsString('Tuần 01/03 – 06/03/2027', $html);
+        self::assertStringContainsString('--days: 6;', $html);
+        self::assertStringContainsString('Thứ Bảy', $html);
+        self::assertStringNotContainsString('Chủ nhật', $html);
+        self::assertStringNotContainsString(route('borrowing.show', $sunday).'"', $html);
+        self::assertStringContainsString('class="schedule-pop"', $html);
+        self::assertStringContainsString('Phiếu #'.$inA, $html);
+        self::assertStringContainsString('2 Máy đo tóm tắt', $html);
+        self::assertStringContainsString('<option value="'.$roomB.'"', $html);
+
+        $html = $this->get(route('schedule.index', $week + ['room_id' => $roomA]))->getContent();
+        self::assertStringContainsString(route('borrowing.show', $inA).'"', $html);
+        self::assertStringNotContainsString(route('borrowing.show', $inB).'"', $html);
+        $this->get(route('schedule.index', $week + ['room_id' => 'abc']))->assertSessionHasErrors('room_id');
+
+        $html = $this->get(route('schedule.index', ['from' => '2027-04-05', 'to' => '2027-04-10']))->assertOk()->getContent();
+        self::assertStringContainsString('Chưa có lịch mượn thiết bị trong khoảng này', $html);
+        self::assertSame(1, substr_count($html, 'class="schedule-grid"'));
+        self::assertStringContainsString('--days: 6;', $html);
+
+        $this->from(route('schedule.index'))->get(route('schedule.index', ['from' => '2027-03-07', 'to' => '2027-03-07']))
+            ->assertSessionHasErrors('to');
+        $html = $this->get(route('schedule.index'))->assertOk()->getContent();
+        self::assertStringContainsString(now(self::TZ)->startOfWeek(Carbon::MONDAY)->addDays(5)->format('Y-m-d'), $html);
+        self::assertStringContainsString('--days: 6;', $html);
     }
 }

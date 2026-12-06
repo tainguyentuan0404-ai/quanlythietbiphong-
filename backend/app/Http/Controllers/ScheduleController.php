@@ -19,7 +19,10 @@ class ScheduleController
             'code' => ['nullable', 'string', 'max:32'],
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d'],
+            'room_id' => ['nullable', 'integer', 'min:1'],
         ], [
+            'room_id.integer' => 'Phòng sử dụng không hợp lệ.',
+            'room_id.min' => 'Phòng sử dụng không hợp lệ.',
             'from.date_format' => 'Từ ngày không đúng định dạng.',
             'to.date_format' => 'Đến ngày không đúng định dạng.',
             'code.max' => 'Mã người mượn tối đa 32 ký tự.',
@@ -27,13 +30,17 @@ class ScheduleController
 
         $today = now(self::TZ)->startOfDay();
         $from = isset($filter['from']) ? Carbon::createFromFormat('Y-m-d', $filter['from'], self::TZ)->startOfDay() : $today->copy()->startOfWeek(Carbon::MONDAY);
-        $to = isset($filter['to']) ? Carbon::createFromFormat('Y-m-d', $filter['to'], self::TZ)->startOfDay() : $from->copy()->endOfWeek(Carbon::SUNDAY)->startOfDay();
+        $to = isset($filter['to']) ? Carbon::createFromFormat('Y-m-d', $filter['to'], self::TZ)->startOfDay() : $from->copy()->startOfWeek(Carbon::MONDAY)->addDays(5);
         if ($to->lt($from)) {
             throw ValidationException::withMessages(['to' => 'Đến ngày không được trước Từ ngày.']);
         }
         if ($from->diffInDays($to) >= self::MAX_DAYS) {
             throw ValidationException::withMessages(['to' => 'Mỗi lần chỉ xem tối đa 12 tuần.']);
         }
+        if ($from->eq($to) && $from->dayOfWeekIso === 7) {
+            throw ValidationException::withMessages(['to' => 'Lịch chỉ hiện Thứ Hai đến Thứ Bảy. Chọn khoảng ngày có ít nhất một ngày trong tuần.']);
+        }
+        $roomId = isset($filter['room_id']) ? (int) $filter['room_id'] : null;
         $rangeStart = $from->copy();
         $rangeEnd = $to->copy()->addDay();
         $code = isset($filter['code']) ? strtoupper(trim($filter['code'])) : '';
@@ -71,14 +78,32 @@ class ScheduleController
         if ($code !== '') {
             $query->where('ri.school_code', $code);
         }
-        $sessions = $query->get()->map(function ($row) {
+        if ($roomId !== null) {
+            $query->where('br.usage_room_id', $roomId);
+        }
+        $rows = $query->get();
+        $itemsByRequest = $rows->isEmpty()
+            ? collect()
+            : DB::table('borrow_request_items as bri')
+                ->join('equipment_types as e', 'e.id', '=', 'bri.equipment_type_id')
+                ->whereIn('bri.request_id', $rows->pluck('id'))
+                ->orderBy('bri.id')
+                ->get(['bri.request_id', 'bri.quantity', 'e.name'])
+                ->groupBy('request_id');
+        $sessions = $rows->map(function ($row) use ($itemsByRequest) {
             $row->start = Carbon::parse($row->session_start_at, 'UTC')->tz(self::TZ);
             $row->end = Carbon::parse($row->session_end_at, 'UTC')->tz(self::TZ);
+            $row->items_summary = $itemsByRequest->get($row->id, collect())
+                ->map(fn ($item) => $item->quantity.' '.$item->name)
+                ->implode(', ');
             return $row;
         });
 
         $weeks = [];
         for ($day = $from->copy(); $day->lte($to); $day->addDay()) {
+            if ($day->dayOfWeekIso === 7) {
+                continue;
+            }
             $weekKey = $day->copy()->startOfWeek(Carbon::MONDAY)->format('Y-m-d');
             $dayStart = $day->copy();
             $dayEnd = $day->copy()->addDay();
@@ -131,6 +156,8 @@ class ScheduleController
             'from' => $from,
             'to' => $to,
             'code' => $code,
+            'rooms' => DB::table('rooms')->orderBy('name')->get(['id', 'name']),
+            'roomId' => $roomId,
             'purposeLabels' => ['teaching' => 'Dạy học', 'practice' => 'Thực hành'],
         ]);
     }
