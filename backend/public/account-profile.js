@@ -6,7 +6,9 @@
     const firstInput = panel.querySelector('input:not([type="hidden"])');
 
     const reveal = (focusTarget) => {
-        panel.open = true;
+        if ('open' in panel) {
+            panel.open = true;
+        }
         panel.scrollIntoView({ block: 'start' });
         if (focusTarget) {
             focusTarget.focus({ preventScroll: true });

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\BorrowRequestStatus;
 use App\Support\InvitationIssuer;
 use App\Support\RegistrationRevocation;
 use Illuminate\Http\Request;
@@ -97,8 +98,56 @@ class AccountController
         $group = $invitation
             ? self::TYPES[$invitation->account_type] ?? $invitation->account_type
             : ($user->canManageEquipment() ? 'Nhân viên phụ trách' : 'Người mượn');
+        $registeredAt = $invitation?->used_at
+            ? Carbon::parse($invitation->used_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i')
+            : null;
+        $borrowStats = null;
+        $recentRequests = collect();
+        if ($user->canAccessBorrowing()) {
+            $nowUtc = Carbon::now('UTC');
+            $requests = DB::table('borrow_requests as br')
+                ->leftJoin('handovers as h', 'h.request_id', '=', 'br.id')
+                ->leftJoin('return_records as rr', 'rr.handover_id', '=', 'h.id')
+                ->where('br.borrower_id', $user->id)
+                ->orderByDesc('br.submitted_at')
+                ->orderByDesc('br.id')
+                ->get(['br.id', 'br.status', 'br.due_at', 'rr.status as return_status', 'rr.requested_at as return_requested_at'])
+                ->each(fn ($row) => BorrowRequestStatus::apply($row, $nowUtc));
+            $borrowStats = [
+                'active' => $requests->where('status', 'handed_over')->where('return_status', '!=', 'confirmed')->count(),
+                'pending' => $requests->whereIn('status', ['submitted', 'approved'])->count(),
+                'total' => $requests->count(),
+                'overdue' => $requests->where('is_overdue', true)->count(),
+            ];
+            $recentRequests = $requests->take(3)->values();
+            $items = DB::table('borrow_request_items as bri')
+                ->join('equipment_types as et', 'et.id', '=', 'bri.equipment_type_id')
+                ->whereIn('bri.request_id', $recentRequests->pluck('id'))
+                ->orderBy('bri.id')
+                ->get(['bri.request_id', 'et.name', 'bri.quantity'])
+                ->groupBy('request_id');
+            $recentRequests->each(function ($row) use ($items) {
+                $lines = $items->get($row->id, collect());
+                $first = $lines->first();
+                $extra = $lines->count() - 1;
+                $row->items_summary = $first
+                    ? $first->name.' × '.((int) $first->quantity).($extra > 0 ? ' (+'.$extra.' loại khác)' : '')
+                    : null;
+                $row->due_display = Carbon::parse($row->due_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i');
+            });
+        }
+        $isStaff = $user->canManageEquipment();
 
-        return view('account.profile', ['user' => $user, 'invitation' => $invitation, 'group' => $group]);
+        return view('account.profile', [
+            'user' => $user,
+            'invitation' => $invitation,
+            'group' => $group,
+            'registeredAt' => $registeredAt,
+            'borrowStats' => $borrowStats,
+            'recentRequests' => $recentRequests,
+            'borrowingRoutePrefix' => $isStaff ? 'personal.borrowing.' : 'borrowing.',
+            'maintenanceRoutePrefix' => $isStaff ? 'personal.maintenance.' : 'maintenance.',
+        ]);
     }
 
     public function updatePassword(Request $request)

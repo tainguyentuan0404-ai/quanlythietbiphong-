@@ -87,14 +87,56 @@ class DashboardController
             ->orderBy('sort_at')
             ->orderBy('request_id')
             ->limit(5)
-            ->get()
-            ->map(function ($row) {
-                $row->time_display = Carbon::parse($row->sort_at, 'UTC')
-                    ->tz('Asia/Ho_Chi_Minh')
-                    ->format('d/m/Y H:i');
+            ->get();
 
-                return $row;
-            });
+        $nowUtc = Carbon::now('UTC');
+        $itemsByRequest = $pendingQueue->isEmpty()
+            ? collect()
+            : DB::table('borrow_request_items as bri')
+                ->join('equipment_types as et', 'et.id', '=', 'bri.equipment_type_id')
+                ->whereIn('bri.request_id', $pendingQueue->pluck('request_id')->unique())
+                ->orderBy('bri.id')
+                ->get(['bri.request_id', 'et.name', 'bri.quantity'])
+                ->groupBy('request_id');
+        $taskTones = ['Chờ duyệt' => 'approval', 'Chờ bàn giao' => 'handover', 'Chờ nhận trả' => 'return'];
+
+        $pendingQueue = $pendingQueue->map(function ($row) use ($itemsByRequest, $taskTones, $nowUtc) {
+            $sortAt = Carbon::parse($row->sort_at, 'UTC');
+            $row->time_display = $sortAt->copy()->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i');
+            $row->task_tone = $taskTones[$row->task_label] ?? 'approval';
+            $row->is_past_due = $row->task_label === 'Chờ bàn giao' && $sortAt->lt($nowUtc);
+            $items = $itemsByRequest->get($row->request_id, collect());
+            $first = $items->first();
+            $extra = $items->count() - 1;
+            $row->items_summary = $first
+                ? $first->name.' × '.((int) $first->quantity).($extra > 0 ? ' (+'.$extra.' loại khác)' : '')
+                : null;
+
+            return $row;
+        });
+
+        $balanceTotals = DB::table('stock_balances')
+            ->selectRaw("COALESCE(SUM(CASE WHEN physical_condition = 'good' AND use_state = 'ready' THEN quantity ELSE 0 END), 0) AS ready,
+                COALESCE(SUM(CASE WHEN use_state = 'maintenance' THEN quantity ELSE 0 END), 0) AS maintenance,
+                COALESCE(SUM(CASE WHEN physical_condition = 'damaged' AND use_state = 'blocked' THEN quantity ELSE 0 END), 0) AS damaged")
+            ->first();
+        $loanedCount = (int) DB::table('handover_items as hi')
+            ->leftJoin('return_records as rr', function ($join) {
+                $join->on('rr.handover_id', '=', 'hi.handover_id')->where('rr.status', 'confirmed');
+            })
+            ->whereNull('rr.id')
+            ->sum('hi.quantity');
+        $stockSegments = [
+            ['key' => 'ready', 'label' => 'Sẵn sàng', 'count' => (int) $balanceTotals->ready],
+            ['key' => 'loaned', 'label' => 'Đang mượn', 'count' => $loanedCount],
+            ['key' => 'maintenance', 'label' => 'Đang bảo trì', 'count' => (int) $balanceTotals->maintenance],
+            ['key' => 'damaged', 'label' => 'Hỏng chờ xử lý', 'count' => (int) $balanceTotals->damaged],
+        ];
+        $stockTotal = array_sum(array_column($stockSegments, 'count'));
+        foreach ($stockSegments as &$segment) {
+            $segment['percent'] = $stockTotal > 0 ? round($segment['count'] / $stockTotal * 100, 2) : 0;
+        }
+        unset($segment);
 
         $nowVn = Carbon::now('Asia/Ho_Chi_Minh');
         $monthStartUtc = $nowVn->copy()->startOfMonth()->utc()->format('Y-m-d H:i:s');
@@ -132,6 +174,7 @@ class DashboardController
             'pendingQueue' => $pendingQueue,
             'monthlyUsage' => $monthlyUsage,
             'monthLabel' => $nowVn->format('m/Y'),
+            'stockHealth' => ['total' => $stockTotal, 'segments' => $stockSegments],
         ]);
     }
 }
