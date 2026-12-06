@@ -19,63 +19,63 @@
             </div>
         @endif
     </div>
-    <div class="bp-profile-grid">
-        <div class="bp-profile-main">
-            <section class="bp-profile" aria-labelledby="profile-heading">
-                <div class="bp-profile-band">
-                    <span class="bp-avatar bp-profile-avatar" aria-hidden="true">{{ $user->initials() }}</span>
-                    <div class="bp-profile-ident">
-                        <h2 id="profile-heading">{{ $user->full_name }}</h2>
-                        <p class="bp-profile-meta"><span>{{ $group }}</span>@if($invitation && isset($codeLabels[$invitation->account_type]))<span>{{ $codeLabels[$invitation->account_type] }} {{ $invitation->school_code }}</span>@endif</p>
-                    </div>
-                    <span class="tag tag-ok bp-profile-state">Đang hoạt động</span>
-                </div>
-                <div class="bp-profile-body">
-                    <dl class="bp-profile-list">
-                        <div><dt>Gmail</dt><dd>{{ $user->email ?? '—' }}</dd></div>
-                        <div><dt>Tên đăng nhập</dt><dd>{{ $user->login }}</dd></div>
-                        @if($invitation)
-                            <div><dt>Mã trường</dt><dd>{{ $invitation->school_code }}</dd></div>
-                        @else
-                            <div><dt>Vai trò</dt><dd>{{ $group }}</dd></div>
-                        @endif
-                        <div><dt>Ngày kích hoạt</dt><dd>{{ $registeredAt ?? '—' }}</dd></div>
-                    </dl>
-                    <p class="bp-profile-note">Các thông tin trên do trường quản lý. Cần sửa, hãy liên hệ nhân viên phụ trách.</p>
-                </div>
-            </section>
-
-            @if($borrowStats !== null)
-                <section class="bp-profile-card bp-profile-activity" aria-labelledby="activity-heading">
-                    <div class="bp-profile-card-head">
-                        <h2 id="activity-heading">@include('partials.icon', ['name' => 'clock-history'])<span>Hoạt động mượn trả của tôi</span></h2>
-                        <a href="{{ route($borrowingRoutePrefix.'index') }}"><span>Xem tất cả</span>@include('partials.icon', ['name' => 'arrow-right', 'size' => 14])</a>
-                    </div>
-                    <dl class="bp-profile-stats">
-                        <div @class(['is-warn' => $borrowStats['overdue'] > 0])><dt>Đang mượn</dt><dd>{{ $borrowStats['active'] }}</dd></div>
-                        <div><dt>Chờ duyệt / chờ nhận</dt><dd>{{ $borrowStats['pending'] }}</dd></div>
-                        <div><dt>Tổng phiếu đã tạo</dt><dd>{{ $borrowStats['total'] }}</dd></div>
-                    </dl>
-                    @if($recentRequests->isEmpty())
-                        <p class="bp-profile-empty">Bạn chưa có phiếu mượn nào.</p>
-                    @else
-                        <ul class="bp-profile-requests">
-                            @foreach($recentRequests as $row)
-                                <li>
-                                    <div class="bp-req-head">
-                                        <a class="bp-req-title" href="{{ route($borrowingRoutePrefix.'show', $row->id) }}">Phiếu #{{ sprintf('%03d', $row->id) }}</a>
-                                        <span class="bp-status-badge is-{{ $row->badge_tone }}">{{ $row->status_label }}</span>
-                                    </div>
-                                    @if($row->items_summary)<span class="bp-profile-request-items">{{ $row->items_summary }}</span>@endif
-                                    <small>Hạn trả {{ $row->due_display }}</small>
-                                </li>
-                            @endforeach
-                        </ul>
-                    @endif
-                    <a class="bp-profile-card-foot" href="{{ route($maintenanceRoutePrefix.'reports.create') }}">@include('partials.icon', ['name' => 'exclamation-triangle'])<span>Báo hỏng thiết bị</span></a>
-                </section>
-            @endif
+    <section class="bp-profile" aria-labelledby="profile-heading">
+        <div class="bp-profile-band">
+            <span class="bp-avatar bp-profile-avatar" aria-hidden="true">{{ $user->initials() }}</span>
+            <div class="bp-profile-ident">
+                <h2 id="profile-heading">{{ $user->full_name }}</h2>
+                <p class="bp-profile-meta"><span>{{ $group }}</span>@if($invitation && isset($codeLabels[$invitation->account_type]))<span>{{ $codeLabels[$invitation->account_type] }} {{ $invitation->school_code }}</span>@endif</p>
+            </div>
+            <span class="tag tag-ok bp-profile-state">Đang hoạt động</span>
         </div>
+        <div class="bp-profile-body">
+            <dl class="bp-profile-list">
+                <div><dt>Gmail</dt><dd>{{ $user->email ?? '—' }}</dd></div>
+                <div><dt>Tên đăng nhập</dt><dd>{{ $user->login }}</dd></div>
+                @if($invitation)
+                    <div><dt>Mã trường</dt><dd>{{ $invitation->school_code }}</dd></div>
+                @else
+                    <div><dt>Vai trò</dt><dd>{{ $group }}</dd></div>
+                @endif
+                <div><dt>Ngày kích hoạt</dt><dd>{{ $registeredAt ?? '—' }}</dd></div>
+            </dl>
+            <p class="bp-profile-note">Các thông tin trên do trường quản lý. Cần sửa, hãy liên hệ nhân viên phụ trách.</p>
+        </div>
+    </section>
+
+    <div class="bp-profile-grid">
+        @if($borrowStats !== null)
+            <section class="bp-profile-card bp-profile-activity" aria-labelledby="activity-heading">
+                <div class="bp-profile-card-head">
+                    <h2 id="activity-heading">@include('partials.icon', ['name' => 'clock-history'])<span>Hoạt động mượn trả của tôi</span></h2>
+                    <a href="{{ route($borrowingRoutePrefix.'index') }}"><span>Xem tất cả</span>@include('partials.icon', ['name' => 'arrow-right', 'size' => 14])</a>
+                </div>
+                <dl class="bp-profile-stats">
+                    <div @class(['is-warn' => $borrowStats['overdue'] > 0])><dt>Đang mượn</dt><dd>{{ $borrowStats['active'] }}</dd></div>
+                    <div><dt>Chờ duyệt / chờ nhận</dt><dd>{{ $borrowStats['pending'] }}</dd></div>
+                    <div><dt>Tổng phiếu đã tạo</dt><dd>{{ $borrowStats['total'] }}</dd></div>
+                </dl>
+                @if($recentRequests->isEmpty())
+                    <p class="bp-profile-empty">Bạn chưa có phiếu mượn nào.</p>
+                @else
+                    <ul class="bp-profile-requests">
+                        @foreach($recentRequests as $row)
+                            <li>
+                                <a class="bp-profile-request" href="{{ route($borrowingRoutePrefix.'show', $row->id) }}">
+                                    <span class="bp-profile-request-main">
+                                        <span class="bp-profile-request-id">Phiếu #{{ sprintf('%03d', $row->id) }}</span>
+                                        @if($row->items_summary)<span class="bp-profile-request-items">{{ $row->items_summary }}</span>@endif
+                                        <small>Hạn trả {{ $row->due_display }}</small>
+                                    </span>
+                                    <span class="bp-status-badge is-{{ $row->badge_tone }}">{{ $row->status_label }}</span>
+                                </a>
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
+                <a class="bp-profile-card-foot" href="{{ route($maintenanceRoutePrefix.'reports.create') }}">@include('partials.icon', ['name' => 'exclamation-triangle'])<span>Báo hỏng thiết bị</span></a>
+            </section>
+        @endif
 
         <section class="bp-profile-card bp-password-card" id="doi-mat-khau" data-password-panel aria-labelledby="password-heading">
             <h2 id="password-heading">@include('partials.icon', ['name' => 'key'])<span>Đổi mật khẩu</span></h2>
