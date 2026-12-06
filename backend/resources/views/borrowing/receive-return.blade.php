@@ -2,10 +2,7 @@
 @section('title', 'Tiếp nhận trả thiết bị')
 @section('content')
 <div class="heading">
-    <div>
-        <h1>Tiếp nhận trả · Phiếu #{{ $returnRequest->id }}</h1>
-        <p class="muted">Đối chiếu từng dòng với số đã bàn giao. Chỉ thiết bị thực tế nhận lại mới được cộng vào kho.</p>
-    </div>
+    <h1>Tiếp nhận trả phiếu #{{ $returnRequest->id }}</h1>
     <a class="button" href="{{ route('borrowing.show', $returnRequest->id) }}">@include('partials.icon', ['name' => 'arrow-left'])<span>Quay lại phiếu</span></a>
 </div>
 
@@ -22,12 +19,11 @@
 <form class="panel borrowing-form" method="post" action="{{ route('borrowing.return.receive.store', $returnRequest->id) }}" onsubmit="return confirm('Xác nhận số lượng tốt, hỏng, mất và cập nhật tồn kho?')">
     @csrf
     <h2>Kiểm tra thiết bị đã bàn giao</h2>
-    <p class="hint">Tổng số lượng tốt + hỏng + mất phải bằng số đã bàn giao. Chọn vị trí nhận lại nếu có thiết bị tốt hoặc hỏng; thiết bị bị mất không được cộng vào tồn kho.</p>
     @foreach($items as $index => $item)
         <section class="panel borrowing-item-row">
             <input type="hidden" name="items[{{ $index }}][handover_item_id]" value="{{ $item->handover_item_id }}">
             <div class="detail-grid">
-                <div><span class="detail-label">Thiết bị</span><strong><span class="code">{{ $item->code }}</span> · {{ $item->equipment_name }}</strong></div>
+                <div><span class="detail-label">Thiết bị</span><span class="entity-stack"><strong>{{ $item->equipment_name }}</strong><span class="code">{{ $item->code }}</span></span></div>
                 <div><span class="detail-label">Phòng / vị trí lúc giao</span><strong>{{ $item->room_name }} / {{ $item->location_name }}</strong></div>
                 <div><span class="detail-label">Số lượng đã bàn giao</span><strong>{{ $item->quantity }}</strong></div>
                 <div><span class="detail-label">Tình trạng lúc giao</span><strong>{{ $item->condition_at_handover }}</strong></div>

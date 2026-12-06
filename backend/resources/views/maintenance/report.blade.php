@@ -24,7 +24,7 @@
 <section class="panel">
     <h2>Thông tin báo cáo</h2>
     <div class="detail-grid">
-        <div><span class="detail-label">Thiết bị</span><strong><span class="code">{{ $report->equipment_code }}</span> · {{ $report->equipment_name }}</strong></div>
+        <div><span class="detail-label">Thiết bị</span><span class="entity-stack"><strong>{{ $report->equipment_name }}</strong><span class="code">{{ $report->equipment_code }}</span></span></div>
         <div><span class="detail-label">Số lượng hỏng được báo</span><strong>{{ $report->quantity }}</strong></div>
         <div><span class="detail-label">Người báo</span><strong>{{ $report->reporter_name }}</strong></div>
         <div><span class="detail-label">Thời điểm báo</span><strong>{{ \Illuminate\Support\Carbon::parse($report->reported_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</strong></div>
@@ -65,15 +65,13 @@
                     @else
                         Công việc #{{ $job->id }}
                     @endif
-                    · {{ ['scheduled' => 'Đã lập lịch', 'in_progress' => 'Đang bảo trì', 'accepted' => 'Đã nghiệm thu'][$job->status] ?? $job->status }}
+                    <span class="tag status-tag">{{ ['scheduled' => 'Đã lập lịch', 'in_progress' => 'Đang bảo trì', 'accepted' => 'Đã nghiệm thu'][$job->status] ?? $job->status }}</span>
                 </strong>
                 <span class="muted">Kỹ thuật viên: {{ $job->technician_name ?? 'Chưa phân công' }}</span>
             </div>
-            <p>Số lượng {{ $job->quantity }} · Đã sửa {{ $job->repaired_quantity }} · Còn hỏng {{ $job->damaged_quantity }} · Thanh lý {{ $job->retired_quantity }}</p>
+            <p class="metric-inline"><span class="metric-pair">Số lượng <strong>{{ $job->quantity }}</strong></span><span class="metric-pair">Đã sửa <strong>{{ $job->repaired_quantity }}</strong></span><span class="metric-pair">Còn hỏng <strong>{{ $job->damaged_quantity }}</strong></span><span class="metric-pair">Thanh lý <strong>{{ $job->retired_quantity }}</strong></span></p>
             @if($job->room_name || $job->location_name)
                 <small>Vị trí đang phân công: {{ $job->room_name ?? '—' }} / {{ $job->location_name ?? '—' }}</small>
-            @elseif($report->handover_item_id && !$report->return_item_id)
-                <small class="muted">Thiết bị chưa được xác nhận trả; tồn kho chưa chuyển sang trạng thái bảo trì.</small>
             @endif
             @if($job->planned_at)
                 <small>Dự kiến: {{ \Illuminate\Support\Carbon::parse($job->planned_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</small>
@@ -96,7 +94,7 @@
         <article class="activity-entry">
             <div class="activity-heading">
                 <strong>{{ $activity->action_label }}</strong>
-                <span class="muted">{{ $activity->actor_name ?? 'Hệ thống' }} · {{ \Illuminate\Support\Carbon::parse($activity->happened_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</span>
+                <span class="activity-meta"><span>{{ $activity->actor_name ?? 'Hệ thống' }}</span><span>{{ \Illuminate\Support\Carbon::parse($activity->happened_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</span></span>
             </div>
             @if($activity->details)
                 <details>

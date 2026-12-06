@@ -249,7 +249,9 @@ nav details + .nav-label { margin-top: 18px; }
 .purpose-confirmation input { margin: 0; }
 .borrowing-form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
 .detail-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.detail-grid > div { min-width: 0; }
+.detail-grid > * { min-width: 0; }
+.detail-grid > label { grid-template-columns: minmax(0, 1fr); }
+.detail-grid select { width: 100%; min-width: 0; }
 .detail-label { display: block; margin-bottom: 3px; color: #516074; font-size: 13px; }
 .detail-reason { margin: 14px 0 0; padding: 12px 14px; background: #fdf3f2; border: 1px solid #ecc6c2; border-left: 3px solid #a13d32; border-radius: 8px; overflow-wrap: anywhere; line-height: 1.5; }
 .activity-entry { padding: 14px 0; border-top: 1px solid #e6ecf2; }
@@ -359,7 +361,7 @@ nav details + .nav-label { margin-top: 18px; }
     .return-submit-button { width: fit-content; min-height: 44px; }
     .equipment-location-qty-row { grid-template-columns: 1fr; }
     .equipment-modal-card { padding: 16px; }
-    .borrowing-item-row, .detail-grid { grid-template-columns: 1fr; }
+    .borrowing-item-row, .detail-grid { grid-template-columns: minmax(0, 1fr); }
     .borrowing-item-row { gap: 12px; padding: 14px; }
     .borrowing-field-equipment { order: 1; }
     .borrowing-field-location { order: 2; }

@@ -6,10 +6,7 @@
 @section('title', 'Yêu cầu trả thiết bị')
 @section('content')
 <div class="heading">
-    <div>
-        <h1>Yêu cầu trả thiết bị · Phiếu #{{ $borrowRequest->id }}</h1>
-        <p class="muted">Yêu cầu này sẽ chuyển đến nhân viên tiếp nhận. Kho chưa được cập nhật cho đến khi trả được xác nhận.</p>
-    </div>
+    <h1>Yêu cầu trả phiếu #{{ $borrowRequest->id }}</h1>
     <a class="button" href="{{ route($borrowingRoutePrefix . 'show', $borrowRequest->id) }}">@include('partials.icon', ['name' => 'arrow-left'])<span>Quay lại phiếu</span></a>
 </div>
 

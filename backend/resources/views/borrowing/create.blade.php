@@ -12,9 +12,6 @@
 <div class="heading">
     <div>
         <h1>{{ $editing ? 'Sửa phiếu mượn #'.$editing->id : 'Đăng ký mượn thiết bị' }}</h1>
-        @unless($editing)
-            <p class="muted">Chọn thiết bị, vị trí lấy và số lượng. Tồn kho chỉ được kiểm tra, không bị trừ khi gửi phiếu.</p>
-        @endunless
     </div>
     <a class="button" href="{{ $backUrl }}">@include('partials.icon', ['name' => 'arrow-left'])<span>{{ $editing ? 'Quay lại phiếu' : 'Quay lại danh sách' }}</span></a>
 </div>
@@ -60,13 +57,9 @@
             <input type="datetime-local" name="session_end_at" value="{{ $field('session_end_at') }}" required>
         </label>
     </div>
-    <p class="muted borrowing-session-hint">Phòng sử dụng là nơi diễn ra tiết học, có thể khác phòng lấy thiết bị. Giờ tiết phải nằm trong khoảng từ lúc nhận đến lúc dự kiến trả.</p>
 
     <div class="heading borrowing-items-heading">
-        <div>
-            <h2>Thiết bị cần mượn</h2>
-            <p class="muted">Có thể thêm nhiều loại thiết bị. Để trống cả loại và vị trí để bỏ qua dòng thừa.</p>
-        </div>
+        <h2>Thiết bị cần mượn</h2>
         <button class="button" type="button" id="add-borrow-item">@include('partials.icon', ['name' => 'plus-lg'])<span>Thêm thiết bị</span></button>
     </div>
 
@@ -77,7 +70,7 @@
                 <select class="equipment-choice" name="items[__INDEX__][equipment_type_id]">
                     <option value="">Chọn thiết bị</option>
                     @foreach($equipmentTypes as $equipment)
-                        <option value="{{ $equipment->id }}">{{ $equipment->code }} · {{ $equipment->name }}</option>
+                        <option value="{{ $equipment->id }}">{{ $equipment->code }} - {{ $equipment->name }}</option>
                     @endforeach
                 </select>
                 <span class="field-error" data-field-error="equipment_type_id" hidden></span>
@@ -97,7 +90,7 @@
                 <input class="quantity-choice" type="number" name="items[__INDEX__][quantity]" min="1" step="1" value="1">
                 <span class="field-error" data-field-error="quantity" hidden></span>
             </label>
-            <small class="available-count" aria-live="polite">Chọn thiết bị và vị trí để xem số lượng sẵn sàng.</small>
+            <small class="available-count" aria-live="polite" hidden></small>
         </div>
     </template>
 
@@ -153,9 +146,9 @@
             option.textContent = `${label} — Sẵn sàng: ${optionCount}`;
         });
 
-        row.querySelector('.available-count').textContent = equipmentId && locationId
-            ? `Tại vị trí đã chọn còn ${count} chiếc sẵn sàng.`
-            : 'Chọn thiết bị và vị trí để xem số lượng sẵn sàng.';
+        const availableCount = row.querySelector('.available-count');
+        availableCount.hidden = !(equipmentId && locationId);
+        availableCount.textContent = availableCount.hidden ? '' : `Tại vị trí đã chọn còn ${count} chiếc sẵn sàng.`;
     }
 
     function isEmptyRow(row) {

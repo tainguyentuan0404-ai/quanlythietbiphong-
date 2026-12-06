@@ -7,10 +7,7 @@
 @section('title', 'Báo hỏng & Bảo trì')
 @section('content')
 <div class="heading">
-    <div>
-        <h1>Báo hỏng &amp; Bảo trì</h1>
-        <p class="muted">Theo dõi báo cáo sự cố và kết quả công việc bảo trì đã được ghi nhận.</p>
-    </div>
+    <h1>Báo hỏng &amp; Bảo trì</h1>
     <div class="filters">
         @if($canManage)
             <a class="button" href="{{ route('maintenance.jobs.index') }}">@include('partials.icon', ['name' => 'wrench-adjustable'])<span>Lịch công việc bảo trì</span></a>
@@ -80,8 +77,10 @@
                     <tr>
                         <td><a class="code" href="{{ route($maintenanceRoutePrefix . 'reports.show', $report->id) }}">#{{ $report->id }}</a></td>
                         <td>
-                            <span class="code">{{ $report->equipment_code }}</span>
-                            <small>{{ $report->equipment_name }} · {{ $report->quantity }} chiếc</small>
+                            <div class="entity-stack">
+                                <span>{{ $report->equipment_name }}</span>
+                                <span class="meta-strip"><span class="code">{{ $report->equipment_code }}</span><span>{{ $report->quantity }} chiếc</span></span>
+                            </div>
                         </td>
                         <td>
                             {{ $report->reporter_name }}
@@ -91,12 +90,12 @@
                             @if($report->handover_item_id)
                                 Dòng bàn giao #{{ $report->handover_item_id }}
                                 @if($report->request_id)
-                                    <small><a href="{{ route($canManage ? 'borrowing.show' : $borrowingRoutePrefix . 'show', $report->request_id) }}">Phiếu #{{ $report->request_id }}</a> · <span @class(['borrower-name-staff' => ($report->borrower_role_code ?? null) === 'staff'])>{{ $report->borrower_name }}</span></small>
+                                    <small class="meta-strip"><a href="{{ route($canManage ? 'borrowing.show' : $borrowingRoutePrefix . 'show', $report->request_id) }}">Phiếu #{{ $report->request_id }}</a><span @class(['borrower-name-staff' => ($report->borrower_role_code ?? null) === 'staff'])>{{ $report->borrower_name }}</span></small>
                                 @endif
                             @elseif($report->return_item_id)
                                 Dòng trả #{{ $report->return_item_id }}
                                 @if($report->request_id)
-                                    <small><a href="{{ route($canManage ? 'borrowing.show' : $borrowingRoutePrefix . 'show', $report->request_id) }}">Phiếu #{{ $report->request_id }}</a> · <span @class(['borrower-name-staff' => ($report->borrower_role_code ?? null) === 'staff'])>{{ $report->borrower_name }}</span></small>
+                                    <small class="meta-strip"><a href="{{ route($canManage ? 'borrowing.show' : $borrowingRoutePrefix . 'show', $report->request_id) }}">Phiếu #{{ $report->request_id }}</a><span @class(['borrower-name-staff' => ($report->borrower_role_code ?? null) === 'staff'])>{{ $report->borrower_name }}</span></small>
                                 @endif
                                 @if($report->location_name)
                                     <small>{{ $report->room_name }} / {{ $report->location_name }}</small>
@@ -111,9 +110,9 @@
                         <td>
                             @if($report->maintenance_job_id)
                                 @if($canManage)
-                                    <a href="{{ route('maintenance.jobs.show', $report->maintenance_job_id) }}">#{{ $report->maintenance_job_id }}</a> · {{ $report->job_status }}
+                                    <span class="meta-strip"><a href="{{ route('maintenance.jobs.show', $report->maintenance_job_id) }}">#{{ $report->maintenance_job_id }}</a><span class="tag status-tag">{{ ['scheduled' => 'Đã lập lịch', 'in_progress' => 'Đang bảo trì', 'accepted' => 'Đã nghiệm thu'][$report->job_status] ?? $report->job_status }}</span></span>
                                 @else
-                                    #{{ $report->maintenance_job_id }} · {{ $report->job_status }}
+                                    <span class="meta-strip"><span>#{{ $report->maintenance_job_id }}</span><span class="tag status-tag">{{ ['scheduled' => 'Đã lập lịch', 'in_progress' => 'Đang bảo trì', 'accepted' => 'Đã nghiệm thu'][$report->job_status] ?? $report->job_status }}</span></span>
                                 @endif
                                 <small>Kỹ thuật viên: {{ $report->technician_name ?? 'Chưa phân công' }}</small>
                                 @if($report->started_at)
@@ -133,7 +132,6 @@
                         <td colspan="7">
                             <div class="empty-state">
                                 <strong>Chưa có báo cáo hỏng hoặc bảo trì phù hợp</strong>
-                                <span class="muted">Danh sách sẽ hiển thị dữ liệu khi có sự cố được ghi nhận trong hệ thống.</span>
                             </div>
                         </td>
                     </tr>

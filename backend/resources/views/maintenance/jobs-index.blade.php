@@ -2,10 +2,7 @@
 @section('title', 'Lịch công việc bảo trì')
 @section('content')
 <div class="heading">
-    <div>
-        <h1>Lịch công việc bảo trì</h1>
-        <p class="muted">Theo dõi công việc đã lập lịch và số lượng thiết bị đang được bảo trì.</p>
-    </div>
+    <h1>Lịch công việc bảo trì</h1>
     <a class="button" href="{{ route('maintenance.index') }}">@include('partials.icon', ['name' => 'arrow-left'])<span>Quay lại báo cáo hư hỏng</span></a>
 </div>
 
@@ -33,7 +30,7 @@
             <select name="status">
                 <option value="">Tất cả trạng thái</option>
                 @foreach($statuses as $status)
-                    <option value="{{ $status }}" @selected(($filters['status'] ?? '') === $status)>{{ $status }}</option>
+                    <option value="{{ $status }}" @selected(($filters['status'] ?? '') === $status)>{{ ['scheduled' => 'Đã lập lịch', 'in_progress' => 'Đang bảo trì', 'accepted' => 'Đã nghiệm thu'][$status] ?? $status }}</option>
                 @endforeach
             </select>
         </label>
@@ -63,7 +60,7 @@
                         <td><a class="code" href="{{ route('maintenance.jobs.show', $job->id) }}">#{{ $job->id }}</a></td>
                         <td>
                             <a href="{{ route('maintenance.reports.show', $job->damage_report_id) }}">Báo cáo #{{ $job->damage_report_id }}</a>
-                            <small><span class="code">{{ $job->equipment_code }}</span> · {{ $job->equipment_name }}</small>
+                            <small class="meta-strip"><span class="code">{{ $job->equipment_code }}</span><span>{{ $job->equipment_name }}</span></small>
                             <small>{{ $job->report_description }}</small>
                         </td>
                         <td class="num">{{ $job->quantity }} / {{ $job->report_quantity }}</td>
@@ -81,7 +78,6 @@
                         <td>
                             @if($job->room_name || $job->location_name)
                                 {{ $job->room_name ?? '—' }} / {{ $job->location_name ?? '—' }}
-                                <small>{{ $job->status === 'in_progress' ? 'Đang ở nhóm maintenance' : 'Chưa chuyển tồn kho khi mới lập lịch' }}</small>
                             @else
                                 <span class="muted">Chờ thiết bị được trả về</span>
                             @endif
@@ -93,7 +89,6 @@
                         <td colspan="8">
                             <div class="empty-state">
                                 <strong>Chưa có công việc bảo trì</strong>
-                                <span class="muted">Công việc sẽ xuất hiện sau khi nhân viên tiếp nhận báo cáo và lập lịch.</span>
                             </div>
                         </td>
                     </tr>

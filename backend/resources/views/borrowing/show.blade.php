@@ -23,9 +23,9 @@
     </div>
 </div>
 @if($borrowRequest->is_overdue)
-    <p class="hint"><span class="tag tag-warn">Đã quá hạn {{ $borrowRequest->overdue_duration }}</span> · Chưa có xác nhận trả.</p>
+    <p class="meta-strip"><span class="tag tag-warn">Đã quá hạn {{ $borrowRequest->overdue_duration }}</span><span>Chưa có xác nhận trả.</span></p>
 @elseif($borrowRequest->return_requested_on_time)
-    <p class="hint"><span class="tag tag-ok">Yêu cầu trả đã gửi đúng hạn</span> · Đang chờ nhân viên tiếp nhận; chưa tính quá hạn.</p>
+    <p class="meta-strip"><span class="tag tag-ok">Yêu cầu trả đã gửi đúng hạn</span><span>Đang chờ nhân viên tiếp nhận, chưa tính quá hạn.</span></p>
 @endif
 
 @php
@@ -166,7 +166,7 @@
                 <tbody>
                     @forelse($handoverItems as $item)
                         <tr>
-                            <td><span class="code">{{ $item->code }}</span> · {{ $item->equipment_name }}</td>
+                            <td><div class="entity-stack"><span>{{ $item->equipment_name }}</span><span class="code">{{ $item->code }}</span></div></td>
                             <td>{{ $item->room_name }} / {{ $item->location_name }}</td>
                             <td class="num">{{ $item->quantity }}</td>
                             <td>{{ $item->condition_at_handover }}</td>
@@ -206,7 +206,7 @@
                 <tbody>
                     @forelse($returnItems as $item)
                         <tr>
-                            <td><span class="code">{{ $item->code }}</span> · {{ $item->equipment_name }}</td>
+                            <td><div class="entity-stack"><span>{{ $item->equipment_name }}</span><span class="code">{{ $item->code }}</span></div></td>
                             <td class="num">{{ $item->good_quantity }}</td>
                             <td class="num">{{ $item->damaged_quantity }}</td>
                             <td class="num">{{ $item->missing_quantity }}</td>
@@ -219,8 +219,8 @@
                             </td>
                             <td>
                                 @forelse($item->damage_reports as $report)
-                                    <strong>#{{ $report->id }} · {{ $report->quantity }} chiếc · {{ $report->status }}</strong>
-                                    <small>Người báo: {{ $report->reporter_name }} · {{ \Illuminate\Support\Carbon::parse($report->reported_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</small>
+                                    <div class="meta-strip"><strong>#{{ $report->id }}</strong><span>{{ $report->quantity }} chiếc</span><span class="tag status-tag">{{ ['open' => 'Mới báo', 'in_progress' => 'Đang xử lý', 'closed' => 'Đã xử lý'][$report->status] ?? $report->status }}</span></div>
+                                    <div class="activity-meta"><span>Người báo: {{ $report->reporter_name }}</span><span>{{ \Illuminate\Support\Carbon::parse($report->reported_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</span></div>
                                     <small>{{ $report->description }}</small>
                                 @empty
                                     <span class="muted">{{ (int) $item->damaged_quantity > 0 ? 'Chưa có báo cáo hỏng' : '—' }}</span>
@@ -233,8 +233,8 @@
                                     @else
                                         Hồ sơ #{{ $item->loss_case_id }}
                                     @endif
-                                    <small>Trạng thái: {{ $item->loss_status }}</small>
-                                    <small>Thu hồi {{ $item->loss_recovered_quantity }} / {{ $item->loss_quantity }} · Ghi giảm {{ $item->loss_written_off_quantity }} · Còn {{ $item->loss_quantity - $item->loss_recovered_quantity - $item->loss_written_off_quantity }}</small>
+                                    <small>Trạng thái: {{ ['open' => 'Đang xử lý', 'closed' => 'Đã xử lý'][$item->loss_status] ?? $item->loss_status }}</small>
+                                    <span class="metric-inline"><span class="metric-pair">Thu hồi <strong>{{ $item->loss_recovered_quantity }} / {{ $item->loss_quantity }}</strong></span><span class="metric-pair">Ghi giảm <strong>{{ $item->loss_written_off_quantity }}</strong></span><span class="metric-pair">Còn <strong>{{ $item->loss_quantity - $item->loss_recovered_quantity - $item->loss_written_off_quantity }}</strong></span></span>
                                 @else
                                     <span class="muted">{{ (int) $item->missing_quantity > 0 ? 'Chưa có hồ sơ thất lạc' : '—' }}</span>
                                 @endif
@@ -268,18 +268,15 @@
         <article class="activity-entry">
             <div class="activity-heading">
                 <strong>{{ $activity->action_label }}</strong>
-                <span class="muted">
-                    · {{ $activity->actor_name ?? 'Hệ thống' }} ·
-                    {{ \Illuminate\Support\Carbon::parse($activity->happened_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}
-                </span>
+                <span class="activity-meta"><span>{{ $activity->actor_name ?? 'Hệ thống' }}</span><span>{{ \Illuminate\Support\Carbon::parse($activity->happened_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</span></span>
             </div>
-            @if(!empty($activity->summary_lines))
-                <ul class="activity-details">
-                    @foreach($activity->summary_lines as $line)
-                        <li>{{ $line }}</li>
+            @foreach($activity->summary_items as $parts)
+                <ul class="activity-kv-list">
+                    @foreach($parts as $part)
+                        <li>{{ $part }}</li>
                     @endforeach
                 </ul>
-            @endif
+            @endforeach
         </article>
     @empty
         <p class="muted">Chưa có lịch sử xử lý được ghi nhận.</p>

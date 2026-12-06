@@ -680,7 +680,7 @@ class MaintenanceController
             $source = $this->maintenanceSourceAvailability($report, true);
             if ($source['physical_expected'] && $quantity > (int) $source['available']) {
                 throw ValidationException::withMessages([
-                    'quantity' => 'Tồn damaged/blocked chưa phân công tại vị trí không đủ số lượng đã chọn.',
+                    'quantity' => 'Tồn hỏng chờ xử lý chưa phân công tại vị trí không đủ số lượng đã chọn.',
                 ]);
             }
             if (!$source['physical_expected']
@@ -865,7 +865,7 @@ class MaintenanceController
             }
             if (!$balance) {
                 throw ValidationException::withMessages([
-                    'job' => 'Thiết bị chưa có trong kho damaged/blocked; chỉ có thể bắt đầu bảo trì sau khi thiết bị được trả về.',
+                    'job' => 'Thiết bị chưa có trong kho hỏng chờ xử lý; chỉ có thể bắt đầu bảo trì sau khi thiết bị được trả về.',
                 ]);
             }
             if ($job->source_balance_id !== null
@@ -883,7 +883,7 @@ class MaintenanceController
                 ->sum('quantity');
             if ((int) $balance->quantity < (int) $job->quantity + $reservedForOtherJobs) {
                 throw ValidationException::withMessages([
-                    'job' => 'Tồn kho damaged/blocked không đủ sau khi tính các lịch bảo trì đã được phân công.',
+                    'job' => 'Tồn hỏng chờ xử lý không đủ sau khi tính các lịch bảo trì đã được phân công.',
                 ]);
             }
 
