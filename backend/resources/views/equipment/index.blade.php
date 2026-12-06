@@ -8,7 +8,10 @@
 <div class="heading">
     <h1>Thiết bị phòng thực hành</h1>
     @if($canManage)
-        <a class="button primary" href="/equipment/create" data-open-equipment-modal="equipment-create-dialog">@include('partials.icon', ['name' => 'plus-lg'])<span>Thêm loại thiết bị</span></a>
+        <div class="heading-actions">
+            <a class="button" href="{{ route('equipment.qr.print', array_filter(['q' => request('q'), 'room' => request('room')])) }}">@include('partials.icon', ['name' => 'printer'])<span>In tem QR</span></a>
+            <a class="button primary" href="/equipment/create" data-open-equipment-modal="equipment-create-dialog">@include('partials.icon', ['name' => 'plus-lg'])<span>Thêm loại thiết bị</span></a>
+        </div>
     @endif
 </div>
 <section class="panel equipment-panel">

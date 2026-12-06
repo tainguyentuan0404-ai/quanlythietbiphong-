@@ -889,4 +889,67 @@ class EquipmentTest extends TestCase
         self::assertInstanceOf(\DOMElement::class, $node);
         return $node->getAttribute('value');
     }
+
+    public function test_qr_matrix_has_finder_patterns_version_by_length_and_rejects_oversize(): void
+    {
+        $small = \App\Support\QrCodeSvg::matrix('TB-L001');
+        self::assertCount(21, $small);
+        foreach ([[0, 0], [0, 14], [14, 0]] as [$row, $col]) {
+            self::assertSame([true, true, true, true, true, true, true], array_slice($small[$row], $col, 7));
+            self::assertSame([true, false, true, true, true, false, true], array_slice($small[$row + 2], $col, 7));
+        }
+        self::assertTrue($small[13][8]);
+        self::assertCount(25, \App\Support\QrCodeSvg::matrix(str_repeat('A', 15)));
+        self::assertCount(41, \App\Support\QrCodeSvg::matrix(str_repeat('A', 106)));
+        $svg = \App\Support\QrCodeSvg::render('TB-L001', 120, 'Tem TB-L001');
+        self::assertStringStartsWith('<svg', $svg);
+        self::assertStringContainsString('viewBox="0 0 29 29"', $svg);
+        self::assertStringContainsString('aria-label="Tem TB-L001"', $svg);
+        self::assertNull(\App\Support\QrCodeSvg::render(str_repeat('A', 107)));
+        self::assertNull(\App\Support\QrCodeSvg::render(''));
+    }
+
+    public function test_staff_prints_qr_labels_by_type_room_or_search_and_borrower_is_forbidden(): void
+    {
+        $roomId = DB::table('locations')->where('id', $this->location)->value('room_id');
+        $otherRoom = DB::table('rooms')->insertGetId(['code' => (string) Str::ulid(), 'name' => 'Phòng khác']);
+        $otherLocation = DB::table('locations')->insertGetId(['room_id' => $otherRoom, 'code' => 'K', 'name' => 'Tủ khác']);
+        $make = function (string $name, int $locationId, bool $active = true) {
+            $code = 'TB-'.strtoupper((string) Str::ulid());
+            $id = DB::table('equipment_types')->insertGetId(['code' => $code, 'name' => $name, 'qr_code' => $code, 'is_active' => $active]);
+            DB::table('stock_balances')->insert(['equipment_type_id' => $id, 'location_id' => $locationId, 'physical_condition' => 'good', 'use_state' => 'ready', 'quantity' => 3]);
+            return [$id, $code];
+        };
+        [$micId, $micCode] = $make('Micro tem QR', $this->location);
+        [$cableId, $cableCode] = $make('Cáp tem QR', $otherLocation);
+        [$retiredId, $retiredCode] = $make('Loại ngừng tem QR', $this->location, false);
+
+        $this->actingAs($this->staff)
+            ->get('/equipment/'.$micId)
+            ->assertOk()
+            ->assertSee('class="qr-svg"', false)
+            ->assertSee('/equipment/qr-print?equipment_type_id='.$micId, false);
+        $this->get('/equipment?room='.$roomId)
+            ->assertOk()
+            ->assertSee('/equipment/qr-print?room='.$roomId, false);
+
+        $this->get('/equipment/qr-print?equipment_type_id='.$micId.'&copies=3')
+            ->assertOk()
+            ->assertSee('In tem ngay')
+            ->assertSee('Phòng thử nghiệm / Tủ thử nghiệm')
+            ->assertViewHas('labels', fn ($labels) => count($labels) === 3 && $labels[0]['code'] === $micCode && str_starts_with($labels[0]['svg'], '<svg'));
+        $this->get('/equipment/qr-print?room='.$roomId)
+            ->assertOk()
+            ->assertSee($micCode)
+            ->assertDontSee($cableCode)
+            ->assertDontSee($retiredCode);
+        $this->get('/equipment/qr-print?q='.urlencode('Cáp tem'))
+            ->assertOk()
+            ->assertSee($cableCode)
+            ->assertDontSee($micCode);
+        $this->get('/equipment/qr-print?equipment_type_id=999999999')->assertNotFound();
+        $this->get('/equipment/qr-print?copies=25')->assertSessionHasErrors('copies');
+
+        $this->actingAs($this->user('borrower'))->get('/equipment/qr-print?equipment_type_id='.$micId)->assertForbidden();
+    }
 }

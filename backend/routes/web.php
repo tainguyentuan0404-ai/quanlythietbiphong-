@@ -80,6 +80,7 @@ Route::middleware(['auth', ActiveAccount::class])->group(function () {
 
     Route::get('/equipment', [EquipmentController::class, 'index']);
     Route::get('/equipment/create', [EquipmentController::class, 'create']);
+    Route::get('/equipment/qr-print', [EquipmentController::class, 'printQr'])->name('equipment.qr.print');
     Route::post('/equipment', [EquipmentController::class, 'store']);
     Route::get('/equipment/{id}', [EquipmentController::class, 'show'])->whereNumber('id');
     Route::get('/equipment/{id}/edit', [EquipmentController::class, 'edit'])->whereNumber('id');

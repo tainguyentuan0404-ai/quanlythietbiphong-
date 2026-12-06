@@ -20,7 +20,15 @@
 </div>
 <section class="panel"><h2>Thông tin loại</h2>
     <p>Nhóm: {{ $equipment->category ?: 'Chưa ghi' }}</p><p>Thông số: {{ $equipment->specification ?: 'Chưa ghi' }}</p>
-    <p>Mã QR: {{ $equipment->qr_code }}</p>
+    <div class="qr-inline">
+        @if($qrSvg){!! $qrSvg !!}@endif
+        <div>
+            <p>Mã QR: {{ $equipment->qr_code }}</p>
+            @if($canManage && $qrSvg)
+                <a class="button" href="/equipment/qr-print?equipment_type_id={{ $equipment->id }}">@include('partials.icon', ['name' => 'printer'])<span>In tem QR</span></a>
+            @endif
+        </div>
+    </div>
 </section>
 <section class="panel"><h2>Số lượng theo vị trí</h2>@include('equipment.stock', ['showType' => false])</section>
 @if($canManage)
