@@ -2,7 +2,7 @@
 @section('title', 'Lịch sử dụng phòng')
 @section('content')
 @php
-    $weekdays = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy', 'Chủ nhật'];
+    $weekdays = ['Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
     $dayName = fn ($date) => $weekdays[$date->dayOfWeekIso - 1];
 @endphp
 <div class="heading">
@@ -14,6 +14,14 @@
 <section class="panel">
     <form class="filters schedule-filters" method="get" action="{{ route('schedule.index') }}">
         <label>Mã người mượn<input type="search" name="code" value="{{ $code }}" placeholder="MSSV hoặc mã giảng viên" maxlength="32" autocapitalize="characters" spellcheck="false"></label>
+        <label>Phòng sử dụng
+            <select name="room_id">
+                <option value="">Tất cả phòng</option>
+                @foreach($rooms as $room)
+                    <option value="{{ $room->id }}" @selected($roomId === (int) $room->id)>{{ $room->name }}</option>
+                @endforeach
+            </select>
+        </label>
         <label>Từ ngày<input type="date" name="from" value="{{ $from->format('Y-m-d') }}"></label>
         <label>Đến ngày<input type="date" name="to" value="{{ $to->format('Y-m-d') }}"></label>
         <div class="filter-actions">
@@ -25,8 +33,8 @@
 </section>
 
 @if(!$hasSessions)
-    <section class="panel"><p class="schedule-empty">Chưa có lịch mượn thiết bị trong khoảng này.</p></section>
-@else
+    <p class="schedule-empty" role="status">Chưa có lịch mượn thiết bị trong khoảng này.</p>
+@endif
     @foreach($weeks as $week)
         @php $hours = $week['end_hour'] - $week['start_hour']; @endphp
         <section class="panel schedule-week" aria-label="{{ $week['label'] }}">
@@ -51,6 +59,12 @@
                                 <span>{{ $session->start->format('H:i') }}–{{ $session->end->format('H:i') }}</span>
                                 <span class="schedule-chip is-{{ $session->purpose }}">{{ $purposeLabels[$session->purpose] ?? $session->purpose }}</span>
                                 <span>{{ $session->borrower_name }}@if($session->school_code) · {{ $session->school_code }}@endif</span>
+                                <span class="schedule-pop">
+                                    <b>Phiếu #{{ $session->id }} · {{ $session->room_name }}</b>
+                                    <span>{{ $session->start->format('H:i') }}–{{ $session->end->format('H:i') }} · {{ $purposeLabels[$session->purpose] ?? $session->purpose }}</span>
+                                    <span>{{ $session->borrower_name }}@if($session->school_code) · {{ $session->school_code }}@endif</span>
+                                    <span>Thiết bị: {{ $session->items_summary !== '' ? $session->items_summary : 'Chưa có' }}</span>
+                                </span>
                             </a>
                         @endforeach
                     </div>
@@ -66,6 +80,7 @@
                                 <strong>{{ $session->start->format('H:i') }}–{{ $session->end->format('H:i') }} · {{ $session->room_name }}</strong>
                                 <span class="schedule-chip is-{{ $session->purpose }}">{{ $purposeLabels[$session->purpose] ?? $session->purpose }}</span>
                                 <span>{{ $session->borrower_name }}@if($session->school_code) · {{ $session->school_code }}@endif</span>
+                                @if($session->items_summary !== '')<span>Thiết bị: {{ $session->items_summary }}</span>@endif
                             </a>
                         @empty
                             <p class="muted">Không có lịch.</p>
@@ -75,5 +90,4 @@
             </ol>
         </section>
     @endforeach
-@endif
 @endsection

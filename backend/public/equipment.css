@@ -376,6 +376,12 @@ nav details + .nav-label { margin-top: 18px; }
 .schedule-event.is-practice { background: #eef9f1; border-color: #b7e0c2; border-left-color: #2e7d32; }
 .schedule-event:hover, .schedule-event:focus-visible { z-index: 2; box-shadow: 0 4px 14px rgba(16, 35, 68, 0.18); }
 .schedule-event .schedule-chip { justify-self: start; }
+.schedule-empty[role="status"] { margin: 0 0 14px; padding: 10px 14px; border: 1px dashed #c8d3e0; border-radius: 10px; background: #f8fafc; }
+.schedule-filters select { min-height: 40px; }
+.schedule-pop { display: none; }
+.schedule-day .schedule-event:hover, .schedule-day .schedule-event:focus-visible { overflow: visible; z-index: 4; }
+.schedule-day .schedule-event:hover .schedule-pop, .schedule-day .schedule-event:focus-visible .schedule-pop { display: grid; gap: 2px; position: absolute; top: calc(100% + 4px); left: 0; z-index: 5; width: max(220px, 100%); padding: 8px 10px; border: 1px solid #c8d3e0; border-radius: 8px; background: #ffffff; box-shadow: 0 8px 22px rgba(16, 35, 68, 0.2); font-size: 12.5px; color: #182436; pointer-events: none; }
+.schedule-day:nth-last-child(-n+2) .schedule-event .schedule-pop { left: auto; right: 0; }
 .schedule-agenda { display: none; list-style: none; margin: 0; padding: 0; }
 .schedule-agenda li + li { margin-top: 14px; }
 .schedule-agenda h3 { margin: 0 0 6px; font-size: 15px; }
@@ -454,6 +460,9 @@ nav details + .nav-label { margin-top: 18px; }
     .report-sign p { margin: 0; }
     .report-sign-hint { font-size: 13px; font-style: italic; }
     .report-sign-name { margin-top: 72px !important; font-weight: 600; }
+    .borrow-sign.print-only { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+    .borrow-sign .report-sign { margin: 32px auto 0; }
+    .bp-main { padding: 0; }
 }
 .invitation-dialog { max-width: 560px; }
 .invitation-form h3 { margin: 0; font-size: 16px; }

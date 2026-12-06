@@ -3183,4 +3183,165 @@ class BorrowingMaintenanceTest extends TestCase
             'cost_amount' => null,
         ]);
     }
+
+    public function test_borrower_portal_filters_category_and_ready_stock_and_shows_due_alerts(): void
+    {
+        DB::table('equipment_types')->where('id', $this->equipmentTypeId)->update(['category' => 'Máy đo']);
+        $emptyTypeId = DB::table('equipment_types')->insertGetId([
+            'code' => 'TB-'.strtoupper((string) Str::ulid()),
+            'name' => 'Cảm biến hết hàng',
+            'category' => 'Cảm biến',
+            'qr_code' => (string) Str::ulid(),
+        ]);
+
+        $this->actingAs($this->borrower)
+            ->get(route('borrower.home', ['category' => 'Máy đo']))
+            ->assertOk()
+            ->assertSee('<option value="Cảm biến"', false)
+            ->assertViewHas('equipmentTypes', fn ($types) => $types->pluck('id')->all() === [$this->equipmentTypeId]);
+        $this->get(route('borrower.home', ['only_ready' => '1']))
+            ->assertOk()
+            ->assertViewHas('equipmentTypes', fn ($types) => $types->pluck('id')->contains($this->equipmentTypeId)
+                && !$types->pluck('id')->contains($emptyTypeId));
+        $this->get(route('borrower.home', ['only_ready' => '2']))->assertSessionHasErrors('only_ready');
+        $this->get(route('borrower.home'))->assertOk()->assertDontSee('bp-due-alerts', false);
+
+        $now = now('UTC');
+        $soonId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over', dueAt: $now->copy()->addHours(3));
+        $this->createHandover($soonId, $this->borrower->id);
+        $lateId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over', dueAt: $now->copy()->subHours(2));
+        $this->createHandover($lateId, $this->borrower->id);
+        $returningId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over', dueAt: $now->copy()->subHour());
+        $this->createReturnRequest($this->createHandover($returningId, $this->borrower->id));
+        $laterId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over', dueAt: $now->copy()->addDays(3));
+        $this->createHandover($laterId, $this->borrower->id);
+        $otherBorrower = $this->user('borrower');
+        $otherId = $this->createBorrowRequest($otherBorrower->id, status: 'handed_over', dueAt: $now->copy()->subHour());
+        $this->createHandover($otherId, $otherBorrower->id);
+
+        $this->get(route('borrower.home'))
+            ->assertOk()
+            ->assertSee('bp-due-alerts', false)
+            ->assertSeeInOrder(['Quá hạn trả', 'Phiếu #'.sprintf('%03d', $lateId), 'Sắp đến hạn trả', 'Phiếu #'.sprintf('%03d', $soonId)])
+            ->assertViewHas('dueAlerts', fn ($alerts) => collect($alerts)->pluck('id')->sort()->values()->all() === collect([$soonId, $lateId])->sort()->values()->all());
+    }
+
+    public function test_borrower_equipment_detail_shows_specification_and_ready_stock_by_location(): void
+    {
+        DB::table('equipment_types')->where('id', $this->equipmentTypeId)->update(['category' => 'Máy đo', 'specification' => "Dải đo 0–20 V\nSai số 1%"]);
+        DB::table('stock_balances')->where('id', $this->balanceId)->update(['quantity' => 4]);
+        $closedLocationId = DB::table('locations')->insertGetId(['room_id' => $this->roomId, 'code' => 'B', 'name' => 'Tủ đã khóa', 'is_active' => false]);
+        DB::table('stock_balances')->insert(['equipment_type_id' => $this->equipmentTypeId, 'location_id' => $closedLocationId, 'physical_condition' => 'good', 'use_state' => 'ready', 'quantity' => 9]);
+
+        $url = route('borrower.equipment.show', $this->equipmentTypeId);
+        $this->actingAs($this->borrower)
+            ->get(route('borrower.home'))
+            ->assertSee('data-equipment-preview-link', false)
+            ->assertSee($url, false);
+        $this->get($url)
+            ->assertOk()
+            ->assertSee('<html', false)
+            ->assertSee('Dải đo 0–20 V')
+            ->assertSee('Phòng thử nghiệm / Tủ thử nghiệm')
+            ->assertDontSee('Tủ đã khóa')
+            ->assertViewHas('locations', fn ($rows) => $rows->count() === 1 && (int) $rows->first()->quantity === 4);
+        $this->get($url, ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()
+            ->assertDontSee('<html', false)
+            ->assertSee('Dải đo 0–20 V');
+
+        DB::table('equipment_types')->where('id', $this->equipmentTypeId)->update(['is_active' => false]);
+        $this->get($url)->assertNotFound();
+    }
+
+    public function test_repeat_request_prefills_room_and_active_items_but_not_dates(): void
+    {
+        $oldId = $this->createBorrowRequest($this->borrower->id, status: 'cancelled', quantity: 1);
+        $oldRequest = DB::table('borrow_requests')->where('id', $oldId)->first();
+        DB::table('borrow_requests')->where('id', $oldId)->update(['usage_room_id' => $this->roomId, 'session_start_at' => $oldRequest->pickup_at, 'session_end_at' => $oldRequest->due_at, 'purpose' => 'teaching']);
+        $retiredTypeId = DB::table('equipment_types')->insertGetId([
+            'code' => 'TB-'.strtoupper((string) Str::ulid()),
+            'name' => 'Máy cũ đã ngừng',
+            'qr_code' => (string) Str::ulid(),
+            'is_active' => false,
+        ]);
+        DB::table('borrow_request_items')->insert(['request_id' => $oldId, 'equipment_type_id' => $retiredTypeId, 'source_location_id' => $this->locationId, 'quantity' => 2]);
+
+        $this->actingAs($this->borrower)
+            ->get(route('personal.borrowing.show', $oldId))
+            ->assertOk()
+            ->assertSee(route('personal.borrowing.create', ['from_request_id' => $oldId]), false)
+            ->assertSee('Mượn lại từ phiếu này')
+            ->assertSee('In phiếu')
+            ->assertDontSee('Sửa phiếu');
+
+        $this->get(route('personal.borrowing.create', ['from_request_id' => $oldId]))
+            ->assertOk()
+            ->assertSee('Máy cũ đã ngừng')
+            ->assertSee('name="pickup_at" value=""', false)
+            ->assertDontSee('name="purpose_confirmed" value="1" checked', false)
+            ->assertViewHas('defaults', fn ($defaults) => (int) $defaults['usage_room_id'] === $this->roomId
+                && $defaults['purpose'] === 'teaching'
+                && !isset($defaults['pickup_at']))
+            ->assertViewHas('initialItems', fn ($items) => $items === [[
+                'equipment_type_id' => $this->equipmentTypeId,
+                'source_location_id' => $this->locationId,
+                'quantity' => 1,
+            ]]);
+
+        $otherId = $this->createBorrowRequest($this->user('borrower')->id, status: 'cancelled');
+        $this->get(route('personal.borrowing.create', ['from_request_id' => $otherId]))
+            ->assertOk()
+            ->assertViewHas('defaults', fn ($defaults) => $defaults === [])
+            ->assertViewHas('repeatWarning', null);
+    }
+
+    public function test_owner_edits_submitted_request_with_audit_and_blocks_others_or_reviewed(): void
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id);
+        DB::table('stock_balances')->where('id', $this->balanceId)->update(['quantity' => 3]);
+        $editUrl = route('personal.borrowing.edit', $requestId);
+
+        $this->actingAs($this->borrower)
+            ->get(route('personal.borrowing.show', $requestId))
+            ->assertOk()
+            ->assertSee($editUrl, false)
+            ->assertSee('Sửa phiếu');
+        $this->get($editUrl)
+            ->assertOk()
+            ->assertSee('Sửa phiếu mượn #'.$requestId)
+            ->assertSee('name="_method" value="PATCH"', false)
+            ->assertViewHas('initialItems', fn ($items) => count($items) === 1 && (int) $items[0]['equipment_type_id'] === $this->equipmentTypeId);
+
+        $payload = $this->borrowingPayload([['equipment_type_id' => $this->equipmentTypeId, 'source_location_id' => $this->locationId, 'quantity' => 3]]);
+        $payload['purpose'] = 'teaching';
+        unset($payload['token']);
+        $this->patch(route('personal.borrowing.update', $requestId), $payload)
+            ->assertRedirect(route('personal.borrowing.show', $requestId))
+            ->assertSessionHas('status', 'Đã cập nhật phiếu mượn.');
+        $this->assertSame('teaching', DB::table('borrow_requests')->where('id', $requestId)->value('purpose'));
+        $this->assertSame('submitted', DB::table('borrow_requests')->where('id', $requestId)->value('status'));
+        $this->assertSame(3, (int) DB::table('borrow_request_items')->where('request_id', $requestId)->sum('quantity'));
+        $this->assertSame(1, DB::table('borrow_request_items')->where('request_id', $requestId)->count());
+        $this->assertSame(3, (int) DB::table('stock_balances')->where('id', $this->balanceId)->value('quantity'));
+        $this->assertTrue(DB::table('activity_logs')->where('subject_type', 'borrow_request')->where('subject_id', $requestId)->where('action', 'update')->where('actor_id', $this->borrower->id)->exists());
+        $this->get(route('personal.borrowing.show', $requestId))->assertSee('Cập nhật phiếu');
+
+        $tooMany = $payload;
+        $tooMany['items'][0]['quantity'] = 4;
+        $this->patch(route('personal.borrowing.update', $requestId), $tooMany)->assertSessionHasErrors('items.0.quantity');
+        $this->assertSame(3, (int) DB::table('borrow_request_items')->where('request_id', $requestId)->sum('quantity'));
+
+        $this->actingAs($this->user('borrower'))->get($editUrl)->assertNotFound();
+        $this->actingAs($this->staff)->get(route('borrowing.edit', $requestId))->assertNotFound();
+        $this->actingAs($this->staff)->patch(route('borrowing.update', $requestId), $payload)->assertNotFound();
+
+        DB::table('borrow_requests')->where('id', $requestId)->update(['status' => 'approved', 'reviewed_by' => $this->staff->id, 'reviewed_at' => now('UTC')]);
+        $this->actingAs($this->borrower)->get($editUrl)->assertRedirect(route('personal.borrowing.show', $requestId));
+        $payload['purpose'] = 'practice';
+        $this->patch(route('personal.borrowing.update', $requestId), $payload)
+            ->assertRedirect(route('personal.borrowing.show', $requestId))
+            ->assertSessionHasErrors('status');
+        $this->assertSame('teaching', DB::table('borrow_requests')->where('id', $requestId)->value('purpose'));
+    }
 }

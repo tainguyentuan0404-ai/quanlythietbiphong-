@@ -16,6 +16,22 @@
 </section>
 @endsection
 @section('content')
+@php $hasFilter = $q !== '' || $category !== '' || $onlyReady; @endphp
+@if($dueAlerts->isNotEmpty())
+    <section class="bp-due-alerts" aria-label="Phiếu cần trả">
+        @foreach($dueAlerts as $alert)
+            <div class="bp-due-alert {{ $alert->is_overdue ? 'is-overdue' : 'is-soon' }}" role="{{ $alert->is_overdue ? 'alert' : 'status' }}">
+                @include('partials.icon', ['name' => $alert->is_overdue ? 'exclamation-triangle' : 'hourglass-split'])
+                <p>
+                    <strong>{{ $alert->is_overdue ? 'Quá hạn trả' : 'Sắp đến hạn trả' }}</strong>
+                    <a href="{{ route($borrowingRoutePrefix . 'show', $alert->id) }}">Phiếu #{{ sprintf('%03d', $alert->id) }}</a>
+                    <span>{{ $alert->is_overdue ? 'Hạn '.$alert->due_at_label.', đã trễ '.$alert->overdue_duration.'.' : 'Hạn trả '.$alert->due_at_label.'.' }}</span>
+                </p>
+                <a class="bp-return-btn" href="{{ route($borrowingRoutePrefix . 'return.create', $alert->id) }}">@include('partials.icon', ['name' => 'send'])<span>Yêu cầu trả</span></a>
+            </div>
+        @endforeach
+    </section>
+@endif
 <div class="bp-home-grid">
     <section class="bp-catalog-col" aria-labelledby="catalog-heading">
         <h2 id="catalog-heading" class="bp-section-title">Thiết bị có thể mượn</h2>
@@ -24,16 +40,23 @@
                 @include('partials.icon', ['name' => 'search', 'size' => 15, 'class' => 'bp-search-icon'])
                 <input type="search" name="q" value="{{ $q }}" placeholder="Tìm thiết bị theo tên hoặc mã" aria-label="Tìm thiết bị theo tên hoặc mã">
             </div>
+            <select name="category" class="bp-search-select" aria-label="Nhóm thiết bị">
+                <option value="">Tất cả nhóm</option>
+                @foreach($categories as $categoryOption)
+                    <option value="{{ $categoryOption }}" @selected($category === $categoryOption)>{{ $categoryOption }}</option>
+                @endforeach
+            </select>
+            <label class="bp-search-check"><input type="checkbox" name="only_ready" value="1" @checked($onlyReady)><span>Chỉ hiện còn sẵn sàng</span></label>
             <button type="submit" class="bp-search-submit">@include('partials.icon', ['name' => 'search'])<span>Tìm</span></button>
-            @if($q !== '')
+            @if($hasFilter)
                 <a class="bp-search-reset" href="{{ route('borrower.home') }}">@include('partials.icon', ['name' => 'arrow-counterclockwise'])<span>Xóa lọc</span></a>
             @endif
         </form>
 
         @if($equipmentTypes->isEmpty())
             <div class="bp-empty-box">
-                <strong>{{ $q !== '' ? 'Không tìm thấy thiết bị phù hợp.' : 'Hiện chưa có thiết bị nào mở mượn.' }}</strong>
-                <span>{{ $q !== '' ? 'Thử tìm theo từ khóa hoặc mã thiết bị khác.' : 'Vui lòng liên hệ nhân viên phụ trách phòng thực hành.' }}</span>
+                <strong>{{ $hasFilter ? 'Không tìm thấy thiết bị phù hợp.' : 'Hiện chưa có thiết bị nào mở mượn.' }}</strong>
+                <span>{{ $hasFilter ? 'Thử đổi từ khóa, nhóm thiết bị hoặc bỏ lọc còn sẵn sàng.' : 'Vui lòng liên hệ nhân viên phụ trách phòng thực hành.' }}</span>
             </div>
         @else
             <div class="bp-equip-grid{{ $equipmentTypes->count() >= 3 ? ' is-three-up' : '' }}">
@@ -50,7 +73,10 @@
                                     {{ $equipment->available_quantity > 0 ? 'Còn '.$equipment->available_quantity.' chiếc' : 'Tạm hết sẵn sàng' }}
                                 </span>
                             </div>
-                            <a class="bp-select-btn" href="{{ route($borrowingRoutePrefix . 'create', ['equipment_type_id' => $equipment->id]) }}">@include('partials.icon', ['name' => 'arrow-right'])<span>Chọn mượn</span></a>
+                            <div class="bp-equip-actions">
+                                <a class="bp-preview-btn" href="{{ route('borrower.equipment.show', $equipment->id) }}" data-equipment-preview-link aria-haspopup="dialog">@include('partials.icon', ['name' => 'info-circle'])<span>Xem thông số</span></a>
+                                <a class="bp-select-btn" href="{{ route($borrowingRoutePrefix . 'create', ['equipment_type_id' => $equipment->id]) }}">@include('partials.icon', ['name' => 'arrow-right'])<span>Chọn mượn</span></a>
+                            </div>
                         </div>
                     </article>
                 @endforeach
@@ -95,4 +121,8 @@
         </div>
     </aside>
 </div>
+<dialog id="borrower-equipment-dialog" class="equipment-modal bp-equip-dialog" aria-labelledby="borrower-equipment-title">
+    <div class="equipment-modal-card" data-equipment-preview-body></div>
+</dialog>
+<script src="/borrower-equipment-dialog.js?v={{ filemtime(public_path('borrower-equipment-dialog.js')) }}" defer></script>
 @endsection

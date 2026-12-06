@@ -1,33 +1,46 @@
 @php
     $borrowingRoutePrefix = $borrowingRoutePrefix ?? 'borrowing.';
     $useBorrowerLayout = $useBorrowerLayout ?? !auth()->user()->canManageEquipment();
+    $editing = $editing ?? null;
+    $defaults = $defaults ?? [];
+    $field = fn ($name) => old($name, $defaults[$name] ?? '');
+    $backUrl = $editing ? route($borrowingRoutePrefix . 'show', $editing->id) : route($borrowingRoutePrefix . 'index');
 @endphp
 @extends($useBorrowerLayout ? 'layouts.borrower' : 'layout')
-@section('title', 'Đăng ký mượn thiết bị')
+@section('title', $editing ? 'Sửa phiếu mượn' : 'Đăng ký mượn thiết bị')
 @section('content')
 <div class="heading">
     <div>
-        <h1>Đăng ký mượn thiết bị</h1>
-        <p class="muted">Chọn thiết bị, vị trí lấy và số lượng. Tồn kho chỉ được kiểm tra, không bị trừ khi gửi phiếu.</p>
+        <h1>{{ $editing ? 'Sửa phiếu mượn #'.$editing->id : 'Đăng ký mượn thiết bị' }}</h1>
+        @unless($editing)
+            <p class="muted">Chọn thiết bị, vị trí lấy và số lượng. Tồn kho chỉ được kiểm tra, không bị trừ khi gửi phiếu.</p>
+        @endunless
     </div>
-    <a class="button" href="{{ route($borrowingRoutePrefix . 'index') }}">@include('partials.icon', ['name' => 'arrow-left'])<span>Quay lại danh sách</span></a>
+    <a class="button" href="{{ $backUrl }}">@include('partials.icon', ['name' => 'arrow-left'])<span>{{ $editing ? 'Quay lại phiếu' : 'Quay lại danh sách' }}</span></a>
 </div>
+@if($repeatWarning ?? null)
+    <p class="hint" role="status">{{ $repeatWarning }}</p>
+@endif
 
-<form class="panel borrowing-form" id="borrowing-form" method="post" action="{{ route($borrowingRoutePrefix . 'store') }}">
+<form class="panel borrowing-form" id="borrowing-form" method="post" action="{{ $editing ? route($borrowingRoutePrefix . 'update', $editing->id) : route($borrowingRoutePrefix . 'store') }}">
     @csrf
-    <input type="hidden" name="token" value="{{ $token }}">
+    @if($editing)
+        @method('PATCH')
+    @else
+        <input type="hidden" name="token" value="{{ $token }}">
+    @endif
     <div class="borrowing-schedule">
         <label>Thời gian nhận
-            <input type="datetime-local" name="pickup_at" value="{{ old('pickup_at') }}" required>
+            <input type="datetime-local" name="pickup_at" value="{{ $field('pickup_at') }}" required>
         </label>
         <label>Thời gian dự kiến trả
-            <input type="datetime-local" name="due_at" value="{{ old('due_at') }}" required>
+            <input type="datetime-local" name="due_at" value="{{ $field('due_at') }}" required>
         </label>
         <label>Mục đích mượn
             <select name="purpose" required>
                 <option value="">Chọn mục đích</option>
-                <option value="teaching" @selected(old('purpose') === 'teaching')>Dạy học</option>
-                <option value="practice" @selected(old('purpose') === 'practice')>Thực hành</option>
+                <option value="teaching" @selected($field('purpose') === 'teaching')>Dạy học</option>
+                <option value="practice" @selected($field('purpose') === 'practice')>Thực hành</option>
             </select>
         </label>
     </div>
@@ -36,15 +49,15 @@
             <select name="usage_room_id" required>
                 <option value="">Chọn phòng</option>
                 @foreach($rooms as $room)
-                    <option value="{{ $room->id }}" @selected((string) old('usage_room_id') === (string) $room->id)>{{ $room->name }}</option>
+                    <option value="{{ $room->id }}" @selected((string) $field('usage_room_id') === (string) $room->id)>{{ $room->name }}</option>
                 @endforeach
             </select>
         </label>
         <label>Bắt đầu tiết
-            <input type="datetime-local" name="session_start_at" value="{{ old('session_start_at') }}" required>
+            <input type="datetime-local" name="session_start_at" value="{{ $field('session_start_at') }}" required>
         </label>
         <label>Kết thúc tiết
-            <input type="datetime-local" name="session_end_at" value="{{ old('session_end_at') }}" required>
+            <input type="datetime-local" name="session_end_at" value="{{ $field('session_end_at') }}" required>
         </label>
     </div>
     <p class="muted borrowing-session-hint">Phòng sử dụng là nơi diễn ra tiết học, có thể khác phòng lấy thiết bị. Giờ tiết phải nằm trong khoảng từ lúc nhận đến lúc dự kiến trả.</p>
@@ -102,10 +115,10 @@
     @endif
 
     <div class="borrowing-form-actions">
-        <button class="primary" id="borrowing-submit" type="submit">@include('partials.icon', ['name' => 'send'])<span>Gửi phiếu đăng ký</span></button>
-        <a class="button" href="{{ route($borrowingRoutePrefix . 'index') }}">Hủy</a>
+        <button class="primary" id="borrowing-submit" type="submit">@include('partials.icon', ['name' => $editing ? 'check2-all' : 'send'])<span>{{ $editing ? 'Lưu thay đổi' : 'Gửi phiếu đăng ký' }}</span></button>
+        <a class="button" href="{{ $backUrl }}">Hủy</a>
     </div>
-    <p id="borrowing-submit-status" class="muted" role="status" aria-live="polite" hidden>Đang gửi phiếu, vui lòng chờ...</p>
+    <p id="borrowing-submit-status" class="muted" role="status" aria-live="polite" hidden>{{ $editing ? 'Đang lưu thay đổi, vui lòng chờ...' : 'Đang gửi phiếu, vui lòng chờ...' }}</p>
 </form>
 
 <script>
@@ -113,6 +126,7 @@
     const form = document.getElementById('borrowing-form');
     const submitButton = document.getElementById('borrowing-submit');
     const submitLabel = submitButton.querySelector('span');
+    const submitText = submitLabel ? submitLabel.textContent : '';
     const submitStatus = document.getElementById('borrowing-submit-status');
     const availability = @json($availability);
     const initialItems = @json($initialItems);
@@ -252,7 +266,7 @@
             delete form.dataset.submitting;
             submitButton.disabled = false;
             if (submitLabel) {
-                submitLabel.textContent = 'Gửi phiếu đăng ký';
+                submitLabel.textContent = submitText;
             }
             form.removeAttribute('aria-busy');
             submitStatus.hidden = true;
