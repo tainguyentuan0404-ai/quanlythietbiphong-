@@ -79,22 +79,38 @@ class AccountTest extends TestCase
         $this->actingAs($staff)->get('/dashboard')->assertOk()->assertSee('Hệ thống')->assertSee('Quản lý tài khoản');
         $this->get('/accounts')
             ->assertOk()
-            ->assertSee('Trần Thị Mai')
+            ->assertSee('aria-current="page">Gmail sinh viên', false)
             ->assertSee('dhsv94000001@gmail.com')
             ->assertSee('DHSV94000001')
+            ->assertSee('MSSV')
             ->assertSee('Đang hoạt động')
+            ->assertDontSee('giangvien.trong@gmail.com')
+            ->assertDontSee('Danh sách suất đăng ký trường cấp');
+        $this->get('/accounts?tab=lecturer')
+            ->assertOk()
+            ->assertSee('aria-current="page">Gmail giảng viên', false)
+            ->assertSee('Mã giảng viên')
             ->assertSee('giangvien.trong@gmail.com')
             ->assertSee('Chưa đăng ký')
-            ->assertSee('Giảng viên');
+            ->assertDontSee('dhsv94000001@gmail.com');
+        $this->get('/accounts?tab=khac')->assertSessionHasErrors(['tab']);
         foreach (['Thị Mai', 'DHSV94000001', 'dhsv94000001@'] as $q) {
-            $this->get('/accounts?q='.urlencode($q))->assertOk()->assertSee('Trần Thị Mai')->assertDontSee('giangvien.trong@gmail.com');
+            $this->get('/accounts?q='.urlencode($q))->assertOk()->assertSee('dhsv94000001@gmail.com');
         }
-        $this->get('/accounts?q=DHGV9400001')->assertOk()->assertSee('giangvien.trong@gmail.com')->assertDontSee('Trần Thị Mai');
+        $this->get('/accounts?tab=lecturer&q=DHGV9400001')->assertOk()->assertSee('giangvien.trong@gmail.com')->assertDontSee('dhsv94000001@gmail.com');
+        $this->get('/accounts?tab=lecturer&q=Thị Mai')->assertOk()->assertDontSee('giangvien.trong@gmail.com');
+        $this->get('/accounts/'.$freeId, ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()
+            ->assertDontSee('<html', false)
+            ->assertSee('<h2 id="account-dialog-title">giangvien.trong@gmail.com</h2>', false)
+            ->assertSee('Mã giảng viên')
+            ->assertDontSee('Thu hồi tài khoản');
         $this->get('/accounts/'.$freeId)->assertOk()->assertSee('<h1>Tài khoản</h1>', false)->assertSee('Chưa đăng ký')->assertDontSee('Suất trường cấp')->assertDontSee('Thu hồi tài khoản');
 
         $this->actingAs($student);
         $this->get('/accounts')->assertForbidden();
         $this->get('/accounts/'.$freeId)->assertForbidden();
+        $this->get('/accounts/'.$freeId, ['X-Requested-With' => 'XMLHttpRequest'])->assertForbidden();
         $this->post('/accounts/'.$freeId.'/revoke', ['user_id' => $student->id])->assertForbidden();
         $this->get('/muon-thiet-bi')->assertOk()->assertDontSee('Quản lý tài khoản');
     }
@@ -122,6 +138,14 @@ class AccountTest extends TestCase
             ->assertOk()
             ->assertSee('đã có lịch sử nghiệp vụ')
             ->assertSee('Còn 1 phiếu chưa kết thúc.');
+        $this->get('/accounts/'.$usedInvitation, ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()
+            ->assertSee('<h2 id="account-dialog-title">Người Có Phiếu</h2>', false)
+            ->assertSee('1 phiếu mượn · 1 phiếu chưa kết thúc')
+            ->assertSee('data-account-revoke-start', false)
+            ->assertSee('Xác nhận thu hồi')
+            ->assertSee('Còn 1 phiếu chưa kết thúc.')
+            ->assertSee('name="return_tab" value="student"', false);
 
         $this->post('/accounts/'.$freshInvitation.'/revoke', ['user_id' => $used->id])
             ->assertRedirect('/accounts/'.$freshInvitation)
@@ -218,5 +242,39 @@ class AccountTest extends TestCase
         $this->from('/login')->post('/login', ['login' => 'sv.doimk', 'password' => self::PASSWORD])->assertSessionHasErrors(['login']);
         $this->post('/login', ['login' => 'dhsv94000005@gmail.com', 'password' => 'mat-khau-moi-123456'])->assertRedirect('/muon-thiet-bi');
         $this->assertAuthenticatedAs($student->fresh());
+    }
+
+    public function test_revoke_from_dialog_returns_to_same_list_and_dates_use_local_time(): void
+    {
+        $staff = $this->user('staff', 'staff.hop.taikhoan');
+        $fresh = $this->user('borrower', 'sv.hop.thuhoi', 'dhsv94000007@gmail.com', 'Người Thu Hồi Hộp');
+        $invitation = $this->invite('dhsv94000007@gmail.com', 'DHSV94000007', 'student', $fresh);
+        DB::table('registration_invitations')->where('id', $invitation)->update(['used_at' => '2026-12-05 02:30:00']);
+
+        $this->actingAs($staff)->get('/accounts/'.$invitation, ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()->assertSee('05/12/2026 09:30');
+        $this->get('/accounts/'.$invitation)->assertOk()->assertSee('05/12/2026 09:30');
+        $this->post('/accounts/'.$invitation.'/revoke', ['user_id' => $fresh->id, 'return_tab' => 'student', 'return_q' => 'DHSV94000007'])
+            ->assertRedirect(route('accounts.index', ['tab' => 'student', 'q' => 'DHSV94000007']))
+            ->assertSessionHas('status');
+        $this->post('/accounts/'.$invitation.'/revoke', ['user_id' => $fresh->id, 'return_tab' => 'lecturer'])
+            ->assertRedirect(route('accounts.index', ['tab' => 'lecturer']))
+            ->assertSessionHasErrors(['user_id']);
+        $this->post('/accounts/'.$invitation.'/revoke', ['user_id' => $fresh->id, 'return_tab' => 'https://example.com'])
+            ->assertSessionHasErrors(['return_tab']);
+    }
+
+    public function test_borrower_card_image_uses_type_code_only(): void
+    {
+        $student = $this->user('borrower', 'sv.anh.thietbi', 'dhsv94000008@gmail.com');
+        DB::table('equipment_types')->insertOrIgnore(['code' => 'TB-L001', 'name' => 'Micro không dây cầm tay', 'qr_code' => 'TB-L001', 'is_active' => true]);
+        DB::table('equipment_types')->insert(['code' => 'TB-L997', 'name' => 'MicroScanner2 đầu chuyển USB-C kiểm thử', 'qr_code' => 'TB-L997', 'is_active' => true]);
+
+        $this->actingAs($student)->get('/muon-thiet-bi?q=TB-L001')->assertOk()->assertSee('/images/equipment/tb-l001.png', false);
+        $this->get('/muon-thiet-bi?q=TB-L997')
+            ->assertOk()
+            ->assertSee('MicroScanner2')
+            ->assertSee('/images/equipment/placeholder.svg', false)
+            ->assertDontSee('/images/equipment/tb-l001.png', false)
+            ->assertDontSee('/images/equipment/tb-l002.png', false);
     }
 }

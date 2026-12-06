@@ -15,7 +15,7 @@
         @if($user)
             <div><span class="detail-label">Họ tên</span>{{ $user->full_name }}</div>
             <div><span class="detail-label">Tên đăng nhập</span>{{ $user->login }}</div>
-            <div><span class="detail-label">Đăng ký lúc</span>{{ $invitation->used_at ? \Illuminate\Support\Carbon::parse($invitation->used_at)->format('d/m/Y H:i') : '—' }}</div>
+            <div><span class="detail-label">Đăng ký lúc</span>{{ $registeredAt ?? '—' }}</div>
             <div><span class="detail-label">Phiếu mượn</span>{{ $usage['borrow_requests'] }} phiếu</div>
             <div><span class="detail-label">Phiếu chưa kết thúc</span>{{ $usage['open_borrowings'] }} phiếu</div>
         @endif
