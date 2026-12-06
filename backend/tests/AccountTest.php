@@ -277,4 +277,84 @@ class AccountTest extends TestCase
             ->assertDontSee('/images/equipment/tb-l001.png', false)
             ->assertDontSee('/images/equipment/tb-l002.png', false);
     }
+
+    public function test_status_filter_keeps_tab_search_and_revoke_return(): void
+    {
+        $staff = $this->user('staff', 'staff.loc.trangthai');
+        $active = $this->user('borrower', 'sv.loc.hoatdong', 'dhsv94000011@gmail.com', 'Người Đang Hoạt Động');
+        $locked = $this->user('borrower', 'sv.loc.khoa', 'dhsv94000012@gmail.com', 'Người Bị Khóa');
+        DB::table('users')->where('id', $locked->id)->update(['is_active' => false]);
+        $activeInvite = $this->invite('dhsv94000011@gmail.com', 'DHSV94000011', 'student', $active);
+        $this->invite('dhsv94000012@gmail.com', 'DHSV94000012', 'student', $locked);
+        $this->invite('dhsv94000013@gmail.com', 'DHSV94000013');
+        $this->invite('dhgv9400014@gmail.com', 'DHGV9400014', 'lecturer');
+
+        $this->actingAs($staff)->get('/accounts?status=pending&q=DHSV940000')->assertOk()
+            ->assertSee('dhsv94000013@gmail.com')
+            ->assertDontSee('dhsv94000011@gmail.com')
+            ->assertDontSee('dhsv94000012@gmail.com')
+            ->assertSee('<option value="pending" selected>', false)
+            ->assertSee('name="status"', false);
+        $this->get('/accounts?status=active&q=DHSV940000')->assertOk()
+            ->assertSee('dhsv94000011@gmail.com')->assertDontSee('dhsv94000012@gmail.com')->assertDontSee('dhsv94000013@gmail.com');
+        $this->get('/accounts?status=locked&q=DHSV940000')->assertOk()
+            ->assertSee('dhsv94000012@gmail.com')->assertDontSee('dhsv94000011@gmail.com');
+        $this->get('/accounts?tab=lecturer&status=pending')->assertOk()
+            ->assertSee('dhgv9400014@gmail.com')->assertDontSee('dhsv94000013@gmail.com')
+            ->assertSee('href="'.e(route('accounts.index', ['tab' => 'student', 'status' => 'pending'])).'"', false);
+        $this->get('/accounts?status=deleted')->assertSessionHasErrors(['status']);
+        $this->get('/accounts/'.$activeInvite, ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()
+            ->assertSee('name="return_status"', false);
+        $this->post('/accounts/'.$activeInvite.'/revoke', ['user_id' => $active->id, 'return_tab' => 'student', 'return_q' => 'DHSV940000', 'return_status' => 'active'])
+            ->assertRedirect(route('accounts.index', ['tab' => 'student', 'q' => 'DHSV940000', 'status' => 'active']));
+    }
+
+    public function test_staff_issues_single_pasted_and_csv_invitations_from_web(): void
+    {
+        $staff = $this->user('staff', 'staff.cap.suat');
+        $borrower = $this->user('borrower', 'sv.khong.cap', 'dhsv95000009@gmail.com');
+
+        $this->actingAs($borrower)->post('/accounts/invitations', ['account_type' => 'student', 'school_code' => 'DHSV95000001', 'email' => 'a@gmail.com'])->assertForbidden();
+        $this->post('/accounts/invitations/import', ['lines' => 'sv,DHSV95000001,a@gmail.com'])->assertForbidden();
+
+        $this->actingAs($staff)->get('/accounts')->assertOk()
+            ->assertSee('data-open-equipment-modal="invitation-dialog"', false)
+            ->assertSee('action="'.route('accounts.invitations.store').'"', false)
+            ->assertSee('action="'.route('accounts.invitations.import').'"', false)
+            ->assertSee('enctype="multipart/form-data"', false);
+
+        $this->post('/accounts/invitations', ['account_type' => 'lecturer', 'school_code' => ' dhgv9500001 ', 'email' => ' GV.Moi@Gmail.com '])
+            ->assertRedirect(route('accounts.index', ['tab' => 'lecturer']))
+            ->assertSessionHas('status', 'Đã cấp 1 suất mới.');
+        $this->assertDatabaseHas('registration_invitations', ['school_code' => 'DHGV9500001', 'email' => 'gv.moi@gmail.com', 'account_type' => 'lecturer', 'user_id' => null]);
+        $id = DB::table('registration_invitations')->where('school_code', 'DHGV9500001')->value('id');
+        $this->assertDatabaseHas('activity_logs', ['actor_id' => $staff->id, 'subject_type' => 'registration_invitation', 'subject_id' => $id, 'action' => 'registration_issue']);
+
+        $this->post('/accounts/invitations', ['account_type' => 'student', 'school_code' => 'DHGV9500002', 'email' => 'x@gmail.com'])
+            ->assertRedirect(route('accounts.index', ['tab' => 'student']))
+            ->assertSessionHasErrors('invitation')
+            ->assertSessionHas('_invitation_modal', 'single');
+
+        $before = DB::table('registration_invitations')->count();
+        $this->post('/accounts/invitations/import', ['lines' => "nhom,ma,email\nsv,DHSV95000002,b@gmail.com\nsv,DHSV95000002,c@gmail.com", 'return_tab' => 'student'])
+            ->assertRedirect(route('accounts.index', ['tab' => 'student']))
+            ->assertSessionHasErrors('invitation')
+            ->assertSessionHas('_invitation_modal', 'import');
+        self::assertSame($before, DB::table('registration_invitations')->count());
+
+        $this->post('/accounts/invitations/import', ['lines' => "sv\tDHSV95000002\tb@gmail.com\r\ngv,DHGV9500001,gv.moi@gmail.com\n", 'return_tab' => 'student'])
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('status', 'Đã cấp 1 suất mới.');
+        $this->assertDatabaseHas('registration_invitations', ['school_code' => 'DHSV95000002', 'email' => 'b@gmail.com']);
+
+        $csv = \Illuminate\Http\UploadedFile::fake()->createWithContent('danh-sach.csv', "\xEF\xBB\xBFnhom,ma,email\nsv,DHSV95000003,c@gmail.com\ngv,DHGV9500004,d@gmail.com\n");
+        $this->post('/accounts/invitations/import', ['file' => $csv, 'return_tab' => 'lecturer'])
+            ->assertRedirect(route('accounts.index', ['tab' => 'lecturer']))
+            ->assertSessionHas('status', 'Đã cấp 2 suất mới.');
+        $this->post('/accounts/invitations/import', ['file' => \Illuminate\Http\UploadedFile::fake()->createWithContent('danh-sach.csv', "sv,DHSV95000003,c@gmail.com\n")])
+            ->assertSessionHas('status', 'Tất cả suất trong danh sách đã được cấp trước đó.');
+        $this->post('/accounts/invitations/import', [])->assertSessionHasErrors('invitation');
+        $this->post('/accounts/invitations/import', ['file' => \Illuminate\Http\UploadedFile::fake()->create('anh.png', 10, 'image/png')])->assertSessionHasErrors('file');
+        $this->post('/accounts/invitations/import', ['lines' => str_repeat("sv,DHSV95000009,z@gmail.com\n", 501)])->assertSessionHasErrors('invitation');
+    }
 }

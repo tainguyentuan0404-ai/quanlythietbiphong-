@@ -439,3 +439,23 @@ nav details + .nav-label { margin-top: 18px; }
 .account-confirm-actions { justify-content: flex-end; margin-top: 8px; }
 @media (max-width: 560px) { .account-dialog-grid { grid-template-columns: 1fr; } }
 .account-dialog .revoke-open { color: #8a2f25; font-weight: 600; }
+.heading-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.print-only { display: none; }
+@media print {
+    body { display: block; background: #ffffff; }
+    .sidebar, .sidebar-backdrop, header, .no-print, .message { display: none !important; }
+    main { max-width: none; margin: 0; padding: 0; }
+    .panel { border: 0; padding: 0; }
+    .scroll { overflow: visible; }
+    tr { break-inside: avoid; }
+    a { color: inherit; text-decoration: none; }
+    .print-only { display: block; }
+    .report-sign { margin: 32px 0 0 auto; width: 260px; text-align: center; }
+    .report-sign p { margin: 0; }
+    .report-sign-hint { font-size: 13px; font-style: italic; }
+    .report-sign-name { margin-top: 72px !important; font-weight: 600; }
+}
+.invitation-dialog { max-width: 560px; }
+.invitation-form h3 { margin: 0; font-size: 16px; }
+.invitation-form + .invitation-form { margin-top: 18px; padding-top: 18px; border-top: 1px solid #dce3ec; }
+.invitation-form textarea { width: 100%; font: inherit; }

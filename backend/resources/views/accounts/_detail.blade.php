@@ -42,6 +42,7 @@
             <input type="hidden" name="user_id" value="{{ $user->id }}">
             <input type="hidden" name="return_tab" value="{{ $invitation->account_type }}">
             <input type="hidden" name="return_q" value="">
+            <input type="hidden" name="return_status" value="">
             <button type="button" data-account-revoke-back>Quay lại</button>
             <button type="submit" class="button-danger">Xác nhận thu hồi</button>
         </form>
