@@ -18,7 +18,7 @@
         @if($user)
             <div><span class="detail-label">Tên đăng nhập</span><span class="accounts-email">{{ $user->login }}</span></div>
             <div><span class="detail-label">Ngày đăng ký</span>{{ $registeredAt ?? '—' }}</div>
-            <div class="account-dialog-wide"><span class="detail-label">Phiếu</span>{{ $usage['borrow_requests'] }} phiếu mượn · {{ $usage['open_borrowings'] }} phiếu chưa kết thúc</div>
+            <div class="account-dialog-wide"><span class="detail-label">Phiếu</span><span class="metric-inline"><span class="metric-pair">Phiếu mượn: <strong>{{ $usage['borrow_requests'] }}</strong></span><span class="metric-pair">Chưa kết thúc: <strong>{{ $usage['open_borrowings'] }}</strong></span></span></div>
         @endif
     </div>
     @if($user)

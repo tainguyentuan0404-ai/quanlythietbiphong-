@@ -1,0 +1,86 @@
+<?php
+
+namespace Tests;
+
+use App\Models\User;
+use Illuminate\Foundation\Testing\TestCase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+
+class HistoryReportTest extends TestCase
+{
+    private bool $inTransaction = false;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        self::assertTrue(app()->environment('testing'));
+        self::assertSame('lvtn_test', DB::selectOne('SELECT DATABASE() AS db')->db);
+        DB::beginTransaction();
+        $this->inTransaction = true;
+    }
+
+    protected function tearDown(): void
+    {
+        if ($this->inTransaction) {
+            DB::rollBack();
+        }
+        parent::tearDown();
+    }
+
+    private function user(string $role, string $name): User
+    {
+        DB::table('roles')->insertOrIgnore(['code' => $role, 'name' => $role]);
+        $id = DB::table('users')->insertGetId([
+            'role_id' => DB::table('roles')->where('code', $role)->value('id'),
+            'login' => (string) Str::ulid(),
+            'full_name' => $name,
+            'password_hash' => Hash::make('mat-khau-chi-danh-cho-test'),
+            'is_active' => true,
+        ]);
+
+        return User::findOrFail($id);
+    }
+
+    public function test_history_and_csv_list_return_condition_without_middle_dots(): void
+    {
+        $staff = $this->user('staff', 'Nhân Viên Lịch Sử');
+        $borrower = $this->user('borrower', 'Người Mượn Lịch Sử');
+        $roomId = DB::table('rooms')->insertGetId(['code' => (string) Str::ulid(), 'name' => 'Phòng lịch sử']);
+        $locationId = DB::table('locations')->insertGetId(['room_id' => $roomId, 'code' => 'A', 'name' => 'Tủ lịch sử']);
+        $code = 'TB-'.strtoupper((string) Str::ulid());
+        $typeId = DB::table('equipment_types')->insertGetId(['code' => $code, 'name' => '=Máy đo lịch sử', 'qr_code' => $code]);
+        $balanceId = DB::table('stock_balances')->insertGetId(['equipment_type_id' => $typeId, 'location_id' => $locationId, 'physical_condition' => 'good', 'use_state' => 'ready', 'quantity' => 5]);
+        $now = now('UTC');
+        $requestId = DB::table('borrow_requests')->insertGetId([
+            'borrower_id' => $borrower->id, 'pickup_at' => $now->copy()->subHours(4), 'due_at' => $now->copy()->subHour(),
+            'purpose' => 'practice', 'purpose_confirmed_at' => $now, 'status' => 'handed_over', 'submitted_at' => $now->copy()->subDay(),
+            'reviewed_by' => $staff->id, 'reviewed_at' => $now->copy()->subDay(),
+        ]);
+        $itemId = DB::table('borrow_request_items')->insertGetId(['request_id' => $requestId, 'equipment_type_id' => $typeId, 'source_location_id' => $locationId, 'quantity' => 3]);
+        $handoverId = DB::table('handovers')->insertGetId(['request_id' => $requestId, 'handed_by' => $staff->id, 'received_by' => $borrower->id, 'handed_at' => $now->copy()->subHours(4), 'status' => 'handed_over']);
+        $handoverItemId = DB::table('handover_items')->insertGetId(['handover_id' => $handoverId, 'request_item_id' => $itemId, 'source_balance_id' => $balanceId, 'quantity' => 3, 'condition_at_handover' => 'Tốt']);
+        $returnId = DB::table('return_records')->insertGetId(['handover_id' => $handoverId, 'requested_by' => $borrower->id, 'requested_at' => $now->copy()->subHours(2), 'received_by' => $staff->id, 'received_at' => $now, 'status' => 'confirmed']);
+        DB::table('return_items')->insert(['return_record_id' => $returnId, 'handover_item_id' => $handoverItemId, 'good_quantity' => 2, 'damaged_quantity' => 1, 'missing_quantity' => 0, 'destination_location_id' => $locationId]);
+
+        $this->actingAs($staff)
+            ->get(route('history.index'))
+            ->assertOk()
+            ->assertSee('Xác nhận trả')
+            ->assertSee('Tốt: <strong>2</strong>', false)
+            ->assertSee('Hỏng: <strong>1</strong>', false)
+            ->assertSee('Mất: <strong>0</strong>', false)
+            ->assertSee('<span class="code">'.$code.'</span>', false)
+            ->assertSee($code.' - =Máy đo lịch sử')
+            ->assertDontSee('Lịch sử mượn trả, báo hỏng, bảo trì và hồ sơ thất lạc từ dữ liệu nghiệp vụ.')
+            ->assertDontSee('Thử thay đổi từ khóa hoặc bộ lọc.')
+            ->assertDontSee('·');
+
+        $csv = $this->get(route('history.export'))->assertOk()->streamedContent();
+        self::assertStringStartsWith("\xEF\xBB\xBF", $csv);
+        self::assertStringContainsString('"Tốt: 2, Hỏng: 1, Mất: 0"', $csv);
+        self::assertStringContainsString($code.' =Máy đo lịch sử', $csv);
+        self::assertStringNotContainsString('·', $csv);
+    }
+}

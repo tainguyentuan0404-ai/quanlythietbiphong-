@@ -26,7 +26,7 @@
             <select id="{{ $prefix }}location" name="location_id" required @if($errors->has('location_id')) aria-invalid="true" aria-describedby="{{ $prefix }}location-error" @endif>
                 <option value="">Chọn vị trí lưu giữ</option>
                 @foreach($locations as $location)
-                    <option value="{{ $location->id }}" @selected((string) old('location_id') === (string) $location->id)>{{ $location->room }} · {{ $location->name }}</option>
+                    <option value="{{ $location->id }}" @selected((string) old('location_id') === (string) $location->id)>{{ $location->room }} / {{ $location->name }}</option>
                 @endforeach
             </select>
             @error('location_id')<p id="{{ $prefix }}location-error" class="field-error" role="alert">{{ $message }}</p>@enderror

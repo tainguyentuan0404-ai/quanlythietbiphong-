@@ -13,7 +13,7 @@
                 @if($showType)
                     <td>
                         <a class="equip-name" href="/equipment/{{ $row->id }}">{{ $row->name }}</a>
-                        <small class="equip-meta"><span class="code">{{ $row->code }}</span>@if($row->category) · {{ $row->category }}@endif</small>
+                        <small class="equip-meta"><span class="code">{{ $row->code }}</span>@if($row->category) <span>{{ $row->category }}</span>@endif</small>
                     </td>
                 @endif
                 <td><span class="loc-name">{{ $row->location }}</span><small class="room-name">{{ $row->room }}</small></td>

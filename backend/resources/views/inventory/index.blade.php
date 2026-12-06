@@ -26,14 +26,13 @@
 @if(auth()->user()->canManageEquipment())
 <section class="panel">
     <h2>Lập đợt kiểm kê theo vị trí</h2>
-    <p class="hint">Đợt kiểm kê chụp số lượng hiện có tại tủ theo từng tình trạng (gồm sẵn sàng và bị khóa chờ xử lý; không gồm thiết bị đang cho mượn, đang bảo trì hoặc đã thanh lý).</p>
     <form class="filters" method="post" action="/inventory-sessions">
         @csrf
         <input type="hidden" name="token" value="{{ $token }}">
         <label>Phòng / vị trí<select name="location_id" required>
             <option value="">Chọn vị trí kiểm kê</option>
             @foreach($locations as $location)
-                <option value="{{ $location->id }}" @selected(old('location_id') == $location->id)>{{ $location->room }} · {{ $location->name }}</option>
+                <option value="{{ $location->id }}" @selected(old('location_id') == $location->id)>{{ $location->room }} / {{ $location->name }}</option>
             @endforeach
         </select></label>
         <button class="primary">@include('partials.icon', ['name' => 'plus-lg'])<span>Tạo đợt kiểm kê</span></button>

@@ -4,16 +4,13 @@
 @php
     $passwordErrors = $errors->hasAny(['current_password', 'password', 'password_confirmation']);
     $codeLabels = ['student' => 'MSSV', 'lecturer' => 'Mã giảng viên'];
-    $subtitle = $invitation && isset($codeLabels[$invitation->account_type])
-        ? $group.' · '.$codeLabels[$invitation->account_type].' '.$invitation->school_code
-        : $group;
 @endphp
 <section class="bp-profile" aria-labelledby="profile-heading">
     <div class="bp-profile-band">
         <span class="bp-avatar bp-profile-avatar" aria-hidden="true">{{ $user->initials() }}</span>
         <div>
             <h1 id="profile-heading">{{ $user->full_name }}</h1>
-            <p>{{ $subtitle }}</p>
+            <p class="bp-profile-meta"><span>{{ $group }}</span>@if($invitation && isset($codeLabels[$invitation->account_type]))<span>{{ $codeLabels[$invitation->account_type] }} {{ $invitation->school_code }}</span>@endif</p>
         </div>
     </div>
     <div class="bp-profile-body">

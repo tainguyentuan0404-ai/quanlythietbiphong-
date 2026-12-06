@@ -2,10 +2,7 @@
 @section('title', 'Tổng quan')
 @section('content')
 <div class="heading">
-    <div>
-        <h1>Tổng quan</h1>
-        <p class="muted">Theo dõi công việc đang chờ và lượt bàn giao thiết bị tháng {{ $monthLabel }}.</p>
-    </div>
+    <h1>Tổng quan</h1>
 </div>
 
 <section class="dashboard-kpi-grid" aria-label="Thống kê công việc đang chờ">
@@ -59,7 +56,7 @@
 
     <section class="panel dashboard-chart-panel" aria-labelledby="dashboard-chart-heading">
         <div class="heading dashboard-panel-head">
-            <h2 id="dashboard-chart-heading" class="section-heading-with-icon">@include('partials.icon', ['name' => 'pc-display-horizontal'])<span>Thiết bị được mượn nhiều nhất trong tháng</span></h2>
+            <h2 id="dashboard-chart-heading" class="section-heading-with-icon">@include('partials.icon', ['name' => 'pc-display-horizontal'])<span>Thiết bị được mượn nhiều nhất tháng {{ $monthLabel }}</span></h2>
         </div>
         @if($monthlyUsage->isEmpty())
             <p class="empty-state dashboard-empty">Tháng này chưa có thiết bị được bàn giao</p>

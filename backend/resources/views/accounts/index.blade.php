@@ -80,7 +80,7 @@
             @csrf
             <input type="hidden" name="return_tab" value="{{ $tab }}">
             <h3>Nhập danh sách</h3>
-            <p class="hint">Mỗi dòng gồm nhóm (sv hoặc gv), mã trường và Gmail, cách nhau bằng dấu phẩy. Có thể dán thẳng từ Excel hoặc chọn tệp CSV. Tối đa 500 dòng mỗi lượt; có một dòng sai thì chưa ghi dòng nào.</p>
+            <p class="hint">Định dạng: sv/gv, mã trường, Gmail (tối đa 500 dòng).</p>
             <label>Dán danh sách<textarea name="lines" rows="5" placeholder="sv,DHSV12345678,ten@gmail.com">{{ $invitationMode === 'import' ? old('lines') : '' }}</textarea></label>
             <label>Hoặc chọn tệp CSV<input type="file" name="file" accept=".csv,text/csv"></label>
             <div class="equipment-modal-actions">
