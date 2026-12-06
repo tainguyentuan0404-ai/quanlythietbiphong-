@@ -2,10 +2,7 @@
 @section('title', 'Lịch sử & Báo cáo')
 @section('content')
 <div class="heading">
-    <div>
-        <h1>Lịch sử &amp; Báo cáo</h1>
-        <p class="muted">Lịch sử mượn trả, báo hỏng, bảo trì và hồ sơ thất lạc từ dữ liệu nghiệp vụ.</p>
-    </div>
+    <h1>Lịch sử &amp; Báo cáo</h1>
     <a class="button" href="{{ route('history.export', request()->except('page')) }}">@include('partials.icon', ['name' => 'files'])<span>Xuất CSV theo bộ lọc</span></a>
 </div>
 
@@ -46,7 +43,6 @@
         <div class="summary-label">Chi phí bảo trì đã nghiệm thu</div>
     </div>
 </div>
-<p class="muted">Tồn hỏng và đang bảo trì là số liệu tồn kho hiện tại, áp dụng bộ lọc thiết bị. Các thống kê theo phiếu và công việc bảo trì áp dụng phạm vi tài khoản cùng bộ lọc thời gian, thiết bị và người dùng.</p>
 
 <section class="panel">
     <form class="filters" method="get" action="{{ route('history.index') }}">
@@ -57,7 +53,7 @@
             <select name="equipment_type_id">
                 <option value="">Tất cả thiết bị</option>
                 @foreach($equipmentTypes as $equipment)
-                    <option value="{{ $equipment->id }}" @selected((string) ($filters['equipment_type_id'] ?? '') === (string) $equipment->id)>{{ $equipment->code }} · {{ $equipment->name }}</option>
+                    <option value="{{ $equipment->id }}" @selected((string) ($filters['equipment_type_id'] ?? '') === (string) $equipment->id)>{{ $equipment->code }} - {{ $equipment->name }}</option>
                 @endforeach
             </select>
         </label>
@@ -130,8 +126,10 @@
                             @endif
                         </td>
                         <td>
-                            <span class="code">{{ $event->equipment_code }}</span>
-                            <small>{{ $event->equipment_name }} · {{ $event->quantity }}</small>
+                            <div class="entity-stack">
+                                <span>{{ $event->equipment_name }}</span>
+                                <span class="meta-strip"><span class="code">{{ $event->equipment_code }}</span>@if($event->quantity !== null)<span>Số lượng: {{ $event->quantity }}</span>@endif</span>
+                            </div>
                         </td>
                         <td @class(['borrower-name-staff' => (bool) ($event->is_staff_borrower ?? false)])>{{ $event->borrower_name ?? '—' }}</td>
                         <td>
@@ -142,12 +140,18 @@
                         </td>
                         <td>
                             <span class="tag status-tag">{{ $event->status_label }}</span>
-                            @if($event->condition_summary)
+                            @if($event->condition_items !== [])
+                                <span class="metric-inline">@foreach($event->condition_items as [$label, $value])<span class="metric-pair">{{ $label }}: <strong>{{ $value }}</strong></span>@endforeach</span>
+                            @elseif($event->condition_summary)
                                 <small>{{ $event->condition_summary }}</small>
                             @endif
                         </td>
                         <td>
-                            {{ $event->detail ?? '—' }}
+                            @if($event->detail_items !== [])
+                                <span class="metric-inline">@foreach($event->detail_items as [$label, $value])<span class="metric-pair">{{ $label }}: <strong>{{ $value }}</strong></span>@endforeach</span>
+                            @else
+                                {{ $event->detail ?? '—' }}
+                            @endif
                             @if($event->location_name)
                                 <small>Vị trí: {{ $event->location_name }}</small>
                             @endif
@@ -158,7 +162,6 @@
                         <td colspan="8">
                             <div class="empty-state">
                                 <strong>Không có lịch sử phù hợp</strong>
-                                <span class="muted">Thử thay đổi từ khóa hoặc bộ lọc.</span>
                             </div>
                         </td>
                     </tr>

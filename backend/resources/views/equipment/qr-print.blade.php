@@ -18,7 +18,7 @@
             @endif
         </div>
     </form>
-    <p class="qr-print-count">{{ $typeCount }} loại · {{ count($labels) }} tem</p>
+    <p class="metric-inline qr-print-count"><span class="metric-pair"><strong>{{ $typeCount }}</strong> loại</span><span class="metric-pair"><strong>{{ count($labels) }}</strong> tem</span></p>
 </section>
 @if($labels === [])
     <section class="panel"><p class="hint">Không có loại thiết bị nào khớp bộ lọc.</p></section>

@@ -6,10 +6,7 @@
     $dayName = fn ($date) => $weekdays[$date->dayOfWeekIso - 1];
 @endphp
 <div class="heading">
-    <div>
-        <h1>Lịch sử dụng phòng</h1>
-        <p class="muted">Theo phiếu mượn đã duyệt hoặc đang mượn. Mỗi phiếu là một buổi dùng thiết bị tại phòng sử dụng.</p>
-    </div>
+    <h1>Lịch sử dụng phòng</h1>
 </div>
 <section class="panel">
     <form class="filters schedule-filters" method="get" action="{{ route('schedule.index') }}">
@@ -58,11 +55,15 @@
                                 <strong>{{ $session->room_name }}</strong>
                                 <span>{{ $session->start->format('H:i') }}–{{ $session->end->format('H:i') }}</span>
                                 <span class="schedule-chip is-{{ $session->purpose }}">{{ $purposeLabels[$session->purpose] ?? $session->purpose }}</span>
-                                <span>{{ $session->borrower_name }}@if($session->school_code) · {{ $session->school_code }}@endif</span>
+                                <span>{{ $session->borrower_name }}</span>
+                                @if($session->school_code)<span class="code">{{ $session->school_code }}</span>@endif
                                 <span class="schedule-pop">
-                                    <b>Phiếu #{{ $session->id }} · {{ $session->room_name }}</b>
-                                    <span>{{ $session->start->format('H:i') }}–{{ $session->end->format('H:i') }} · {{ $purposeLabels[$session->purpose] ?? $session->purpose }}</span>
-                                    <span>{{ $session->borrower_name }}@if($session->school_code) · {{ $session->school_code }}@endif</span>
+                                    <b>Phiếu #{{ $session->id }}</b>
+                                    <span>Phòng: {{ $session->room_name }}</span>
+                                    <span>Giờ: {{ $session->start->format('H:i') }}–{{ $session->end->format('H:i') }}</span>
+                                    <span>Mục đích: {{ $purposeLabels[$session->purpose] ?? $session->purpose }}</span>
+                                    <span>Người mượn: {{ $session->borrower_name }}</span>
+                                    @if($session->school_code)<span>Mã trường: {{ $session->school_code }}</span>@endif
                                     <span>Thiết bị: {{ $session->items_summary !== '' ? $session->items_summary : 'Chưa có' }}</span>
                                 </span>
                             </a>
@@ -77,9 +78,11 @@
                         @forelse($day['segments'] as $segment)
                             @php $session = $segment['session']; @endphp
                             <a class="schedule-event is-{{ $session->purpose }}" href="{{ route('borrowing.show', $session->id) }}">
-                                <strong>{{ $session->start->format('H:i') }}–{{ $session->end->format('H:i') }} · {{ $session->room_name }}</strong>
+                                <strong>{{ $session->start->format('H:i') }}–{{ $session->end->format('H:i') }}</strong>
+                                <span>{{ $session->room_name }}</span>
                                 <span class="schedule-chip is-{{ $session->purpose }}">{{ $purposeLabels[$session->purpose] ?? $session->purpose }}</span>
-                                <span>{{ $session->borrower_name }}@if($session->school_code) · {{ $session->school_code }}@endif</span>
+                                <span>{{ $session->borrower_name }}</span>
+                                @if($session->school_code)<span class="code">{{ $session->school_code }}</span>@endif
                                 @if($session->items_summary !== '')<span>Thiết bị: {{ $session->items_summary }}</span>@endif
                             </a>
                         @empty

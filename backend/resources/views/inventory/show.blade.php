@@ -8,6 +8,8 @@
     $totalItems = $items->count();
     $countedItems = $items->whereNotNull('counted_quantity')->count();
     $discrepancyItems = $items->filter(fn ($i) => $i->difference !== null && $i->difference !== 0)->count();
+    $matchedItems = $items->filter(fn ($i) => $i->counted_quantity !== null && $i->difference === 0)->count();
+    $vnTime = fn ($value) => \Illuminate\Support\Carbon::parse($value, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i:s');
     $canEdit = $session->status === 'draft' && auth()->user()->canManageEquipment();
     $highlightedItems = $highlight ? $items->where('equipment_type_id', $highlight)->values() : collect();
 @endphp
@@ -16,14 +18,15 @@
 
 <div class="heading">
     <div>
-        <h1>Đợt kiểm kê #{{ $session->id }} · {{ $session->room }} / {{ $session->location }}</h1>
-        <small>
-            Người lập: {{ $session->creator ?? 'Hệ thống' }} ·
-            Mở lúc: {{ \Illuminate\Support\Carbon::parse($session->started_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i:s') }}
+        <h1>Đợt kiểm kê #{{ $session->id }}</h1>
+        <p class="meta-strip">
+            <span class="meta-item">Vị trí: <strong>{{ $session->room }} / {{ $session->location }}</strong></span>
+            <span class="meta-item">Người lập: <strong>{{ $session->creator ?? 'Hệ thống' }}</strong></span>
+            <span class="meta-item">Mở lúc: <strong>{{ $vnTime($session->started_at) }}</strong></span>
             @if($session->closed_at)
-                · Đóng lúc: {{ \Illuminate\Support\Carbon::parse($session->closed_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i:s') }}
+                <span class="meta-item">Đóng lúc: <strong>{{ $vnTime($session->closed_at) }}</strong></span>
             @endif
-        </small>
+        </p>
     </div>
     <div class="heading-actions">
         <span class="tag {{ $session->status === 'closed' ? 'tag-closed' : 'tag-draft' }}">
@@ -35,9 +38,27 @@
     </div>
 </div>
 
+<div class="summary-grid" aria-label="Tóm tắt đối soát">
+    <div class="summary-card">
+        <div class="summary-value">{{ $totalItems }}</div>
+        <div class="summary-label">Tổng dòng</div>
+    </div>
+    <div class="summary-card">
+        <div class="summary-value">{{ $countedItems }}</div>
+        <div class="summary-label">Đã đếm</div>
+    </div>
+    <div class="summary-card">
+        <div class="summary-value">{{ $matchedItems }}</div>
+        <div class="summary-label">Khớp hồ sơ</div>
+    </div>
+    <div class="summary-card">
+        <div class="summary-value {{ $discrepancyItems > 0 ? 'is-warn' : '' }}">{{ $discrepancyItems }}</div>
+        <div class="summary-label">Chênh lệch</div>
+    </div>
+</div>
+
 <section class="panel no-print">
     <h2>Tra nhanh loại thiết bị trong đợt</h2>
-    <p class="hint">Phạm vi đếm: số lượng hiện có tại {{ $session->location }} theo từng tình trạng (gồm sẵn sàng và bị khóa chờ xử lý). Hoàn tất kiểm kê chỉ lưu biên bản đối soát và không tự chỉnh tồn kho.</p>
     <form class="filters" method="get" action="/qr" data-qr-form>
         <input type="hidden" name="session_id" value="{{ $session->id }}">
         <label>Mã loại hoặc mã QR<input type="search" name="code" placeholder="Nhập hoặc quét mã loại" required></label>
@@ -59,30 +80,29 @@
 @if($movements->isNotEmpty())
 <section class="panel warn-panel">
     <h2>Biến động kho tại vị trí trong thời gian kiểm kê ({{ $movements->count() }})</h2>
-    <p class="hint">Các biến động dưới đây phát sinh sau thời điểm chụp số hồ sơ. Kiểm tra đối chiếu trước khi kết luận chênh lệch.</p>
-    <ul class="history">
-        @foreach($movements as $move)
-            <li>
-                <strong>{{ $eventLabels[$move->event_kind] ?? $move->event_kind }}</strong> ·
-                {{ $move->equipment_name }} (<span class="code">{{ $move->equipment_code }}</span>) ·
-                Số lượng: {{ $move->quantity }}
+    @foreach($movements as $move)
+        <article class="activity-entry">
+            <strong>{{ $eventLabels[$move->event_kind] ?? $move->event_kind }}</strong>
+            <ul class="activity-kv-list">
+                <li class="kv-inline"><span>Thiết bị</span><span>{{ $move->equipment_name }} (<span class="code">{{ $move->equipment_code }}</span>)</span></li>
+                <li class="kv-inline"><span>Số lượng</span><span>{{ $move->quantity }}</span></li>
                 @if($move->from_location && $move->to_location)
-                    · {{ $move->from_room }} / {{ $move->from_location }} → {{ $move->to_room }} / {{ $move->to_location }}
+                    <li class="kv-inline"><span>Vị trí</span><span>{{ $move->from_room }} / {{ $move->from_location }} → {{ $move->to_room }} / {{ $move->to_location }}</span></li>
                 @elseif($move->to_location)
-                    · {{ $move->to_room }} / {{ $move->to_location }}
+                    <li class="kv-inline"><span>Vị trí</span><span>{{ $move->to_room }} / {{ $move->to_location }}</span></li>
                 @elseif($move->from_location)
-                    · {{ $move->from_room }} / {{ $move->from_location }}
+                    <li class="kv-inline"><span>Vị trí</span><span>{{ $move->from_room }} / {{ $move->from_location }}</span></li>
                 @endif
-                <small>{{ $move->actor_name ?? 'Hệ thống' }} · {{ \Illuminate\Support\Carbon::parse($move->happened_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i:s') }}</small>
-            </li>
-        @endforeach
-    </ul>
+            </ul>
+            <div class="activity-meta"><span>{{ $move->actor_name ?? 'Hệ thống' }}</span><span>{{ $vnTime($move->happened_at) }}</span></div>
+        </article>
+    @endforeach
 </section>
 @endif
 
 <section class="panel">
     <div class="heading">
-        <h2>Chi tiết đối soát ({{ $countedItems }}/{{ $totalItems }} đã đếm · {{ $discrepancyItems }} dòng lệch)</h2>
+        <h2>Chi tiết đối soát</h2>
         @if($canEdit)
             <form method="post" action="/inventory-sessions/{{ $session->id }}/close">
                 @csrf

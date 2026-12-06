@@ -10,7 +10,6 @@
     <div class="bp-hero-wedge" aria-hidden="true"></div>
     <div class="bp-hero-inner">
         <h1>Mượn thiết bị</h1>
-        <p>Chọn thiết bị cho buổi học hoặc thực hành.</p>
         <a class="bp-cta" href="{{ route($borrowingRoutePrefix . 'create') }}">@include('partials.icon', ['name' => 'journal-plus'])<span>Tạo phiếu mượn</span></a>
     </div>
 </section>

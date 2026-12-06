@@ -177,8 +177,10 @@ class ScheduleTest extends TestCase
         self::assertStringContainsString('07:30–09:00', $html);
         self::assertStringContainsString('Phòng học B', $html);
         self::assertStringNotContainsString('<strong>Phòng lấy A</strong>', $html);
-        self::assertStringNotContainsString('· Phòng lấy A', $html);
-        self::assertStringContainsString('Sinh Viên Lịch · DHSV95000001', $html);
+        self::assertStringNotContainsString('Phòng: Phòng lấy A', $html);
+        self::assertStringContainsString('<span>Sinh Viên Lịch</span>', $html);
+        self::assertStringContainsString('<span class="code">DHSV95000001</span>', $html);
+        self::assertStringNotContainsString('·', $html);
         self::assertStringContainsString('Thực hành', $html);
     }
 

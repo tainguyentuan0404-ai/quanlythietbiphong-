@@ -421,6 +421,10 @@ class InventoryTest extends TestCase
             ->assertSee('In biên bản kiểm kê')
             ->assertSee('class="panel no-print"', false)
             ->assertSee('Người lập biên bản')
-            ->assertSee('Nhân viên kiểm kê');
+            ->assertSee('Nhân viên kiểm kê')
+            ->assertSeeInOrder(['Tổng dòng', 'Đã đếm', 'Khớp hồ sơ', 'Chênh lệch'])
+            ->assertSee('class="meta-strip"', false)
+            ->assertDontSee('Phạm vi đếm')
+            ->assertDontSee('·');
     }
 }

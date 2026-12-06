@@ -354,7 +354,7 @@ class StockMovementTest extends TestCase
 
         $showA = $this->get('/inventory-sessions/'.$sessionA)->assertOk();
         self::assertSame(7, (int) $showA->viewData('items')->first()->expected_quantity);
-        $showA->assertSee('Nhập thêm')->assertSee('Số lượng: 2')->assertSee('Tủ A');
+        $showA->assertSee('Nhập thêm')->assertSee('<span>Số lượng</span><span>2</span>', false)->assertSee('Tủ A');
 
         $itemA = $showA->viewData('items')->first();
         $this->patch('/inventory-sessions/'.$sessionA.'/items/'.$itemA->id, [
@@ -388,13 +388,13 @@ class StockMovementTest extends TestCase
         $this->get('/inventory-sessions/'.$sessionA2)
             ->assertOk()
             ->assertSee('Chuyển tủ')
-            ->assertSee('Số lượng: 2')
+            ->assertSee('<span>Số lượng</span><span>2</span>', false)
             ->assertSee('Tủ A → Phòng thực hành mẫu / Tủ B');
 
         $this->get('/inventory-sessions/'.$sessionB)
             ->assertOk()
             ->assertSee('Chuyển tủ')
-            ->assertSee('Số lượng: 2')
+            ->assertSee('<span>Số lượng</span><span>2</span>', false)
             ->assertSee('Tủ A → Phòng thực hành mẫu / Tủ B');
     }
 }

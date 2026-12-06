@@ -330,7 +330,7 @@ class HistoryReportController
                 DB::raw('NULL AS reporter_id'),
                 DB::raw('NULL AS technician_id'),
                 'rr.status',
-                DB::raw("CONCAT('Tốt: ', ri.good_quantity, ' · Hỏng: ', ri.damaged_quantity, ' · Mất: ', ri.missing_quantity) AS condition_summary"),
+                DB::raw("CONCAT('Tốt: ', ri.good_quantity, ', Hỏng: ', ri.damaged_quantity, ', Mất: ', ri.missing_quantity) AS condition_summary"),
                 DB::raw("'Đã tiếp nhận và xác nhận trả' AS detail"),
                 'l.name as location_name',
             ]);
@@ -839,35 +839,44 @@ class HistoryReportController
         ];
         $event->event_label = $eventLabels[$event->event_type] ?? $event->event_type;
         $event->status_label = $statuses[$event->status] ?? $event->status;
+        $event->detail_items = [];
+        $event->condition_items = $event->event_type === 'return_confirmed' && $event->condition_summary
+            ? array_map(fn ($part) => explode(': ', $part, 2) + [1 => ''], explode(', ', $event->condition_summary))
+            : [];
 
         if (str_starts_with($event->event_type, 'maintenance_') && $event->detail !== null) {
             $details = json_decode($event->detail, true, 512, JSON_THROW_ON_ERROR);
             $result = $details['current'] ?? $details;
             if (isset($result['repaired_quantity'], $result['damaged_quantity'], $result['retired_quantity'])) {
-                $event->detail = 'Sửa được '.$result['repaired_quantity']
-                    .' · Còn hỏng '.$result['damaged_quantity']
-                    .' · Không thể sửa '.$result['retired_quantity'];
+                $event->detail_items = [
+                    ['Sửa được', $result['repaired_quantity']],
+                    ['Còn hỏng', $result['damaged_quantity']],
+                    ['Không thể sửa', $result['retired_quantity']],
+                ];
                 if (isset($result['cost_amount']) && $result['cost_amount'] !== null) {
-                    $event->detail .= ' · Chi phí '.$result['cost_amount'];
+                    $event->detail_items[] = ['Chi phí', $result['cost_amount']];
                 }
             } elseif (isset($details['quantity'])) {
-                $event->detail = 'Số lượng: '.$details['quantity'];
+                $event->detail_items = [['Số lượng', $details['quantity']]];
             } else {
                 $event->detail = 'Cập nhật công việc bảo trì';
             }
         }
         if (str_starts_with($event->event_type, 'loss_case_') && $event->detail !== null) {
             $details = json_decode($event->detail, true, 512, JSON_THROW_ON_ERROR);
-            $event->detail = match ($event->event_type) {
-                'loss_case_open' => 'Số lượng thất lạc: '.($details['quantity'] ?? $event->quantity),
-                'loss_case_recover' => 'Thu hồi thêm '.($details['recovered_delta'] ?? 0)
-                    .' · Tổng đã thu hồi '.($details['recovered_total'] ?? 0),
-                'loss_case_write_off' => 'Ghi giảm thêm '.($details['written_off_delta'] ?? 0)
-                    .' · Tổng đã ghi giảm '.($details['written_off_total'] ?? 0),
-                'loss_case_close' => 'Đã xử lý hồ sơ: thu hồi '.($details['recovered_quantity'] ?? 0)
-                    .' · Ghi giảm '.($details['written_off_quantity'] ?? 0),
-                default => 'Cập nhật hồ sơ thất lạc',
+            $event->detail_items = match ($event->event_type) {
+                'loss_case_open' => [['Số lượng thất lạc', $details['quantity'] ?? $event->quantity]],
+                'loss_case_recover' => [['Thu hồi thêm', $details['recovered_delta'] ?? 0], ['Tổng đã thu hồi', $details['recovered_total'] ?? 0]],
+                'loss_case_write_off' => [['Ghi giảm thêm', $details['written_off_delta'] ?? 0], ['Tổng đã ghi giảm', $details['written_off_total'] ?? 0]],
+                'loss_case_close' => [['Thu hồi', $details['recovered_quantity'] ?? 0], ['Ghi giảm', $details['written_off_quantity'] ?? 0]],
+                default => [],
             };
+            if ($event->detail_items === []) {
+                $event->detail = 'Cập nhật hồ sơ thất lạc';
+            }
+        }
+        if ($event->detail_items !== []) {
+            $event->detail = implode(', ', array_map(fn ($item) => $item[0].': '.$item[1], $event->detail_items));
         }
 
         $event->is_staff_borrower = $event->borrower_id !== null

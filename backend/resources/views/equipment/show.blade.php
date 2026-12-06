@@ -38,7 +38,6 @@
         <div class="stock-actions-grid">
             <section class="panel" aria-labelledby="receipt-heading">
                 <h2 id="receipt-heading">Nhập thêm</h2>
-                <p class="hint">{{ $equipment->code }} · {{ $equipment->name }} · Áp dụng cho hàng tốt, sẵn sàng.</p>
                 @if($locations->isEmpty())
                     <p class="hint">Chưa có tủ đang hoạt động để nhập thêm.</p>
                 @else
@@ -50,7 +49,7 @@
                             <select name="location_id" required>
                                 <option value="">Chọn tủ nhận</option>
                                 @foreach($locations as $loc)
-                                    <option value="{{ $loc->id }}" @selected($isReceiptOld && (int) old('location_id') === (int) $loc->id)>{{ $loc->room }} · {{ $loc->name }}</option>
+                                    <option value="{{ $loc->id }}" @selected($isReceiptOld && (int) old('location_id') === (int) $loc->id)>{{ $loc->room }} / {{ $loc->name }}</option>
                                 @endforeach
                             </select>
                         </label>
@@ -66,7 +65,6 @@
             </section>
             <section class="panel" aria-labelledby="transfer-heading">
                 <h2 id="transfer-heading">Chuyển tủ</h2>
-                <p class="hint">Chuyển thiết bị tốt, sẵn sàng giữa các tủ hoặc phòng đang hoạt động.</p>
                 @if($transferSources->isEmpty())
                     <p class="hint">Chưa có tủ nào có thiết bị tốt, sẵn sàng để chuyển.</p>
                 @else
@@ -78,7 +76,7 @@
                             <select name="from_location_id" required>
                                 <option value="">Chọn tủ nguồn</option>
                                 @foreach($transferSources as $src)
-                                    <option value="{{ $src->id }}" @selected($isTransferOld && (int) old('from_location_id') === (int) $src->id)>{{ $src->room }} · {{ $src->name }} (Sẵn sàng: {{ $src->ready }})</option>
+                                    <option value="{{ $src->id }}" @selected($isTransferOld && (int) old('from_location_id') === (int) $src->id)>{{ $src->room }} / {{ $src->name }} (Sẵn sàng: {{ $src->ready }})</option>
                                 @endforeach
                             </select>
                         </label>
@@ -86,7 +84,7 @@
                             <select name="to_location_id" required>
                                 <option value="">Chọn tủ đích</option>
                                 @foreach($locations as $loc)
-                                    <option value="{{ $loc->id }}" @selected($isTransferOld && (int) old('to_location_id') === (int) $loc->id)>{{ $loc->room }} · {{ $loc->name }}</option>
+                                    <option value="{{ $loc->id }}" @selected($isTransferOld && (int) old('to_location_id') === (int) $loc->id)>{{ $loc->room }} / {{ $loc->name }}</option>
                                 @endforeach
                             </select>
                         </label>
@@ -104,7 +102,6 @@
     @endif
 @endif
 <section class="panel"><h2>Lịch sử thay đổi</h2>
-    <ul class="history">
         @forelse($history as $event)
             @php
                 $details = json_decode($event->details_json ?? '{}', true) ?: [];
@@ -117,18 +114,22 @@
                 $toLocLabel = isset($details['to_location_id']) ? ($locationLabels[$details['to_location_id']] ?? null) : null;
                 $eventReason = isset($details['reason']) && trim((string) $details['reason']) !== '' ? trim((string) $details['reason']) : null;
             @endphp
-            <li><strong>{{ $actionLabels[$event->action] ?? $event->action }}</strong>
-                @if($eventQty !== null) · {{ (int) $eventQty }} chiếc @endif
-                @if($event->action === 'transfer' && $fromLocLabel && $toLocLabel)
-                    · {{ $fromLocLabel }} → {{ $toLocLabel }}
-                @elseif($eventLocLabel)
-                    · {{ $eventLocLabel }}
+            <article class="activity-entry">
+                <strong>{{ $actionLabels[$event->action] ?? $event->action }}</strong>
+                @if($eventQty !== null || $eventLocLabel || ($fromLocLabel && $toLocLabel) || $eventReason)
+                    <ul class="activity-kv-list">
+                        @if($eventQty !== null)<li class="kv-inline"><span>Số lượng</span><span>{{ (int) $eventQty }} chiếc</span></li>@endif
+                        @if($event->action === 'transfer' && $fromLocLabel && $toLocLabel)
+                            <li class="kv-inline"><span>Vị trí</span><span>{{ $fromLocLabel }} → {{ $toLocLabel }}</span></li>
+                        @elseif($eventLocLabel)
+                            <li class="kv-inline"><span>Vị trí</span><span>{{ $eventLocLabel }}</span></li>
+                        @endif
+                        @if($eventReason)<li class="kv-inline"><span>Lý do</span><span>{{ $eventReason }}</span></li>@endif
+                    </ul>
                 @endif
-                @if($eventReason) · Lý do: {{ $eventReason }} @endif
-                <small>{{ $event->full_name ?? 'Hệ thống' }} · {{ \Illuminate\Support\Carbon::parse($event->happened_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i:s') }}</small>
-            </li>
-        @empty<li>Chưa có lịch sử cho loại này.</li>@endforelse
-    </ul>
+                <div class="activity-meta"><span>{{ $event->full_name ?? 'Hệ thống' }}</span><span>{{ \Illuminate\Support\Carbon::parse($event->happened_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i:s') }}</span></div>
+            </article>
+        @empty<p class="empty-state">Chưa có lịch sử cho loại này.</p>@endforelse
 </section>
 @if($canManage)
     <dialog id="equipment-edit-dialog" class="equipment-modal" data-equipment-dialog aria-labelledby="equipment-edit-modal-title" @if($editModalOpen) open data-initial-open="1" @endif>

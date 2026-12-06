@@ -269,7 +269,7 @@ class EquipmentTest extends TestCase
         $guestResponse = $this->get('/login')->assertOk();
         $guestHtml = $guestResponse->getContent();
         $guestResponse
-            ->assertSee('Đăng nhập · Quản Lý Thiết Bị')
+            ->assertSee('Đăng nhập | Quản Lý Thiết Bị')
             ->assertSee('Quản Lý Thiết Bị')
             ->assertSee('class="brand-icon"', false)
             ->assertSee('class="login-backdrop login-backdrop-solo"', false)
@@ -323,7 +323,7 @@ class EquipmentTest extends TestCase
             ->assertRedirect('/inventory-sessions');
         $this->get('/inventory-sessions')
             ->assertOk()
-            ->assertSee('· Quản Lý Thiết Bị')
+            ->assertSee('| Quản Lý Thiết Bị')
             ->assertSee('<aside id="app-sidebar"', false)
             ->assertSee('class="brand-icon"', false)
             ->assertSee('data-menu-toggle', false)
@@ -339,7 +339,7 @@ class EquipmentTest extends TestCase
             ->assertRedirect('/muon-thiet-bi');
         $this->get('/muon-thiet-bi')
             ->assertOk()
-            ->assertSee('· Quản Lý Thiết Bị')
+            ->assertSee('| Quản Lý Thiết Bị')
             ->assertSee('Phiếu của tôi')
             ->assertDontSee('<aside id="app-sidebar"', false)
             ->assertDontSee('LabDevice Hub');
@@ -928,6 +928,8 @@ class EquipmentTest extends TestCase
             ->get('/equipment/'.$micId)
             ->assertOk()
             ->assertSee('class="qr-svg"', false)
+            ->assertDontSee('Áp dụng cho hàng tốt, sẵn sàng.')
+            ->assertDontSee('·')
             ->assertSee('/equipment/qr-print?equipment_type_id='.$micId, false);
         $this->get('/equipment?room='.$roomId)
             ->assertOk()
@@ -936,6 +938,8 @@ class EquipmentTest extends TestCase
         $this->get('/equipment/qr-print?equipment_type_id='.$micId.'&copies=3')
             ->assertOk()
             ->assertSee('In tem ngay')
+            ->assertSee('<strong>3</strong> tem', false)
+            ->assertDontSee('·')
             ->assertSee('Phòng thử nghiệm / Tủ thử nghiệm')
             ->assertViewHas('labels', fn ($labels) => count($labels) === 3 && $labels[0]['code'] === $micCode && str_starts_with($labels[0]['svg'], '<svg'));
         $this->get('/equipment/qr-print?room='.$roomId)

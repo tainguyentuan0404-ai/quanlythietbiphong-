@@ -227,6 +227,11 @@ body.borrower-portal {
     color: #1e3557;
     overflow-wrap: anywhere;
 }
+.bp-profile-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+}
 .bp-profile-avatar {
     width: 56px;
     height: 56px;
@@ -304,7 +309,7 @@ body.borrower-portal {
     line-height: 1.2;
     font-weight: 700;
     color: #0a2458;
-    margin: 0 0 6px;
+    margin: 0 0 14px;
 }
 .bp-hero p {
     font-size: 15px;
@@ -765,7 +770,7 @@ body.borrower-portal {
     }
     .bp-hero h1 {
         font-size: 22px;
-        margin: 0 0 4px;
+        margin: 0 0 12px;
     }
     .bp-hero p {
         font-size: 14px;
