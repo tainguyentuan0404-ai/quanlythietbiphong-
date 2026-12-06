@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Support\RegistrationRevocation;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
@@ -15,11 +16,12 @@ class AccountController
     public function index(Request $request)
     {
         abort_unless($request->user()->canManageEquipment(), 403);
-        $filter = $request->validate(['q' => 'nullable|string|max:254']);
+        $filter = $request->validate(['q' => 'nullable|string|max:254', 'tab' => 'nullable|in:student,lecturer']);
+        $tab = $filter['tab'] ?? 'student';
         $rows = DB::table('registration_invitations as i')
             ->leftJoin('users as u', 'u.id', '=', 'i.user_id')
             ->select('i.id', 'i.school_code', 'i.email', 'i.account_type', 'i.used_at', 'u.full_name', 'u.login', 'u.is_active')
-            ->orderBy('i.account_type')
+            ->where('i.account_type', $tab)
             ->orderBy('i.school_code');
         if (isset($filter['q'])) {
             $q = trim($filter['q']);
@@ -30,7 +32,7 @@ class AccountController
             });
         }
 
-        return view('accounts.index', ['rows' => $rows->get(), 'types' => self::TYPES]);
+        return view('accounts.index', ['rows' => $rows->get(), 'tab' => $tab]);
     }
 
     public function show(Request $request, int $id)
@@ -40,24 +42,32 @@ class AccountController
         abort_unless($invitation, 404);
         $user = $invitation->user_id ? DB::table('users')->where('id', $invitation->user_id)->first() : null;
 
-        return view('accounts.show', [
+        $data = [
             'invitation' => $invitation,
             'user' => $user,
             'usage' => $user ? RegistrationRevocation::usage((int) $user->id) + [
                 'borrow_requests' => DB::table('borrow_requests')->where('borrower_id', $user->id)->count(),
             ] : null,
-            'types' => self::TYPES,
-        ]);
+            'registeredAt' => $invitation->used_at ? Carbon::parse($invitation->used_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') : null,
+        ];
+
+        return view($request->ajax() ? 'accounts._detail' : 'accounts.show', $data);
     }
 
     public function revoke(Request $request, int $id)
     {
         abort_unless($request->user()->canManageEquipment(), 403);
-        $data = $request->validate(['user_id' => 'required|integer|min:1']);
+        $data = $request->validate([
+            'user_id' => 'required|integer|min:1',
+            'return_tab' => 'nullable|in:student,lecturer',
+            'return_q' => 'nullable|string|max:254',
+        ]);
+        $back = isset($data['return_tab'])
+            ? redirect()->route('accounts.index', array_filter(['tab' => $data['return_tab'], 'q' => $data['return_q'] ?? null]))
+            : redirect()->route('accounts.show', $id);
         $result = RegistrationRevocation::revoke($id, (int) $data['user_id'], (int) $request->user()->id);
         if ($result === null) {
-            return redirect()->route('accounts.show', $id)
-                ->withErrors(['user_id' => 'Suất này vừa thay đổi hoặc không phải tài khoản người mượn. Xem lại rồi thử lại.']);
+            return $back->withErrors(['user_id' => 'Suất này vừa thay đổi hoặc không phải tài khoản người mượn. Xem lại rồi thử lại.']);
         }
 
         $message = $result['history']
@@ -67,7 +77,7 @@ class AccountController
             $message .= " Tài khoản cũ còn {$result['open_borrowings']} phiếu chưa kết thúc, cần đối soát riêng.";
         }
 
-        return redirect()->route('accounts.show', $id)->with('status', $message);
+        return $back->with('status', $message);
     }
 
     public function profile(Request $request)

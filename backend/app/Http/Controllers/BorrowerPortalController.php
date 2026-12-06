@@ -56,7 +56,7 @@ class BorrowerPortalController
 
         $equipmentTypes = $equipmentQuery->get()->map(function ($item) {
             $item->available_quantity = (int) $item->available_quantity;
-            $item->image_url = $this->resolveImageUrl((string) $item->code, (string) $item->name);
+            $item->image_url = $this->resolveImageUrl((string) $item->code);
             return $item;
         });
 
@@ -131,16 +131,15 @@ class BorrowerPortalController
         ]);
     }
 
-    private function resolveImageUrl(string $code, string $name): string
+    private function resolveImageUrl(string $code): string
     {
-        $normalizedCode = strtoupper(trim($code));
-        $normalizedName = mb_strtolower($name, 'UTF-8');
-
-        if ($normalizedCode === 'TB-L001' || str_contains($normalizedName, 'micro')) {
-            return '/images/equipment/micro-khong-day.png';
-        }
-        if ($normalizedCode === 'TB-L002' || str_contains($normalizedName, 'usb-c') || str_contains($normalizedName, 'đầu chuyển')) {
-            return '/images/equipment/dau-chuyen-usb-c.png';
+        $base = strtolower(trim($code));
+        if (preg_match('/\Atb-l\d{3}\z/', $base)) {
+            foreach (['webp', 'png', 'jpg'] as $extension) {
+                if (is_file(public_path("images/equipment/{$base}.{$extension}"))) {
+                    return "/images/equipment/{$base}.{$extension}";
+                }
+            }
         }
 
         return '/images/equipment/placeholder.svg';
