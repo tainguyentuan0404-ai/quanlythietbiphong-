@@ -12,7 +12,7 @@
     $highlightedItems = $highlight ? $items->where('equipment_type_id', $highlight)->values() : collect();
 @endphp
 
-<p><a class="button" href="/inventory-sessions">@include('partials.icon', ['name' => 'arrow-left'])<span>Danh sách đợt kiểm kê</span></a></p>
+<p class="no-print"><a class="button" href="/inventory-sessions">@include('partials.icon', ['name' => 'arrow-left'])<span>Danh sách đợt kiểm kê</span></a></p>
 
 <div class="heading">
     <div>
@@ -25,12 +25,17 @@
             @endif
         </small>
     </div>
-    <span class="tag {{ $session->status === 'closed' ? 'tag-closed' : 'tag-draft' }}">
-        {{ $session->status === 'closed' ? 'Đã hoàn tất (chỉ xem)' : 'Đang kiểm kê' }}
-    </span>
+    <div class="heading-actions">
+        <span class="tag {{ $session->status === 'closed' ? 'tag-closed' : 'tag-draft' }}">
+            {{ $session->status === 'closed' ? 'Đã hoàn tất (chỉ xem)' : 'Đang kiểm kê' }}
+        </span>
+        @if($session->status === 'closed')
+            <button type="button" class="no-print" data-print-report>@include('partials.icon', ['name' => 'printer'])<span>In biên bản kiểm kê</span></button>
+        @endif
+    </div>
 </div>
 
-<section class="panel">
+<section class="panel no-print">
     <h2>Tra nhanh loại thiết bị trong đợt</h2>
     <p class="hint">Phạm vi đếm: số lượng hiện có tại {{ $session->location }} theo từng tình trạng (gồm sẵn sàng và bị khóa chờ xử lý). Hoàn tất kiểm kê chỉ lưu biên bản đối soát và không tự chỉnh tồn kho.</p>
     <form class="filters" method="get" action="/qr" data-qr-form>
@@ -154,7 +159,15 @@
             </tbody>
         </table>
     </div>
+    @if($session->status === 'closed')
+        <div class="print-only report-sign">
+            <p>Người lập biên bản</p>
+            <p class="report-sign-hint">Ký và ghi rõ họ tên</p>
+            <p class="report-sign-name">{{ $session->creator ?? 'Hệ thống' }}</p>
+        </div>
+    @endif
 </section>
+<script src="/print-report.js" defer></script>
 <script src="/jsqr.min.js" defer></script>
 <script src="/qr-scanner.js" defer></script>
 @endsection

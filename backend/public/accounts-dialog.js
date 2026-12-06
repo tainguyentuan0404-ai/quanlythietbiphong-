@@ -78,10 +78,13 @@
                 return;
             }
             body.innerHTML = html;
-            const q = body.querySelector('input[name="return_q"]');
-            if (q) {
-                q.value = new URLSearchParams(window.location.search).get('q') || '';
-            }
+            const params = new URLSearchParams(window.location.search);
+            ['q', 'status'].forEach((key) => {
+                const input = body.querySelector(`input[name="return_${key}"]`);
+                if (input) {
+                    input.value = params.get(key) || '';
+                }
+            });
             showStep('detail', true);
         } catch (error) {
             if (current === requestId && dialog.open) {

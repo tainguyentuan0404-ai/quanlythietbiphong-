@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\InvitationIssuer;
 use App\Support\RegistrationRevocation;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -64,51 +65,15 @@ Artisan::command('registration:issue {file} {--sv=} {--gv=}', function () {
         return 1;
     }
 
-    $types = ['sv' => 'student', 'gv' => 'lecturer'];
-    $codePatterns = ['student' => '/\ADHSV\d{8}\z/', 'lecturer' => '/\ADHGV\d{7}\z/'];
-    $rows = [];
-    $problems = [];
+    $lines = [];
     $lineNumber = 0;
     while (($cells = fgetcsv($handle, null, ',', '"', '')) !== false) {
-        $lineNumber++;
-        $first = strtolower(trim(preg_replace('/^\xEF\xBB\xBF/', '', (string) ($cells[0] ?? ''))));
-        if ($lineNumber === 1 && $first === 'nhom') {
-            continue;
-        }
-        if (count(array_filter($cells, fn ($cell) => trim((string) $cell) !== '')) === 0) {
-            continue;
-        }
-        $code = strtoupper(trim((string) ($cells[1] ?? '')));
-        $email = strtolower(trim((string) ($cells[2] ?? '')));
-        $type = $types[$first] ?? null;
-        if ($type === null) {
-            $problems[] = "Dòng {$lineNumber}: nhóm phải là sv hoặc gv.";
-            continue;
-        }
-        if (preg_match($codePatterns[$type], $code) !== 1) {
-            $problems[] = "Dòng {$lineNumber}: mã {$code} không đúng mẫu của nhóm {$first}.";
-            continue;
-        }
-        if (strlen($email) > 254 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
-            $problems[] = "Dòng {$lineNumber}: email không hợp lệ.";
-            continue;
-        }
-        $rows[] = ['line' => $lineNumber, 'type' => $type, 'code' => $code, 'email' => $email];
+        $lines[++$lineNumber] = $cells;
     }
     fclose($handle);
+    [$rows, $problems] = InvitationIssuer::parse($lines);
 
-    foreach (['code' => 'mã', 'email' => 'email'] as $field => $label) {
-        $seen = [];
-        foreach ($rows as $row) {
-            if (isset($seen[$row[$field]])) {
-                $problems[] = "Dòng {$row['line']}: trùng {$label} với dòng {$seen[$row[$field]]}.";
-            } else {
-                $seen[$row[$field]] = $row['line'];
-            }
-        }
-    }
-
-    foreach ($types as $option => $type) {
+    foreach (InvitationIssuer::TYPES as $option => $type) {
         $expected = $this->option($option);
         $actual = count(array_filter($rows, fn ($row) => $row['type'] === $type));
         if ($expected !== null && (int) $expected !== $actual) {
@@ -116,23 +81,8 @@ Artisan::command('registration:issue {file} {--sv=} {--gv=}', function () {
         }
     }
 
-    $newRows = [];
-    foreach ($rows as $row) {
-        $byCode = DB::table('registration_invitations')->where('school_code', $row['code'])->first();
-        $byEmail = DB::table('registration_invitations')->where('email', $row['email'])->first();
-        if ($byCode || $byEmail) {
-            if ($byCode && $byEmail && (int) $byCode->id === (int) $byEmail->id && $byCode->account_type === $row['type']) {
-                continue;
-            }
-            $problems[] = "Dòng {$row['line']}: mã hoặc email đã được cấp với thông tin khác.";
-            continue;
-        }
-        if (DB::table('users')->where('email', $row['email'])->orWhere('login', $row['email'])->exists()) {
-            $problems[] = "Dòng {$row['line']}: email đã thuộc một tài khoản hiện có.";
-            continue;
-        }
-        $newRows[] = $row;
-    }
+    [$newRows, $dbProblems] = InvitationIssuer::pending($rows);
+    $problems = array_merge($problems, $dbProblems);
 
     if ($problems !== []) {
         foreach ($problems as $problem) {
@@ -147,15 +97,7 @@ Artisan::command('registration:issue {file} {--sv=} {--gv=}', function () {
         return 0;
     }
 
-    DB::transaction(function () use ($newRows) {
-        foreach ($newRows as $row) {
-            DB::table('registration_invitations')->insert([
-                'school_code' => $row['code'],
-                'email' => $row['email'],
-                'account_type' => $row['type'],
-            ]);
-        }
-    });
+    InvitationIssuer::insert($newRows);
 
     $this->info('Đã cấp '.count($newRows).' suất mới.');
     return 0;

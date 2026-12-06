@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\InvitationIssuer;
 use App\Support\RegistrationRevocation;
 use Illuminate\Http\Request;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
@@ -16,7 +19,7 @@ class AccountController
     public function index(Request $request)
     {
         abort_unless($request->user()->canManageEquipment(), 403);
-        $filter = $request->validate(['q' => 'nullable|string|max:254', 'tab' => 'nullable|in:student,lecturer']);
+        $filter = $request->validate(['q' => 'nullable|string|max:254', 'tab' => 'nullable|in:student,lecturer', 'status' => 'nullable|in:pending,active,locked']);
         $tab = $filter['tab'] ?? 'student';
         $rows = DB::table('registration_invitations as i')
             ->leftJoin('users as u', 'u.id', '=', 'i.user_id')
@@ -31,8 +34,14 @@ class AccountController
                     ->orWhereLike('i.email', '%'.$q.'%');
             });
         }
+        $status = $filter['status'] ?? null;
+        if ($status === 'pending') {
+            $rows->whereNull('u.id');
+        } elseif ($status !== null) {
+            $rows->whereNotNull('u.id')->where('u.is_active', $status === 'active');
+        }
 
-        return view('accounts.index', ['rows' => $rows->get(), 'tab' => $tab]);
+        return view('accounts.index', ['rows' => $rows->get(), 'tab' => $tab, 'status' => $status]);
     }
 
     public function show(Request $request, int $id)
@@ -61,9 +70,10 @@ class AccountController
             'user_id' => 'required|integer|min:1',
             'return_tab' => 'nullable|in:student,lecturer',
             'return_q' => 'nullable|string|max:254',
+            'return_status' => 'nullable|in:pending,active,locked',
         ]);
         $back = isset($data['return_tab'])
-            ? redirect()->route('accounts.index', array_filter(['tab' => $data['return_tab'], 'q' => $data['return_q'] ?? null]))
+            ? redirect()->route('accounts.index', array_filter(['tab' => $data['return_tab'], 'q' => $data['return_q'] ?? null, 'status' => $data['return_status'] ?? null]))
             : redirect()->route('accounts.show', $id);
         $result = RegistrationRevocation::revoke($id, (int) $data['user_id'], (int) $request->user()->id);
         if ($result === null) {
@@ -115,5 +125,82 @@ class AccountController
         $request->session()->regenerate();
 
         return redirect()->to(route('account.show').'#doi-mat-khau')->with('status', 'Đã đổi mật khẩu.');
+    }
+
+    public function storeInvitation(Request $request)
+    {
+        abort_unless($request->user()->canManageEquipment(), 403);
+        $type = $request->input('account_type') === 'lecturer' ? 'lecturer' : 'student';
+        $validator = Validator::make($request->all(), [
+            'account_type' => 'required|in:student,lecturer',
+            'school_code' => 'required|string|max:32',
+            'email' => 'required|string|max:254',
+        ], [], ['account_type' => 'nhóm', 'school_code' => 'mã trường', 'email' => 'Gmail']);
+        if ($validator->fails()) {
+            return $this->invitationBack($type, 'single', $validator->errors()->all());
+        }
+        $group = array_search($type, InvitationIssuer::TYPES, true);
+
+        return $this->issueInvitations($request, [1 => [$group, (string) $request->input('school_code'), (string) $request->input('email')]], 'single', $type);
+    }
+
+    public function importInvitations(Request $request)
+    {
+        abort_unless($request->user()->canManageEquipment(), 403);
+        $tab = $request->input('return_tab') === 'lecturer' ? 'lecturer' : 'student';
+        $validator = Validator::make($request->all(), [
+            'lines' => 'nullable|string|max:100000',
+            'file' => 'nullable|file|max:512|mimes:csv,txt|extensions:csv',
+            'return_tab' => 'nullable|in:student,lecturer',
+        ], [], ['lines' => 'danh sách', 'file' => 'tệp CSV']);
+        if ($validator->fails()) {
+            return $this->invitationBack($tab, 'import', [])->withErrors($validator);
+        }
+        $text = $request->hasFile('file') ? (string) file_get_contents($request->file('file')->getRealPath()) : (string) $request->input('lines', '');
+        $lines = [];
+        foreach (preg_split('/\R/', $text) as $index => $line) {
+            if (trim($line) !== '') {
+                $lines[$index + 1] = str_getcsv($line, str_contains($line, "\t") ? "\t" : ',', '"', '');
+            }
+        }
+        if ($lines === []) {
+            return $this->invitationBack($tab, 'import', ['Dán danh sách hoặc chọn tệp CSV.']);
+        }
+        if (count($lines) > 501) {
+            return $this->invitationBack($tab, 'import', ['Mỗi lượt tối đa 500 dòng.']);
+        }
+
+        return $this->issueInvitations($request, $lines, 'import', $tab);
+    }
+
+    private function issueInvitations(Request $request, array $lines, string $mode, string $tab)
+    {
+        [$rows, $problems] = InvitationIssuer::parse($lines);
+        [$newRows, $dbProblems] = InvitationIssuer::pending($rows);
+        $problems = array_merge($problems, $dbProblems);
+        if ($mode === 'single') {
+            $problems = array_map(fn ($problem) => preg_replace('/^Dòng \d+: /u', '', $problem), $problems);
+        }
+        if ($problems !== []) {
+            return $this->invitationBack($tab, $mode, $problems);
+        }
+        if ($newRows === []) {
+            return redirect()->route('accounts.index', ['tab' => $tab])->with('status', 'Tất cả suất trong danh sách đã được cấp trước đó.');
+        }
+        try {
+            InvitationIssuer::insert($newRows, (int) $request->user()->id, $mode === 'single' ? 'web' : 'web_import');
+        } catch (UniqueConstraintViolationException $exception) {
+            report($exception);
+            return $this->invitationBack($tab, $mode, ['Danh sách vừa thay đổi ở nơi khác. Tải lại trang rồi thử lại.']);
+        }
+
+        return redirect()->route('accounts.index', ['tab' => $tab])->with('status', 'Đã cấp '.count($newRows).' suất mới.');
+    }
+
+    private function invitationBack(string $tab, string $mode, array $problems)
+    {
+        $back = redirect()->route('accounts.index', ['tab' => $tab])->with('_invitation_modal', $mode)->withInput(request()->except('file'));
+
+        return $problems === [] ? $back : $back->withErrors(['invitation' => $problems]);
     }
 }

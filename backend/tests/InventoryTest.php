@@ -403,4 +403,24 @@ class InventoryTest extends TestCase
             ->assertSee('Đã hoàn tất (chỉ xem)')
             ->assertDontSee('name="counted_quantity"', false);
     }
+
+    public function test_closed_session_offers_printable_report_with_signature(): void
+    {
+        $this->createTypeWithBalances();
+        $this->actingAs($this->staff)->post('/inventory-sessions', $this->sessionInput($this->locationB))->assertRedirect();
+        $sessionId = (int) DB::table('inventory_sessions')->where('location_id', $this->locationB)->value('id');
+        $this->get('/inventory-sessions/'.$sessionId)->assertOk()->assertDontSee('In biên bản kiểm kê');
+        $item = DB::table('inventory_items')->where('session_id', $sessionId)->first();
+        $this->patch('/inventory-sessions/'.$sessionId.'/items/'.$item->id, [
+            'counted_quantity' => 3,
+            'revision' => $this->itemRevisionFromShow($sessionId, $item->id),
+        ])->assertRedirect();
+        $this->post('/inventory-sessions/'.$sessionId.'/close')->assertSessionHasNoErrors();
+        $this->get('/inventory-sessions/'.$sessionId)->assertOk()
+            ->assertSee('data-print-report', false)
+            ->assertSee('In biên bản kiểm kê')
+            ->assertSee('class="panel no-print"', false)
+            ->assertSee('Người lập biên bản')
+            ->assertSee('Nhân viên kiểm kê');
+    }
 }
