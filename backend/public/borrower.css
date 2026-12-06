@@ -389,8 +389,8 @@ body.borrower-portal {
 .bp-search-form {
     display: flex;
     align-items: center;
-    gap: 10px;
-    margin-bottom: 16px;
+    gap: 12px;
+    margin-bottom: 22px;
 }
 .bp-search-field {
     position: relative;
@@ -711,6 +711,11 @@ body.borrower-portal {
         border-top: 1px solid #e6ecf2;
         padding-top: 20px;
     }
+    .bp-requests-col:has(.bp-due-alerts) {
+        order: -1;
+        border-top: 0;
+        padding-top: 0;
+    }
     .bp-equip-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
@@ -914,42 +919,53 @@ body.borrower-portal {
 .bp-due-alerts {
     display: grid;
     gap: 10px;
-    margin-bottom: 20px;
+    margin-bottom: 18px;
 }
 .bp-due-alert {
-    display: flex;
-    align-items: center;
-    gap: 12px;
+    display: grid;
+    grid-template-columns: 30px minmax(0, 1fr);
+    align-items: start;
+    gap: 10px 12px;
     padding: 12px 14px;
     border: 1px solid #f3d28b;
-    border-left: 4px solid #b7791f;
     border-radius: 10px;
     background: #fff8e8;
     color: #5c3d07;
 }
 .bp-due-alert.is-overdue {
     border-color: #ecc6c2;
-    border-left-color: #a13d32;
     background: #fdf3f2;
     color: #6f241c;
 }
 .bp-due-alert > .bi-icon {
-    flex: none;
+    box-sizing: content-box;
+    padding: 7px;
+    border-radius: 8px;
+    background: #fdecc8;
+    color: #92400e;
+}
+.bp-due-alert.is-overdue > .bi-icon {
+    background: #f9dcd8;
+    color: #a13d32;
 }
 .bp-due-alert p {
-    flex: 1;
     min-width: 0;
     margin: 0;
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 8px;
+    gap: 2px 8px;
+    font-size: 14px;
 }
 .bp-due-alert p a {
-    font-weight: 600;
+    font-weight: 500;
     color: inherit;
 }
+.bp-due-alert p span {
+    flex-basis: 100%;
+}
 .bp-due-alert .bp-return-btn {
-    flex: none;
+    grid-column: 1 / -1;
+    width: 100%;
 }
 .bp-equip-dialog {
     max-width: min(620px, calc(100vw - 24px));
