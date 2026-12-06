@@ -16,21 +16,6 @@
 @endsection
 @section('content')
 @php $hasFilter = $q !== '' || $category !== '' || $onlyReady; @endphp
-@if($dueAlerts->isNotEmpty())
-    <section class="bp-due-alerts" aria-label="Phiếu cần trả">
-        @foreach($dueAlerts as $alert)
-            <div class="bp-due-alert {{ $alert->is_overdue ? 'is-overdue' : 'is-soon' }}" role="{{ $alert->is_overdue ? 'alert' : 'status' }}">
-                @include('partials.icon', ['name' => $alert->is_overdue ? 'exclamation-triangle' : 'hourglass-split'])
-                <p>
-                    <strong>{{ $alert->is_overdue ? 'Quá hạn trả' : 'Sắp đến hạn trả' }}</strong>
-                    <a href="{{ route($borrowingRoutePrefix . 'show', $alert->id) }}">Phiếu #{{ sprintf('%03d', $alert->id) }}</a>
-                    <span>{{ $alert->is_overdue ? 'Hạn '.$alert->due_at_label.', đã trễ '.$alert->overdue_duration.'.' : 'Hạn trả '.$alert->due_at_label.'.' }}</span>
-                </p>
-                <a class="bp-return-btn" href="{{ route($borrowingRoutePrefix . 'return.create', $alert->id) }}">@include('partials.icon', ['name' => 'send'])<span>Yêu cầu trả</span></a>
-            </div>
-        @endforeach
-    </section>
-@endif
 <div class="bp-home-grid">
     <section class="bp-catalog-col" aria-labelledby="catalog-heading">
         <h2 id="catalog-heading" class="bp-section-title">Thiết bị có thể mượn</h2>
@@ -84,6 +69,21 @@
     </section>
 
     <aside class="bp-requests-col" aria-labelledby="my-requests-heading">
+        @if($dueAlerts->isNotEmpty())
+            <section class="bp-due-alerts" aria-label="Phiếu cần trả">
+                @foreach($dueAlerts as $alert)
+                    <div class="bp-due-alert {{ $alert->is_overdue ? 'is-overdue' : 'is-soon' }}" role="{{ $alert->is_overdue ? 'alert' : 'status' }}">
+                        @include('partials.icon', ['name' => $alert->is_overdue ? 'exclamation-triangle' : 'hourglass-split'])
+                        <p>
+                            <strong>{{ $alert->is_overdue ? 'Quá hạn trả' : 'Sắp đến hạn trả' }}</strong>
+                            <a href="{{ route($borrowingRoutePrefix . 'show', $alert->id) }}">Phiếu #{{ sprintf('%03d', $alert->id) }}</a>
+                            <span>{{ $alert->is_overdue ? 'Hạn '.$alert->due_at_label.', đã trễ '.$alert->overdue_duration.'.' : 'Hạn trả '.$alert->due_at_label.'.' }}</span>
+                        </p>
+                        <a class="bp-return-btn" href="{{ route($borrowingRoutePrefix . 'return.create', $alert->id) }}">@include('partials.icon', ['name' => 'send'])<span>Yêu cầu trả</span></a>
+                    </div>
+                @endforeach
+            </section>
+        @endif
         <div class="bp-requests-head">
             <h2 id="my-requests-heading" class="bp-section-title">Phiếu của tôi</h2>
             @if($totalRequestCount > 0)
