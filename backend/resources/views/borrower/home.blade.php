@@ -65,6 +65,10 @@
                     </article>
                 @endforeach
             </div>
+            <div class="pagination-summary">
+                <span>Hiển thị {{ $equipmentTypes->firstItem() }}–{{ $equipmentTypes->lastItem() }} trong {{ $equipmentTypes->total() }} thiết bị</span>
+                {{ $equipmentTypes->links() }}
+            </div>
         @endif
     </section>
 
@@ -76,7 +80,7 @@
                         @include('partials.icon', ['name' => $alert->is_overdue ? 'exclamation-triangle' : 'hourglass-split'])
                         <p>
                             <strong>{{ $alert->is_overdue ? 'Quá hạn trả' : 'Sắp đến hạn trả' }}</strong>
-                            <a href="{{ route($borrowingRoutePrefix . 'show', $alert->id) }}">Phiếu #{{ sprintf('%03d', $alert->id) }}</a>
+                            <a href="{{ route($borrowingRoutePrefix . 'show', $alert->id) }}">Phiếu #{{ $alert->id }}</a>
                             <span>{{ $alert->is_overdue ? 'Hạn '.$alert->due_at_label.', đã trễ '.$alert->overdue_duration.'.' : 'Hạn trả '.$alert->due_at_label.'.' }}</span>
                         </p>
                         <a class="bp-return-btn" href="{{ route($borrowingRoutePrefix . 'return.create', $alert->id) }}">@include('partials.icon', ['name' => 'send'])<span>Yêu cầu trả</span></a>
@@ -99,7 +103,7 @@
                 @foreach($recentRequests as $borrowRequest)
                     <article class="bp-req-card">
                         <div class="bp-req-head">
-                            <a class="bp-req-title" href="{{ route($borrowingRoutePrefix . 'show', $borrowRequest->id) }}">Phiếu #{{ sprintf('%03d', $borrowRequest->id) }}</a>
+                            <a class="bp-req-title" href="{{ route($borrowingRoutePrefix . 'show', $borrowRequest->id) }}">Phiếu #{{ $borrowRequest->id }}</a>
                             <span class="bp-status-badge is-{{ $borrowRequest->badge_tone }}">{{ $borrowRequest->status_label }}</span>
                         </div>
                         <div class="bp-req-body">

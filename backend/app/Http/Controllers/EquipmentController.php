@@ -6,6 +6,7 @@ use App\EquipmentStock;
 use App\Support\QrCodeSvg;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Validator;
@@ -40,8 +41,13 @@ class EquipmentController
             'loaned' => (int) $items->sum('loaned'),
             'maintenance' => (int) $items->sum('maintenance'),
         ];
+        $page = LengthAwarePaginator::resolveCurrentPage();
+        $pageRows = new LengthAwarePaginator($items->forPage($page, 20)->values(), $items->count(), 20, $page, [
+            'path' => $request->url(),
+            'query' => $request->query(),
+        ]);
         return view('equipment.index', [
-            'rows' => $items,
+            'rows' => $pageRows,
             'summary' => $summary,
             'rooms' => DB::table('rooms')->orderBy('name')->get(),
             'locations' => $this->activeLocations(),

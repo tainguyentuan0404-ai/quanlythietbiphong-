@@ -145,4 +145,35 @@ class DashboardTest extends TestCase
         self::assertSame((int) $rows->sum('loaned'), $after['segments'][1]['count']);
         self::assertSame((int) $rows->sum('maintenance'), $after['segments'][2]['count']);
     }
+
+    public function test_overdue_card_counts_late_loans_and_sidebar_links(): void
+    {
+        $staff = $this->user('staff', 'Nhân Viên Quá Hạn');
+        $borrower = $this->user('borrower', 'Người Mượn Quá Hạn');
+        $before = collect($this->actingAs($staff)->get('/dashboard')->viewData('cards'))->firstWhere('label', 'Quá hạn')['count'];
+
+        $roomId = DB::table('rooms')->insertGetId(['code' => (string) Str::ulid(), 'name' => 'Phòng quá hạn']);
+        $locationId = DB::table('locations')->insertGetId(['room_id' => $roomId, 'code' => 'A', 'name' => 'Tủ quá hạn']);
+        [$typeId] = $this->type('Thiết bị quá hạn', $locationId, [['good', 'ready', 5]]);
+        $pickup = now('UTC')->subDays(3);
+        $lateId = $this->request($borrower, 'handed_over', $pickup, [[$typeId, 1]], $locationId);
+        $timelyId = $this->request($borrower, 'handed_over', $pickup, [[$typeId, 1]], $locationId);
+        foreach ([$lateId, $timelyId] as $requestId) {
+            $handoverId = DB::table('handovers')->insertGetId(['request_id' => $requestId, 'handed_by' => $staff->id, 'received_by' => $borrower->id, 'handed_at' => $pickup, 'status' => 'handed_over']);
+        }
+        DB::table('return_records')->insert(['handover_id' => $handoverId, 'requested_by' => $borrower->id, 'requested_at' => $pickup->copy()->addHours(2), 'status' => 'requested']);
+
+        $response = $this->actingAs($staff)->get('/dashboard')->assertOk();
+        $cards = collect($response->viewData('cards'));
+        self::assertCount(5, $cards);
+        $overdue = $cards->firstWhere('label', 'Quá hạn');
+        self::assertSame($before + 1, $overdue['count']);
+        self::assertSame('warn', $overdue['tone']);
+        self::assertSame(route('borrowing.index', ['status' => 'overdue']), $overdue['url']);
+        $response->assertSee('Lịch phòng')
+            ->assertSee('Cổng mượn cá nhân')
+            ->assertSee('Tài khoản của tôi')
+            ->assertSee('class="account-profile-link" href="'.route('account.show').'"', false)
+            ->assertDontSee('Mượn thiết bị cho tôi');
+    }
 }

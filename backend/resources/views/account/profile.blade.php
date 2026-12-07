@@ -63,7 +63,7 @@
                             <li>
                                 <a class="bp-profile-request" href="{{ route($borrowingRoutePrefix.'show', $row->id) }}">
                                     <span class="bp-profile-request-main">
-                                        <span class="bp-profile-request-id">Phiếu #{{ sprintf('%03d', $row->id) }}</span>
+                                        <span class="bp-profile-request-id">Phiếu #{{ $row->id }}</span>
                                         @if($row->items_summary)<span class="bp-profile-request-items">{{ $row->items_summary }}</span>@endif
                                         <small>Hạn trả {{ $row->due_display }}</small>
                                     </span>

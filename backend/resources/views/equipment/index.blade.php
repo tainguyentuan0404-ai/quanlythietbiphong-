@@ -31,11 +31,17 @@
             @foreach($rooms as $room)<option value="{{ $room->id }}" @selected(request('room') == $room->id)>{{ $room->name }}</option>@endforeach
         </select></label>
         <div class="filter-actions">
-            <button class="primary" type="submit">@include('partials.icon', ['name' => 'search'])<span>Tìm kiếm</span></button>
+            <button class="primary" type="submit">@include('partials.icon', ['name' => 'search'])<span>Lọc</span></button>
             <a class="button" href="/equipment">@include('partials.icon', ['name' => 'arrow-counterclockwise'])<span>Đặt lại</span></a>
         </div>
     </form>
     @include('equipment.stock', ['showType' => true])
+    @if($rows->total() > 0)
+        <div class="pagination-summary">
+            <span>Hiển thị {{ $rows->firstItem() }}–{{ $rows->lastItem() }} trong {{ $rows->total() }} dòng tồn</span>
+            {{ $rows->links() }}
+        </div>
+    @endif
 </section>
 @if($canManage)
     <dialog id="equipment-create-dialog" class="equipment-modal" data-equipment-dialog aria-labelledby="equipment-modal-title" @if($modalOpen) open data-initial-open="1" @endif>

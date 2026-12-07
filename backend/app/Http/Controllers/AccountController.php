@@ -42,7 +42,7 @@ class AccountController
             $rows->whereNotNull('u.id')->where('u.is_active', $status === 'active');
         }
 
-        return view('accounts.index', ['rows' => $rows->get(), 'tab' => $tab, 'status' => $status]);
+        return view('accounts.index', ['rows' => $rows->paginate(20)->withQueryString(), 'tab' => $tab, 'status' => $status]);
     }
 
     public function show(Request $request, int $id)

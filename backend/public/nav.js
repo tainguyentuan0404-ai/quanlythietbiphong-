@@ -3,6 +3,7 @@
     const toggleButton = document.querySelector('[data-menu-toggle]');
     const closeButton = document.querySelector('[data-menu-close]');
     const backdrop = document.querySelector('[data-menu-backdrop]');
+    const workspace = document.querySelector('.workspace');
     if (!sidebar || !toggleButton || !backdrop) {
         return;
     }
@@ -11,6 +12,10 @@
         sidebar.classList.add('is-open');
         backdrop.hidden = false;
         toggleButton.setAttribute('aria-expanded', 'true');
+        if (workspace) {
+            workspace.inert = true;
+            workspace.setAttribute('aria-hidden', 'true');
+        }
         const target = sidebar.querySelector('nav a.active') || closeButton;
         if (target) {
             target.focus();
@@ -21,6 +26,10 @@
         sidebar.classList.remove('is-open');
         backdrop.hidden = true;
         toggleButton.setAttribute('aria-expanded', 'false');
+        if (workspace) {
+            workspace.inert = false;
+            workspace.removeAttribute('aria-hidden');
+        }
         if (restoreFocus) {
             toggleButton.focus();
         }
@@ -45,8 +54,29 @@
     });
 
     document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape' && sidebar.classList.contains('is-open')) {
+        if (!sidebar.classList.contains('is-open')) {
+            return;
+        }
+        if (event.key === 'Escape') {
             closeMenu(true);
+            return;
+        }
+        if (event.key !== 'Tab') {
+            return;
+        }
+        const focusable = [...sidebar.querySelectorAll('a[href], button:not([disabled]), summary')]
+            .filter((element) => element.offsetParent !== null);
+        if (focusable.length === 0) {
+            return;
+        }
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && (document.activeElement === first || !sidebar.contains(document.activeElement))) {
+            event.preventDefault();
+            last.focus();
+        } else if (!event.shiftKey && (document.activeElement === last || !sidebar.contains(document.activeElement))) {
+            event.preventDefault();
+            first.focus();
         }
     });
 })();
