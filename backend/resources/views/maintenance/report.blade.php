@@ -96,11 +96,12 @@
                 <strong>{{ $activity->action_label }}</strong>
                 <span class="activity-meta"><span>{{ $activity->actor_name ?? 'Hệ thống' }}</span><span>{{ \Illuminate\Support\Carbon::parse($activity->happened_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</span></span>
             </div>
-            @if($activity->details)
-                <details>
-                    <summary>Chi tiết xử lý</summary>
-                    <pre>{{ json_encode($activity->details, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) }}</pre>
-                </details>
+            @if($activity->summary_items)
+                <ul class="activity-kv-list">
+                    @foreach($activity->summary_items as $item)
+                        <li>{{ $item }}</li>
+                    @endforeach
+                </ul>
             @endif
         </article>
     @empty
