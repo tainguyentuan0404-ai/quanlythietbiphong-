@@ -27,7 +27,7 @@ class BorrowActivityFormatter
     ];
 
     private const STATUS_LABELS = [
-        'submitted' => 'Chờ xét duyệt',
+        'submitted' => 'Chờ duyệt',
         'approved' => 'Đã duyệt',
         'rejected' => 'Từ chối',
         'cancelled' => 'Đã hủy',
@@ -514,7 +514,7 @@ class BorrowActivityFormatter
         if (isset($details['purpose']) && is_string($details['purpose'])) {
             $label = match ($details['purpose']) {
                 'practice' => 'Thực hành',
-                'teaching' => 'Giảng dạy',
+                'teaching' => 'Dạy học',
                 default => $details['purpose'],
             };
 

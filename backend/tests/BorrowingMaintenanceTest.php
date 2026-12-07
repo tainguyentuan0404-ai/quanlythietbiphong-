@@ -297,7 +297,7 @@ class BorrowingMaintenanceTest extends TestCase
         $this->actingAs($this->borrower)
             ->get('/borrowing?status=returned')
             ->assertOk()
-            ->assertSee('Đã hoàn trả')
+            ->assertSee('Đã trả')
             ->assertViewHas('requests', fn ($requests) => $requests->total() === 1
                 && (int) $requests->getCollection()->first()->id === $returnedId)
             ->assertViewHas('pendingCount', 1)
@@ -492,7 +492,7 @@ class BorrowingMaintenanceTest extends TestCase
         $this->get(route('personal.borrowing.show', $requestId))
             ->assertOk()
             ->assertSee('Thiết bị kiểm thử')
-            ->assertSee('Đã hoàn trả')
+            ->assertSee('Đã trả')
             ->assertSee('Tốt, đầy đủ phụ kiện')
             ->assertSee('Đã xác nhận trả')
             ->assertSee('Người dùng staff')
@@ -3456,5 +3456,62 @@ class BorrowingMaintenanceTest extends TestCase
             ->assertSee('name="usage_room_id" aria-invalid="true"', false)
             ->assertSee('name="purpose_confirmed" aria-invalid="true"', false)
             ->assertSee('<span class="field-error" role="alert">', false);
+    }
+
+    public function test_tier_two_borrowing_screens_use_short_labels_and_prefill_return_form(): void
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over', quantity: 3);
+        $handoverId = $this->createHandover($requestId, $this->borrower->id);
+        $this->createHandoverItem($handoverId, $requestId, quantity: 3);
+        $this->createReturnRequest($handoverId);
+        $receiveUrl = route('borrowing.return.receive.create', $requestId);
+
+        $this->actingAs($this->staff)->get(route('borrowing.index'))
+            ->assertOk()
+            ->assertSee('Tạo phiếu mượn')
+            ->assertSee('class="summary-strip"', false)
+            ->assertSee('<th>Thao tác</th>', false)
+            ->assertSee('<td><a class="button" href="'.$receiveUrl.'">', false)
+            ->assertDontSee('Đăng ký mượn mới')
+            ->assertDontSee('Chờ xét duyệt')
+            ->assertDontSee('Đã hoàn trả');
+
+        $this->get($receiveUrl)->assertOk()
+            ->assertSee('name="items[0][good_quantity]" min="0" max="3" step="1" value="3"', false)
+            ->assertSee('name="items[0][damaged_quantity]" min="0" max="3" step="1" value="0"', false)
+            ->assertSee('name="items[0][missing_quantity]" min="0" max="3" step="1" value="0"', false);
+        $handoverItemId = DB::table('handover_items')->where('handover_id', $handoverId)->value('id');
+        $this->from($receiveUrl)->followingRedirects()
+            ->post(route('borrowing.return.receive.store', $requestId), [
+                'token' => (string) Str::ulid(),
+                'items' => [['handover_item_id' => $handoverItemId, 'good_quantity' => 1, 'damaged_quantity' => 0, 'missing_quantity' => 0]],
+            ])
+            ->assertOk()
+            ->assertSee('name="items[0][good_quantity]" min="0" max="3" step="1" value="1"', false);
+
+        $this->get(route('borrowing.show', $requestId))->assertOk()
+            ->assertSee('PHIẾU MƯỢN TRẢ THIẾT BỊ')
+            ->assertSee('Phiếu #'.$requestId)
+            ->assertDontSee('Giảng dạy')
+            ->assertDontSee('Chờ xét duyệt');
+    }
+
+    public function test_tier_two_maintenance_screens_hide_internal_line_ids(): void
+    {
+        $jobId = $this->createMaintenanceJobForProgress(2, $this->staff->id);
+        $reportId = (int) DB::table('maintenance_jobs')->where('id', $jobId)->value('damage_report_id');
+        DB::table('maintenance_jobs')->where('id', $jobId)->update(['status' => 'scheduled', 'started_at' => null]);
+
+        $this->actingAs($this->staff)->get(route('maintenance.reports.show', $reportId))->assertOk()
+            ->assertDontSee('Balance #')
+            ->assertSee('<div class="heading-actions">', false);
+        $this->get(route('maintenance.jobs.show', $jobId))->assertOk()
+            ->assertSee('trạng thái đang bảo trì')
+            ->assertDontSee('tồn kho maintenance');
+        $this->get(route('maintenance.index'))->assertOk()->assertSee('<div class="heading-actions">', false);
+
+        $lossCaseId = $this->createConfirmedMissingReturn(1)['loss_case_id'];
+        $this->get(route('maintenance.loss-cases.index'))->assertOk()->assertDontSee('Dòng trả #');
+        $this->get(route('maintenance.loss-cases.show', $lossCaseId))->assertOk()->assertDontSee('Dòng bàn giao');
     }
 }

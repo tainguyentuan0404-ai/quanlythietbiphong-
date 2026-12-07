@@ -6,42 +6,25 @@
     <a class="button" href="{{ route('history.export', request()->except('page')) }}">@include('partials.icon', ['name' => 'files'])<span>Xuất CSV theo bộ lọc</span></a>
 </div>
 
-<div class="summary-grid" aria-label="Thống kê mượn trả thiết bị">
-    <div class="summary-card">
-        <div class="summary-value">{{ $stats['request_count'] }}</div>
-        <div class="summary-label">Phiếu mượn</div>
-    </div>
-    <div class="summary-card">
-        <div class="summary-value">{{ $stats['currently_borrowed'] }}</div>
-        <div class="summary-label">Đang mượn</div>
-    </div>
-    <div class="summary-card">
-        <div class="summary-value">{{ $stats['returned'] }}</div>
-        <div class="summary-label">Đã trả</div>
-    </div>
-    <div class="summary-card warn-panel">
-        <div class="summary-value">{{ $stats['overdue'] }}</div>
-        <div class="summary-label">Quá hạn</div>
-    </div>
-</div>
-
-<div class="summary-grid" aria-label="Thống kê hỏng và bảo trì">
-    <div class="summary-card">
-        <div class="summary-value">{{ $stats['damaged'] }}</div>
-        <div class="summary-label">Tồn hỏng hiện tại</div>
-    </div>
-    <div class="summary-card">
-        <div class="summary-value">{{ $stats['maintenance'] }}</div>
-        <div class="summary-label">Đang bảo trì hiện tại</div>
-    </div>
-    <div class="summary-card">
-        <div class="summary-value">{{ $stats['repaired'] }}</div>
-        <div class="summary-label">Đã sửa, nghiệm thu</div>
-    </div>
-    <div class="summary-card">
-        <div class="summary-value">{{ number_format($stats['maintenance_cost'], 0, ',', '.') }} đ</div>
-        <div class="summary-label">Chi phí bảo trì đã nghiệm thu</div>
-    </div>
+<div class="summary-groups">
+    <section class="summary-group" aria-labelledby="history-summary-borrow">
+        <h2 id="history-summary-borrow">Mượn trả</h2>
+        <dl>
+            <div><dt>Phiếu mượn</dt><dd>{{ $stats['request_count'] }}</dd></div>
+            <div><dt>Đang mượn</dt><dd>{{ $stats['currently_borrowed'] }}</dd></div>
+            <div><dt>Đã trả</dt><dd>{{ $stats['returned'] }}</dd></div>
+            <div @class(['is-warn' => $stats['overdue'] > 0])><dt>Quá hạn</dt><dd>{{ $stats['overdue'] }}</dd></div>
+        </dl>
+    </section>
+    <section class="summary-group" aria-labelledby="history-summary-maintenance">
+        <h2 id="history-summary-maintenance">Hỏng &amp; Bảo trì</h2>
+        <dl>
+            <div><dt>Tồn hỏng hiện tại</dt><dd>{{ $stats['damaged'] }}</dd></div>
+            <div><dt>Đang bảo trì hiện tại</dt><dd>{{ $stats['maintenance'] }}</dd></div>
+            <div><dt>Đã sửa, nghiệm thu</dt><dd>{{ $stats['repaired'] }}</dd></div>
+            <div><dt>Chi phí đã nghiệm thu</dt><dd>{{ number_format($stats['maintenance_cost'], 0, ',', '.') }} đ</dd></div>
+        </dl>
+    </section>
 </div>
 
 <section class="panel">
@@ -78,7 +61,7 @@
                         'overdue' => 'Quá hạn',
                         'requested' => 'Chờ tiếp nhận trả',
                         'confirmed' => 'Đã xác nhận trả',
-                        'open' => 'Mới báo',
+                        'open' => 'Chờ tiếp nhận',
                         'in_progress' => 'Đang xử lý',
                         'closed' => 'Đã xử lý',
                         'scheduled' => 'Đã lập lịch',
@@ -100,30 +83,24 @@
     </form>
 
     <div class="scroll">
-        <table>
+        <table class="history-list-table">
             <thead>
                 <tr>
-                    <th>Thời điểm</th>
-                    <th>Sự kiện</th>
-                    <th>Phiếu / hồ sơ</th>
+                    <th>Thời điểm &amp; Sự kiện</th>
                     <th>Thiết bị</th>
-                    <th>Người mượn</th>
-                    <th>Người thực hiện / tiếp nhận</th>
-                    <th>Trạng thái / tình trạng</th>
+                    <th>Người liên quan</th>
+                    <th>Trạng thái</th>
                     <th>Chi tiết / vị trí</th>
                 </tr>
             </thead>
             <tbody>
                 @forelse($events as $event)
                     <tr>
-                        <td>{{ \Illuminate\Support\Carbon::parse($event->occurred_at, 'UTC')->tz($displayTimezone)->format('d/m/Y H:i') }}</td>
-                        <td>{{ $event->event_label }}</td>
                         <td>
-                            @if($event->request_id)
-                                <a href="{{ route('borrowing.show', $event->request_id) }}">#{{ $event->request_id }}</a>
-                            @else
-                                —
-                            @endif
+                            <div class="entity-stack">
+                                <strong>{{ $event->event_label }}</strong>
+                                <span class="meta-strip">@if($event->request_id)<a href="{{ route('borrowing.show', $event->request_id) }}">#{{ $event->request_id }}</a>@endif<span>{{ \Illuminate\Support\Carbon::parse($event->occurred_at, 'UTC')->tz($displayTimezone)->format('d/m/Y H:i') }}</span></span>
+                            </div>
                         </td>
                         <td>
                             <div class="entity-stack">
@@ -131,12 +108,16 @@
                                 <span class="meta-strip"><span class="code">{{ $event->equipment_code }}</span>@if($event->quantity !== null)<span>Số lượng: {{ $event->quantity }}</span>@endif</span>
                             </div>
                         </td>
-                        <td @class(['borrower-name-staff' => (bool) ($event->is_staff_borrower ?? false)])>{{ $event->borrower_name ?? '—' }}</td>
                         <td>
-                            {{ $event->actor_name ?? '—' }}
-                            @if($event->recipient_name && $event->recipient_name !== $event->actor_name)
-                                <small>Tiếp nhận: {{ $event->recipient_name }}</small>
-                            @endif
+                            <div class="entity-stack">
+                                <span @class(['borrower-name-staff' => (bool) ($event->is_staff_borrower ?? false)])>{{ $event->borrower_name ?? '—' }}</span>
+                                @if($event->actor_name)
+                                    <small>Thực hiện: {{ $event->actor_name }}</small>
+                                @endif
+                                @if($event->recipient_name && $event->recipient_name !== $event->actor_name)
+                                    <small>Tiếp nhận: {{ $event->recipient_name }}</small>
+                                @endif
+                            </div>
                         </td>
                         <td>
                             <span class="tag status-tag">{{ $event->status_label }}</span>
@@ -159,7 +140,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="8">
+                        <td colspan="5">
                             <div class="empty-state">
                                 <strong>Không có lịch sử phù hợp</strong>
                             </div>

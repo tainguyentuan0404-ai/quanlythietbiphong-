@@ -8,39 +8,21 @@
 @section('content')
 <div class="heading">
     <h1>{{ $canViewAll ? 'Mượn trả thiết bị' : 'Phiếu của tôi' }}</h1>
-    <div class="filters">
+    <div class="heading-actions">
         @unless($canViewAll)
             <a class="button" href="{{ route($maintenanceRoutePrefix . 'index') }}">@include('partials.icon', ['name' => 'exclamation-triangle'])<span>Báo hỏng thiết bị</span></a>
         @endunless
-        <a class="button primary" href="{{ route($borrowingRoutePrefix . 'create') }}">@include('partials.icon', ['name' => 'journal-plus'])<span>Đăng ký mượn mới</span></a>
+        <a class="button primary" href="{{ route($borrowingRoutePrefix . 'create') }}">@include('partials.icon', ['name' => 'journal-plus'])<span>Tạo phiếu mượn</span></a>
     </div>
 </div>
 
-<div class="summary-grid summary-grid-borrowing" aria-label="Thống kê mượn trả">
-    <div class="summary-card">
-        <div class="summary-value">{{ $pendingCount }}</div>
-        <div class="summary-label">Chờ xét duyệt</div>
-    </div>
-    <div class="summary-card">
-        <div class="summary-value">{{ $approvedCount }}</div>
-        <div class="summary-label">Đã duyệt, chờ nhận</div>
-    </div>
-    <div class="summary-card">
-        <div class="summary-value">{{ $activeCount }}</div>
-        <div class="summary-label">Đang mượn</div>
-    </div>
-    <div class="summary-card">
-        <div class="summary-value">{{ $returnedCount }}</div>
-        <div class="summary-label">Đã trả (đã xác nhận)</div>
-    </div>
-    <div class="summary-card">
-        <div class="summary-value">{{ $overdueCount }}</div>
-        <div class="summary-label">Quá hạn, chưa xác nhận trả</div>
-    </div>
-    <div class="summary-card">
-        <div class="summary-value">{{ $onTimePendingReturnCount }}</div>
-        <div class="summary-label">Đã yêu cầu trả đúng hạn, chờ tiếp nhận</div>
-    </div>
+<div class="summary-strip" aria-label="Thống kê mượn trả">
+    <div class="summary-item"><strong>{{ $pendingCount }}</strong><span>Chờ duyệt</span></div>
+    <div class="summary-item"><strong>{{ $approvedCount }}</strong><span>Chờ nhận</span></div>
+    <div class="summary-item"><strong>{{ $activeCount }}</strong><span>Đang mượn</span></div>
+    <div class="summary-item"><strong>{{ $returnedCount }}</strong><span>Đã trả</span></div>
+    <div @class(['summary-item', 'is-warn' => $overdueCount > 0])><strong>{{ $overdueCount }}</strong><span>Quá hạn</span></div>
+    <div class="summary-item"><strong>{{ $onTimePendingReturnCount }}</strong><span>Chờ nhận trả</span></div>
 </div>
 
 <section class="panel">
@@ -55,10 +37,10 @@
             <select name="status">
                 <option value="">Tất cả trạng thái</option>
                 @foreach([
-                    'submitted' => 'Chờ xét duyệt',
+                    'submitted' => 'Chờ duyệt',
                     'approved' => 'Đã duyệt, chờ nhận',
                     'handed_over' => 'Đang mượn',
-                    'returned' => 'Đã hoàn trả',
+                    'returned' => 'Đã trả',
                     'overdue' => 'Quá hạn',
                     'rejected' => 'Đã từ chối',
                     'cancelled' => 'Đã hủy',
@@ -178,6 +160,7 @@
                         <th>Thiết bị đã nhận</th>
                         <th>Hạn trả</th>
                         <th>Yêu cầu lúc</th>
+                        <th>Thao tác</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -186,7 +169,6 @@
                             <td>
                                 <a class="code" href="{{ route('borrowing.show', $returnRequest->request_id) }}">#{{ $returnRequest->request_id }}</a>
                                 <small>Phiếu trả #{{ $returnRequest->id }}</small>
-                                <a class="button" href="{{ route('borrowing.return.receive.create', $returnRequest->request_id) }}">@include('partials.icon', ['name' => 'check2-all'])<span>Tiếp nhận trả</span></a>
                             </td>
                             <td @class(['borrower-name-staff' => ($returnRequest->borrower_role_code ?? null) === 'staff'])>{{ $returnRequest->borrower_name }}</td>
                             <td>{{ $returnRequest->requester_name }}</td>
@@ -202,9 +184,10 @@
                             </td>
                             <td>{{ \Illuminate\Support\Carbon::parse($returnRequest->due_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</td>
                             <td>{{ \Illuminate\Support\Carbon::parse($returnRequest->requested_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</td>
+                            <td><a class="button" href="{{ route('borrowing.return.receive.create', $returnRequest->request_id) }}">@include('partials.icon', ['name' => 'check2-all'])<span>Tiếp nhận trả</span></a></td>
                         </tr>
                     @empty
-                        <tr><td colspan="6"><span class="muted">Không có yêu cầu trả nào đang chờ tiếp nhận.</span></td></tr>
+                        <tr><td colspan="7"><span class="muted">Không có yêu cầu trả nào đang chờ tiếp nhận.</span></td></tr>
                     @endforelse
                 </tbody>
             </table>

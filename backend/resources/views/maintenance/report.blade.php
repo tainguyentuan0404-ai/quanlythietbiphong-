@@ -13,7 +13,7 @@
             {{ ['open' => 'Chờ tiếp nhận', 'in_progress' => 'Đang xử lý', 'closed' => 'Đã xử lý'][$report->status] ?? $report->status }}
         </span>
     </div>
-    <div class="filters">
+    <div class="heading-actions">
         @if($canManage && $remainingQuantity > 0 && in_array($report->status, ['open', 'in_progress'], true))
             <a class="button primary" href="{{ route('maintenance.jobs.create', $report->id) }}">@include('partials.icon', ['name' => 'wrench-adjustable'])<span>Lập lịch bảo trì (còn {{ $remainingQuantity }})</span></a>
         @endif
@@ -32,18 +32,17 @@
             <div>
                 <span class="detail-label">Vị trí / nguồn tồn kho</span>
                 <strong>{{ $report->room_name ?? '—' }} / {{ $report->location_name ?? '—' }}</strong>
-                <small>Balance #{{ $report->source_balance_id }}</small>
             </div>
         @endif
         @if($report->handover_item_id)
-            <div><span class="detail-label">Nguồn thiết bị đang mượn</span><strong>Dòng bàn giao #{{ $report->handover_item_id }}</strong></div>
+            <div><span class="detail-label">Nguồn báo hỏng</span><strong>Thiết bị đang mượn</strong></div>
         @endif
         @if($report->request_id)
             <div><span class="detail-label">Phiếu mượn liên quan</span><strong><a href="{{ route($canManage ? 'borrowing.show' : $borrowingRoutePrefix . 'show', $report->request_id) }}">#{{ $report->request_id }}</a></strong></div>
             <div><span class="detail-label">Người mượn</span><strong @class(['borrower-name-staff' => ($report->borrower_role_code ?? null) === 'staff'])>{{ $report->borrower_name ?? '—' }}</strong></div>
         @endif
         @if($report->return_item_id)
-            <div><span class="detail-label">Nguồn thiết bị trả</span><strong>Dòng trả #{{ $report->return_item_id }}</strong></div>
+            <div><span class="detail-label">Nguồn báo hỏng</span><strong>Ghi nhận khi nhận trả</strong></div>
             <div><span class="detail-label">Tình trạng xác nhận khi trả</span><strong>{{ $report->returned_damaged_quantity ?? 0 }} chiếc hỏng</strong></div>
             @if($report->return_received_at)
                 <div><span class="detail-label">Thời điểm xác nhận trả</span><strong>{{ \Illuminate\Support\Carbon::parse($report->return_received_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</strong></div>

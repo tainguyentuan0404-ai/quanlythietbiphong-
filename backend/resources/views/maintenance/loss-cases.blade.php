@@ -51,7 +51,7 @@
             <tbody>
                 @forelse($lossCases as $case)
                     <tr>
-                        <td class="code">#{{ $case->id }}<small>Dòng trả #{{ $case->return_item_id }}</small></td>
+                        <td class="code">#{{ $case->id }}</td>
                         <td><span class="code">{{ $case->equipment_code }}</span><small>{{ $case->equipment_name }}</small></td>
                         <td><a href="{{ route('borrowing.show', $case->request_id) }}">Phiếu #{{ $case->request_id }}</a><small @class(['borrower-name-staff' => ($case->borrower_role_code ?? null) === 'staff'])>{{ $case->borrower_name }}</small></td>
                         <td class="num">{{ $case->quantity }}</td>
