@@ -6,6 +6,7 @@
 @extends($useBorrowerLayout ? 'layouts.borrower' : 'layout')
 @section('title', 'Chi tiết phiếu mượn')
 @section('content')
+@include('partials.print-header', ['title' => 'PHIẾU MƯỢN TRẢ THIẾT BỊ', 'code' => 'Phiếu #' . $borrowRequest->id])
 <div class="heading">
     <div>
         <h1>Chi tiết phiếu mượn #{{ $borrowRequest->id }}</h1>
@@ -201,7 +202,7 @@
         <div class="scroll">
             <table>
                 <thead>
-                    <tr><th>Thiết bị</th><th class="num">Tốt</th><th class="num">Hỏng</th><th class="num">Thiếu</th><th>Vị trí nhập lại</th><th>Báo hỏng</th><th>Hồ sơ thất lạc</th></tr>
+                    <tr><th>Thiết bị</th><th class="num">Tốt</th><th class="num">Hỏng</th><th class="num">Mất</th><th>Vị trí nhập lại</th><th>Báo hỏng</th><th>Hồ sơ thất lạc</th></tr>
                 </thead>
                 <tbody>
                     @forelse($returnItems as $item)
@@ -219,7 +220,7 @@
                             </td>
                             <td>
                                 @forelse($item->damage_reports as $report)
-                                    <div class="meta-strip"><strong>#{{ $report->id }}</strong><span>{{ $report->quantity }} chiếc</span><span class="tag status-tag">{{ ['open' => 'Mới báo', 'in_progress' => 'Đang xử lý', 'closed' => 'Đã xử lý'][$report->status] ?? $report->status }}</span></div>
+                                    <div class="meta-strip"><strong>#{{ $report->id }}</strong><span>{{ $report->quantity }} chiếc</span><span class="tag status-tag">{{ ['open' => 'Chờ tiếp nhận', 'in_progress' => 'Đang xử lý', 'closed' => 'Đã xử lý'][$report->status] ?? $report->status }}</span></div>
                                     <div class="activity-meta"><span>Người báo: {{ $report->reporter_name }}</span><span>{{ \Illuminate\Support\Carbon::parse($report->reported_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</span></div>
                                     <small>{{ $report->description }}</small>
                                 @empty

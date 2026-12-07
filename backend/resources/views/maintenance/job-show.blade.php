@@ -9,9 +9,9 @@
         <h1>Công việc bảo trì #{{ $job->id }}</h1>
         <span class="tag status-tag">{{ ['scheduled' => 'Đã lập lịch', 'in_progress' => 'Đang bảo trì', 'accepted' => 'Đã nghiệm thu'][$job->status] ?? $job->status }}</span>
     </div>
-    <div class="filters">
+    <div class="heading-actions">
         @if($canStart && $job->status === 'scheduled')
-            <form method="post" action="{{ route('maintenance.jobs.start', $job->id) }}" onsubmit="return confirm('Bắt đầu bảo trì và chuyển thiết bị sang tồn kho maintenance?')">
+            <form method="post" action="{{ route('maintenance.jobs.start', $job->id) }}" onsubmit="return confirm('Bắt đầu bảo trì và chuyển thiết bị sang trạng thái đang bảo trì?')">
                 @csrf
                 <button class="primary" type="submit">@include('partials.icon', ['name' => 'wrench-adjustable'])<span>Bắt đầu bảo trì</span></button>
             </form>

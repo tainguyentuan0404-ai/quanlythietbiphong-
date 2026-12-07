@@ -30,7 +30,7 @@
             </div>
             <div class="detail-grid">
                 <label for="good-{{ $index }}">Số lượng tốt
-                    <input id="good-{{ $index }}" type="number" name="items[{{ $index }}][good_quantity]" min="0" max="{{ $item->quantity }}" step="1" value="{{ old('items.'.$index.'.good_quantity', 0) }}" required>
+                    <input id="good-{{ $index }}" type="number" name="items[{{ $index }}][good_quantity]" min="0" max="{{ $item->quantity }}" step="1" value="{{ old('items.'.$index.'.good_quantity', $item->quantity) }}" required>
                 </label>
                 <label for="damaged-{{ $index }}">Số lượng hỏng
                     <input id="damaged-{{ $index }}" type="number" name="items[{{ $index }}][damaged_quantity]" min="0" max="{{ $item->quantity }}" step="1" value="{{ old('items.'.$index.'.damaged_quantity', 0) }}" required>

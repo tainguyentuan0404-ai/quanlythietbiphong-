@@ -24,7 +24,7 @@ class BorrowRequestStatus
             : null;
 
         if ($borrowRequest->return_status === 'confirmed') {
-            $borrowRequest->status_label = 'Đã hoàn trả';
+            $borrowRequest->status_label = 'Đã trả';
             $borrowRequest->badge_tone = 'returned';
             return;
         }
@@ -47,7 +47,7 @@ class BorrowRequestStatus
         }
 
         $borrowRequest->status_label = [
-            'submitted' => 'Chờ xét duyệt',
+            'submitted' => 'Chờ duyệt',
             'approved' => 'Đã duyệt, chờ nhận',
             'rejected' => 'Đã từ chối',
             'cancelled' => 'Đã hủy',

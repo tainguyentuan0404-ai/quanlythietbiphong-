@@ -18,7 +18,6 @@
         <div><span class="detail-label">Thiết bị</span><span class="entity-stack"><strong>{{ $lossCase->equipment_name }}</strong><span class="code">{{ $lossCase->equipment_code }}</span></span></div>
         <div><span class="detail-label">Phiếu mượn</span><strong><a href="{{ route('borrowing.show', $lossCase->request_id) }}">#{{ $lossCase->request_id }}</a></strong></div>
         <div><span class="detail-label">Người mượn</span><strong @class(['borrower-name-staff' => ($lossCase->borrower_role_code ?? null) === 'staff'])>{{ $lossCase->borrower_name }}</strong></div>
-        <div><span class="detail-label">Dòng bàn giao</span><strong>#{{ $lossCase->handover_item_id }}</strong></div>
         <div><span class="detail-label">Vị trí nhập trả ban đầu</span><strong>{{ $lossCase->return_room_name ? $lossCase->return_room_name.' / '.$lossCase->return_location_name : 'Không có thiết bị thực tế được trả tại thời điểm ghi nhận mất' }}</strong></div>
         <div><span class="detail-label">Số lượng thất lạc</span><strong>{{ $lossCase->quantity }}</strong></div>
         <div><span class="detail-label">Đã thu hồi</span><strong>{{ $lossCase->recovered_quantity }}</strong></div>

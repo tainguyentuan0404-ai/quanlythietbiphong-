@@ -94,7 +94,7 @@ class HistoryReportTest extends TestCase
         self::assertSame('Đang xử lý', $loss->status_label);
 
         $report = $present->invoke($controller, (object) ($base + ['event_type' => 'damage_report', 'status' => 'open', 'detail' => null]));
-        self::assertSame('Mới báo', $report->status_label);
+        self::assertSame('Chờ tiếp nhận', $report->status_label);
 
         $whole = $present->invoke($controller, (object) ($base + ['event_type' => 'maintenance_accept', 'status' => 'accepted', 'detail' => json_encode(['repaired_quantity' => 1, 'damaged_quantity' => 0, 'retired_quantity' => 0, 'cost_amount' => '150000.00'])]));
         self::assertStringContainsString('Chi phí: 150.000 đ', $whole->detail);
@@ -113,5 +113,24 @@ class HistoryReportTest extends TestCase
             ->assertSee('Tồn hỏng hiện tại')
             ->assertSee('Đang bảo trì hiện tại')
             ->assertDontSee('Hỏng, chưa xử lý tại kho');
+    }
+
+    public function test_history_maintenance_in_progress_label_and_five_column_table(): void
+    {
+        $present = new \ReflectionMethod(\App\Http\Controllers\HistoryReportController::class, 'presentEvent');
+        $controller = app(\App\Http\Controllers\HistoryReportController::class);
+        $base = ['borrower_id' => null, 'quantity' => 1, 'condition_summary' => null, 'detail' => null];
+        self::assertSame('Đang bảo trì', $present->invoke($controller, (object) ($base + ['event_type' => 'maintenance_start', 'status' => 'in_progress']))->status_label);
+        self::assertSame('Đang xử lý', $present->invoke($controller, (object) ($base + ['event_type' => 'damage_report', 'status' => 'in_progress']))->status_label);
+
+        $html = $this->actingAs($this->user('staff', 'Nhân Viên Bảng Lịch Sử'))
+            ->get(route('history.index'))
+            ->assertOk()
+            ->assertSee('class="summary-groups"', false)
+            ->assertSee('Hỏng &amp; Bảo trì', false)
+            ->assertDontSee('·')
+            ->getContent();
+        self::assertMatchesRegularExpression('#<table class="history-list-table">\s*<thead>\s*<tr>(\s*<th>[^<]*</th>){5}\s*</tr>#u', $html);
+        self::assertStringContainsString('<th>Thời điểm &amp; Sự kiện</th>', $html);
     }
 }

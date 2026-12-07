@@ -8,7 +8,7 @@
 @section('content')
 <div class="heading">
     <h1>Báo hỏng &amp; Bảo trì</h1>
-    <div class="filters">
+    <div class="heading-actions">
         @if($canManage)
             <a class="button" href="{{ route('maintenance.jobs.index') }}">@include('partials.icon', ['name' => 'wrench-adjustable'])<span>Lịch công việc bảo trì</span></a>
             <a class="button" href="{{ route('maintenance.loss-cases.index') }}">@include('partials.icon', ['name' => 'exclamation-triangle'])<span>Theo dõi thiết bị thất lạc</span></a>
