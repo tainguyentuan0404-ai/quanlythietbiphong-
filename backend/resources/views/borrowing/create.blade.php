@@ -28,33 +28,39 @@
     @endif
     <div class="borrowing-schedule">
         <label>Thời gian nhận
-            <input type="datetime-local" name="pickup_at" value="{{ $field('pickup_at') }}" required>
+            <input type="datetime-local" name="pickup_at"@error('pickup_at') aria-invalid="true"@enderror value="{{ $field('pickup_at') }}" required>
+            @error('pickup_at')<span class="field-error" role="alert">{{ $message }}</span>@enderror
         </label>
         <label>Thời gian dự kiến trả
-            <input type="datetime-local" name="due_at" value="{{ $field('due_at') }}" required>
+            <input type="datetime-local" name="due_at"@error('due_at') aria-invalid="true"@enderror value="{{ $field('due_at') }}" required>
+            @error('due_at')<span class="field-error" role="alert">{{ $message }}</span>@enderror
         </label>
         <label>Mục đích mượn
-            <select name="purpose" required>
+            <select name="purpose"@error('purpose') aria-invalid="true"@enderror required>
                 <option value="">Chọn mục đích</option>
                 <option value="teaching" @selected($field('purpose') === 'teaching')>Dạy học</option>
                 <option value="practice" @selected($field('purpose') === 'practice')>Thực hành</option>
             </select>
+            @error('purpose')<span class="field-error" role="alert">{{ $message }}</span>@enderror
         </label>
     </div>
     <div class="borrowing-schedule">
         <label>Phòng sử dụng
-            <select name="usage_room_id" required>
+            <select name="usage_room_id"@error('usage_room_id') aria-invalid="true"@enderror required>
                 <option value="">Chọn phòng</option>
                 @foreach($rooms as $room)
                     <option value="{{ $room->id }}" @selected((string) $field('usage_room_id') === (string) $room->id)>{{ $room->name }}</option>
                 @endforeach
             </select>
+            @error('usage_room_id')<span class="field-error" role="alert">{{ $message }}</span>@enderror
         </label>
         <label>Bắt đầu tiết
-            <input type="datetime-local" name="session_start_at" value="{{ $field('session_start_at') }}" required>
+            <input type="datetime-local" name="session_start_at"@error('session_start_at') aria-invalid="true"@enderror value="{{ $field('session_start_at') }}" required>
+            @error('session_start_at')<span class="field-error" role="alert">{{ $message }}</span>@enderror
         </label>
         <label>Kết thúc tiết
-            <input type="datetime-local" name="session_end_at" value="{{ $field('session_end_at') }}" required>
+            <input type="datetime-local" name="session_end_at"@error('session_end_at') aria-invalid="true"@enderror value="{{ $field('session_end_at') }}" required>
+            @error('session_end_at')<span class="field-error" role="alert">{{ $message }}</span>@enderror
         </label>
     </div>
 
@@ -96,9 +102,10 @@
 
     <label class="purpose-confirmation">
         <span>
-            <input type="checkbox" name="purpose_confirmed" value="1" @checked(old('purpose_confirmed')) required>
+            <input type="checkbox" name="purpose_confirmed"@error('purpose_confirmed') aria-invalid="true"@enderror value="1" @checked(old('purpose_confirmed')) required>
             Tôi xác nhận mục đích mượn đã khai báo là chính xác.
         </span>
+        @error('purpose_confirmed')<span class="field-error" role="alert">{{ $message }}</span>@enderror
     </label>
 
     @if($equipmentTypes->isEmpty())

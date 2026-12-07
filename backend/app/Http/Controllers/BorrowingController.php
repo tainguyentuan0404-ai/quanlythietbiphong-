@@ -384,8 +384,8 @@ class BorrowingController
             ->leftJoin('users as reviewer', 'reviewer.id', '=', 'br.reviewed_by')
             ->leftJoin('handovers as h', 'h.request_id', '=', 'br.id')
             ->leftJoin('users as handover_actor', 'handover_actor.id', '=', 'h.handed_by')
-            ->leftJoin('users as handover_recipient', 'handover_recipient.id', '=', 'h.received_by')
             ->leftJoin('return_records as rr', 'rr.handover_id', '=', 'h.id')
+            ->leftJoin('users as return_receiver', 'return_receiver.id', '=', 'rr.received_by')
             ->select([
                 'br.id',
                 'br.borrower_id',
@@ -401,7 +401,7 @@ class BorrowingController
                 'reviewer.full_name as reviewer_name',
                 'h.handed_at',
                 'handover_actor.full_name as handed_by_name',
-                'handover_recipient.full_name as received_by_name',
+                'return_receiver.full_name as received_by_name',
                 'rr.status as return_status',
                 'rr.requested_at as return_requested_at',
                 'rr.received_at',
@@ -410,7 +410,7 @@ class BorrowingController
             ->orderByDesc('br.id');
 
         if (!empty($filters['q'])) {
-            $keyword = '%'.$filters['q'].'%';
+            $keyword = '%'.ltrim(trim($filters['q']), '#').'%';
             $query->where(function ($search) use ($keyword) {
                 $search->whereLike('borrower.full_name', $keyword)
                     ->orWhereRaw('CAST(br.id AS CHAR) LIKE ?', [$keyword])
@@ -419,7 +419,8 @@ class BorrowingController
                             ->from('borrow_request_items as search_item')
                             ->join('equipment_types as search_equipment', 'search_equipment.id', '=', 'search_item.equipment_type_id')
                             ->whereColumn('search_item.request_id', 'br.id')
-                            ->whereLike('search_equipment.name', $keyword);
+                            ->where(fn ($match) => $match->whereLike('search_equipment.name', $keyword)
+                                ->orWhereLike('search_equipment.code', $keyword));
                     });
             });
         }

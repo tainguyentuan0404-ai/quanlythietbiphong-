@@ -3348,4 +3348,113 @@ class BorrowingMaintenanceTest extends TestCase
             ->assertSessionHasErrors('status');
         $this->assertSame('teaching', DB::table('borrow_requests')->where('id', $requestId)->value('purpose'));
     }
+
+    public function test_borrowing_list_shows_return_receiver_and_searches_by_hash_id_and_equipment_code(): void
+    {
+        $receiver = $this->user('staff');
+        DB::table('users')->where('id', $receiver->id)->update(['full_name' => 'Nhân Viên Nhận Trả']);
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over');
+        $handoverId = $this->createHandover($requestId, $this->borrower->id);
+        $returnId = $this->createReturnRequest($handoverId);
+        DB::table('return_records')->where('id', $returnId)->update([
+            'status' => 'confirmed',
+            'received_by' => $receiver->id,
+            'received_at' => now('UTC'),
+        ]);
+        $otherId = $this->createBorrowRequest($this->borrower->id);
+        DB::table('borrow_request_items')->where('request_id', $otherId)->delete();
+        $code = DB::table('equipment_types')->where('id', $this->equipmentTypeId)->value('code');
+
+        $this->actingAs($this->staff)
+            ->get(route('borrowing.index'))
+            ->assertOk()
+            ->assertSee('class="borrowing-list-table"', false)
+            ->assertSee('Nhận trả: Nhân Viên Nhận Trả');
+
+        $this->get(route('borrowing.index', ['q' => '#'.$requestId]))
+            ->assertOk()
+            ->assertViewHas('requests', fn ($requests) => collect($requests->items())->pluck('id')->contains($requestId));
+        $this->get(route('borrowing.index', ['q' => $code]))
+            ->assertOk()
+            ->assertViewHas('requests', fn ($requests) => collect($requests->items())->pluck('id')->contains($requestId)
+                && !collect($requests->items())->pluck('id')->contains($otherId));
+    }
+
+    public function test_maintenance_progress_errors_are_vietnamese_and_marked_on_fields(): void
+    {
+        $jobId = $this->createMaintenanceJobForProgress(5, $this->staff->id);
+
+        $this->actingAs($this->staff)
+            ->followingRedirects()
+            ->from(route('maintenance.jobs.show', $jobId))
+            ->post(route('maintenance.jobs.progress', $jobId), [
+                'repaired_quantity' => -1,
+                'damaged_quantity' => 0,
+                'retired_quantity' => 0,
+            ])
+            ->assertOk()
+            ->assertSee('Số lượng sửa được không được âm.')
+            ->assertSee('<small class="field-error" role="alert">', false)
+            ->assertSee('name="repaired_quantity" aria-invalid="true"', false)
+            ->assertDontSee('The repaired quantity')
+            ->assertDontSee('class="error"', false);
+    }
+
+    public function test_maintenance_histories_show_labels_instead_of_raw_json(): void
+    {
+        $jobId = $this->createMaintenanceJobForProgress(5, $this->staff->id);
+        $reportId = (int) DB::table('maintenance_jobs')->where('id', $jobId)->value('damage_report_id');
+        DB::table('activity_logs')->insert([
+            'actor_id' => $this->staff->id,
+            'subject_type' => 'damage_report',
+            'subject_id' => $reportId,
+            'action' => 'report',
+            'details_json' => json_encode(['source_type' => 'stock', 'source_balance_id' => $this->balanceId, 'quantity' => 5, 'submission_token' => (string) Str::ulid()]),
+            'happened_at' => now('UTC'),
+        ]);
+        $this->actingAs($this->staff)
+            ->post(route('maintenance.jobs.progress', $jobId), [
+                'repaired_quantity' => 2,
+                'damaged_quantity' => 1,
+                'retired_quantity' => 1,
+                'cost_amount' => '150000.00',
+            ])
+            ->assertRedirect(route('maintenance.jobs.show', $jobId));
+
+        $this->get(route('maintenance.reports.show', $reportId))
+            ->assertOk()
+            ->assertSee('Nguồn: Tồn kho')
+            ->assertSee('Số lượng: 5')
+            ->assertDontSee('submission_token')
+            ->assertDontSee('source_balance_id')
+            ->assertDontSee('<pre>', false);
+        $this->get(route('maintenance.jobs.show', $jobId))
+            ->assertOk()
+            ->assertSee('Sửa được: 2')
+            ->assertSee('Chi phí: 150.000 đ')
+            ->assertDontSee('150.000,00 đ')
+            ->assertDontSee('"current"', false)
+            ->assertDontSee('<pre>', false);
+
+        $lossCaseId = $this->createConfirmedMissingReturn(1)['loss_case_id'];
+        $this->get(route('maintenance.loss-cases.show', $lossCaseId))
+            ->assertOk()
+            ->assertSee('Số lượng: 1')
+            ->assertDontSee('return item id')
+            ->assertDontSee('loss case id');
+    }
+
+    public function test_empty_borrowing_form_marks_invalid_fields(): void
+    {
+        $this->actingAs($this->staff)
+            ->followingRedirects()
+            ->from(route('borrowing.create'))
+            ->post(route('borrowing.store'), ['token' => (string) Str::ulid()])
+            ->assertOk()
+            ->assertSee('name="pickup_at" aria-invalid="true"', false)
+            ->assertSee('name="purpose" aria-invalid="true"', false)
+            ->assertSee('name="usage_room_id" aria-invalid="true"', false)
+            ->assertSee('name="purpose_confirmed" aria-invalid="true"', false)
+            ->assertSee('<span class="field-error" role="alert">', false);
+    }
 }

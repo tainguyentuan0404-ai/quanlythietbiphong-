@@ -123,10 +123,10 @@
                 <strong>{{ $activity->action_label }}</strong>
                 <span class="activity-meta"><span>{{ $activity->actor_name ?? 'Hệ thống' }}</span><span>{{ \Illuminate\Support\Carbon::parse($activity->happened_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</span></span>
             </div>
-            @if($activity->details)
-                <ul class="activity-details">
-                    @foreach($activity->details as $key => $value)
-                        <li>{{ str_replace('_', ' ', (string) $key) }}: {{ is_array($value) ? json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : ($value ?? '—') }}</li>
+            @if($activity->summary_items)
+                <ul class="activity-kv-list">
+                    @foreach($activity->summary_items as $item)
+                        <li>{{ $item }}</li>
                     @endforeach
                 </ul>
             @endif

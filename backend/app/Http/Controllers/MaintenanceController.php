@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\MaintenanceActivityFormatter;
 use Illuminate\Http\Request;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -99,6 +100,7 @@ class MaintenanceController
                     ? []
                     : json_decode($activity->details_json, true, 512, JSON_THROW_ON_ERROR);
                 $activity->details = is_array($details) ? $details : [];
+                $activity->summary_items = MaintenanceActivityFormatter::items($activity->details);
                 $activity->action_label = [
                     'open' => 'Mở hồ sơ thất lạc',
                     'recover' => 'Thu hồi thiết bị thất lạc',
@@ -392,6 +394,7 @@ class MaintenanceController
                 'quantity.min' => 'Số lượng hỏng phải lớn hơn 0.',
                 'quantity.max' => 'Số lượng hỏng vượt giới hạn cho phép.',
                 'description.required' => 'Vui lòng mô tả sự cố.',
+                'description.string' => 'Mô tả sự cố không hợp lệ.',
                 'description.max' => 'Mô tả sự cố không được vượt quá 5.000 ký tự.',
                 'submission_token.required' => 'Biểu mẫu đã hết hạn. Vui lòng tải lại trang.',
                 'submission_token.ulid' => 'Mã gửi báo cáo không hợp lệ. Vui lòng tải lại trang.',
@@ -497,6 +500,7 @@ class MaintenanceController
                     $activity->details = $activity->details_json === null
                         ? []
                         : json_decode($activity->details_json, true, 512, JSON_THROW_ON_ERROR);
+                    $activity->summary_items = MaintenanceActivityFormatter::items($activity->details);
                     $activity->action_label = [
                         'report' => 'Gửi báo cáo hư hỏng',
                         'accept' => 'Tiếp nhận và lập lịch bảo trì',
@@ -604,6 +608,7 @@ class MaintenanceController
             'quantity.max' => 'Số lượng cần bảo trì vượt giới hạn cho phép.',
             'technician_id.required' => 'Vui lòng chọn người phụ trách kỹ thuật.',
             'technician_id.integer' => 'Tài khoản kỹ thuật được chọn không hợp lệ.',
+            'technician_id.min' => 'Tài khoản kỹ thuật được chọn không hợp lệ.',
             'planned_at.date_format' => 'Thời gian dự kiến không đúng định dạng.',
             'submission_token.required' => 'Biểu mẫu đã hết hạn. Vui lòng tải lại trang.',
             'submission_token.ulid' => 'Mã gửi lịch bảo trì không hợp lệ.',
@@ -803,6 +808,7 @@ class MaintenanceController
                 $activity->details = $activity->details_json === null
                     ? []
                     : json_decode($activity->details_json, true, 512, JSON_THROW_ON_ERROR);
+                $activity->summary_items = MaintenanceActivityFormatter::items($activity->details);
                 $activity->action_label = [
                     'schedule' => 'Lập lịch bảo trì',
                     'start' => 'Bắt đầu bảo trì',
@@ -972,6 +978,15 @@ class MaintenanceController
             'repaired_quantity.required' => 'Vui lòng nhập số lượng đã sửa được.',
             'damaged_quantity.required' => 'Vui lòng nhập số lượng vẫn còn hỏng.',
             'retired_quantity.required' => 'Vui lòng nhập số lượng không thể sửa.',
+            'repaired_quantity.integer' => 'Số lượng sửa được phải là số nguyên.',
+            'repaired_quantity.min' => 'Số lượng sửa được không được âm.',
+            'repaired_quantity.max' => 'Số lượng sửa được vượt giới hạn cho phép.',
+            'damaged_quantity.integer' => 'Số lượng còn hỏng phải là số nguyên.',
+            'damaged_quantity.min' => 'Số lượng còn hỏng không được âm.',
+            'damaged_quantity.max' => 'Số lượng còn hỏng vượt giới hạn cho phép.',
+            'retired_quantity.integer' => 'Số lượng không thể sửa phải là số nguyên.',
+            'retired_quantity.min' => 'Số lượng không thể sửa không được âm.',
+            'retired_quantity.max' => 'Số lượng không thể sửa vượt giới hạn cho phép.',
             'cost_amount.numeric' => 'Chi phí bảo trì phải là số hợp lệ.',
             'cost_amount.min' => 'Chi phí bảo trì không được âm.',
             'cost_amount.max' => 'Chi phí bảo trì vượt giới hạn dữ liệu.',

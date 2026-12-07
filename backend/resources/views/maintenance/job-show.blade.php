@@ -34,7 +34,7 @@
         <div><span class="detail-label">Vị trí nguồn</span><strong>{{ $job->room_name ? $job->room_name.' / '.$job->location_name : 'Thiết bị chưa có trong kho' }}</strong></div>
         <div><span class="detail-label">Tiến độ kết quả</span><strong>{{ $job->repaired_quantity + $job->damaged_quantity + $job->retired_quantity }} / {{ $job->quantity }} thiết bị đã phân loại</strong></div>
         <div><span class="detail-label">Kết quả hiện tại</span><span class="metric-inline"><span class="metric-pair">Đã sửa <strong>{{ $job->repaired_quantity }}</strong></span><span class="metric-pair">Còn hỏng <strong>{{ $job->damaged_quantity }}</strong></span><span class="metric-pair">Không thể sửa <strong>{{ $job->retired_quantity }}</strong></span></span></div>
-        <div><span class="detail-label">Chi phí bảo trì</span><strong>{{ $job->cost_amount !== null ? number_format((float) $job->cost_amount, 2, ',', '.').' đ' : 'Chưa ghi nhận' }}</strong></div>
+        <div><span class="detail-label">Chi phí bảo trì</span><strong>{{ $job->cost_amount !== null ? number_format((float) $job->cost_amount, fmod((float) $job->cost_amount, 1.0) == 0.0 ? 0 : 2, ',', '.').' đ' : 'Chưa ghi nhận' }}</strong></div>
         @if($job->request_id)
             <div><span class="detail-label">Phiếu mượn liên quan</span><strong><a href="{{ route('borrowing.show', $job->request_id) }}">#{{ $job->request_id }}</a></strong></div>
         @endif
@@ -49,23 +49,23 @@
         <h2>Cập nhật tiến độ bảo trì</h2>
         <div class="detail-grid">
             <label for="repaired-quantity">Số lượng sửa thành công
-                <input id="repaired-quantity" type="number" name="repaired_quantity" min="0" max="{{ $job->quantity }}" step="1" value="{{ old('repaired_quantity', $job->repaired_quantity) }}" required>
-                @error('repaired_quantity')<small class="error">{{ $message }}</small>@enderror
+                <input id="repaired-quantity" type="number" name="repaired_quantity"@error('repaired_quantity') aria-invalid="true"@enderror min="0" max="{{ $job->quantity }}" step="1" value="{{ old('repaired_quantity', $job->repaired_quantity) }}" required>
+                @error('repaired_quantity')<small class="field-error" role="alert">{{ $message }}</small>@enderror
             </label>
             <label for="damaged-quantity">Số lượng vẫn hỏng
-                <input id="damaged-quantity" type="number" name="damaged_quantity" min="0" max="{{ $job->quantity }}" step="1" value="{{ old('damaged_quantity', $job->damaged_quantity) }}" required>
-                @error('damaged_quantity')<small class="error">{{ $message }}</small>@enderror
+                <input id="damaged-quantity" type="number" name="damaged_quantity"@error('damaged_quantity') aria-invalid="true"@enderror min="0" max="{{ $job->quantity }}" step="1" value="{{ old('damaged_quantity', $job->damaged_quantity) }}" required>
+                @error('damaged_quantity')<small class="field-error" role="alert">{{ $message }}</small>@enderror
             </label>
             <label for="retired-quantity">Số lượng không thể sửa
-                <input id="retired-quantity" type="number" name="retired_quantity" min="0" max="{{ $job->quantity }}" step="1" value="{{ old('retired_quantity', $job->retired_quantity) }}" required>
-                @error('retired_quantity')<small class="error">{{ $message }}</small>@enderror
+                <input id="retired-quantity" type="number" name="retired_quantity"@error('retired_quantity') aria-invalid="true"@enderror min="0" max="{{ $job->quantity }}" step="1" value="{{ old('retired_quantity', $job->retired_quantity) }}" required>
+                @error('retired_quantity')<small class="field-error" role="alert">{{ $message }}</small>@enderror
             </label>
             <label for="cost-amount">Chi phí bảo trì (nếu có)
-                <input id="cost-amount" type="number" name="cost_amount" min="0" max="9999999999.99" step="0.01" value="{{ old('cost_amount', $job->cost_amount) }}">
-                @error('cost_amount')<small class="error">{{ $message }}</small>@enderror
+                <input id="cost-amount" type="number" name="cost_amount"@error('cost_amount') aria-invalid="true"@enderror min="0" max="9999999999.99" step="0.01" value="{{ old('cost_amount', $job->cost_amount) }}">
+                @error('cost_amount')<small class="field-error" role="alert">{{ $message }}</small>@enderror
             </label>
         </div>
-        @error('job')<p class="error">{{ $message }}</p>@enderror
+        @error('job')<p class="field-error" role="alert">{{ $message }}</p>@enderror
         <div class="borrowing-form-actions">
             <button class="primary" type="submit">@include('partials.icon', ['name' => 'check2-all'])<span>Lưu tiến độ</span></button>
         </div>
@@ -78,7 +78,7 @@
         @if((int) $job->repaired_quantity + (int) $job->damaged_quantity + (int) $job->retired_quantity === (int) $job->quantity)
             <form method="post" action="{{ route('maintenance.jobs.accept', $job->id) }}" onsubmit="return confirm('Xác nhận nghiệm thu và cập nhật tồn kho theo kết quả bảo trì?')">
                 @csrf
-                @error('job')<p class="error">{{ $message }}</p>@enderror
+                @error('job')<p class="field-error" role="alert">{{ $message }}</p>@enderror
                 <button class="primary" type="submit">@include('partials.icon', ['name' => 'clipboard-check'])<span>Hoàn tất nghiệm thu</span></button>
             </form>
         @else
@@ -109,11 +109,12 @@
                 <strong>{{ $activity->action_label }}</strong>
                 <span class="activity-meta"><span>{{ $activity->actor_name ?? 'Hệ thống' }}</span><span>{{ \Illuminate\Support\Carbon::parse($activity->happened_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</span></span>
             </div>
-            @if($activity->details)
-                <details>
-                    <summary>Chi tiết</summary>
-                    <pre>{{ json_encode($activity->details, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) }}</pre>
-                </details>
+            @if($activity->summary_items)
+                <ul class="activity-kv-list">
+                    @foreach($activity->summary_items as $item)
+                        <li>{{ $item }}</li>
+                    @endforeach
+                </ul>
             @endif
         </article>
     @empty

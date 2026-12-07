@@ -80,7 +80,7 @@
     </form>
 
     <div class="scroll">
-        <table>
+        <table class="borrowing-list-table">
             <thead>
                 <tr>
                     <th>Mã phiếu</th>
@@ -169,7 +169,7 @@
             <span class="muted">{{ $pendingReturns->total() }} yêu cầu</span>
         </div>
         <div class="scroll">
-            <table>
+            <table class="borrowing-list-table">
                 <thead>
                     <tr>
                         <th>Mã phiếu</th>
