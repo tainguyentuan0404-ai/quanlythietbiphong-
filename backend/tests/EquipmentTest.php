@@ -956,4 +956,28 @@ class EquipmentTest extends TestCase
 
         $this->actingAs($this->user('borrower'))->get('/equipment/qr-print?equipment_type_id='.$micId)->assertForbidden();
     }
+
+    public function test_pagination_and_error_pages_are_vietnamese(): void
+    {
+        $paginator = new \Illuminate\Pagination\LengthAwarePaginator(range(1, 15), 40, 15, 2, ['path' => '/borrowing']);
+        $html = (string) $paginator->links();
+        self::assertStringContainsString('‹ Trước', $html);
+        self::assertStringContainsString('Sau ›', $html);
+        self::assertStringContainsString('aria-current="page"', $html);
+        self::assertStringNotContainsString('Previous', $html);
+        self::assertStringNotContainsString('Next', $html);
+        self::assertStringNotContainsString('Showing', $html);
+        self::assertStringNotContainsString('w-5 h-5', $html);
+
+        $borrower = $this->user('borrower');
+        $this->actingAs($borrower)->get('/equipment')
+            ->assertForbidden()
+            ->assertSee('Không có quyền truy cập')
+            ->assertSee('Quay lại trang chính')
+            ->assertDontSee('Forbidden');
+
+        $page = view('errors.429')->render();
+        self::assertStringContainsString('Thao tác quá nhanh', $page);
+        self::assertStringContainsString('Quay lại trang chính', $page);
+    }
 }

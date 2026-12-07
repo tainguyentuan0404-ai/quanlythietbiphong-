@@ -869,6 +869,20 @@ body.borrower-portal {
     outline: 2px solid #1463e2;
     outline-offset: 2px;
 }
+@media (max-width: 1180px) {
+    .bp-search-form {
+        flex-wrap: wrap;
+    }
+    .bp-search-field {
+        flex: 1 1 220px;
+        min-width: 180px;
+    }
+}
+@media (min-width: 961px) and (max-width: 1340px) {
+    .bp-equip-grid.is-three-up .bp-equip-actions {
+        grid-template-columns: 1fr;
+    }
+}
 @media (max-width: 1080px) {
     .bp-profile-list {
         grid-template-columns: repeat(2, minmax(0, 1fr));

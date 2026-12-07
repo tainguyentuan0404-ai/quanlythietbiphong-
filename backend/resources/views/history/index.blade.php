@@ -28,11 +28,11 @@
 <div class="summary-grid" aria-label="Thống kê hỏng và bảo trì">
     <div class="summary-card">
         <div class="summary-value">{{ $stats['damaged'] }}</div>
-        <div class="summary-label">Hỏng, chưa xử lý tại kho</div>
+        <div class="summary-label">Tồn hỏng hiện tại</div>
     </div>
     <div class="summary-card">
         <div class="summary-value">{{ $stats['maintenance'] }}</div>
-        <div class="summary-label">Đang bảo trì</div>
+        <div class="summary-label">Đang bảo trì hiện tại</div>
     </div>
     <div class="summary-card">
         <div class="summary-value">{{ $stats['repaired'] }}</div>
