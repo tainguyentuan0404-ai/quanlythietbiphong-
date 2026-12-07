@@ -271,8 +271,12 @@ small { display: block; color: #516074; }
 nav details + .nav-label { margin-top: 18px; }
 .disabled-action { opacity: 0.6; cursor: not-allowed; }
 .pagination-summary { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding-top: 16px; }
-.pagination-summary nav { display: flex; align-items: center; gap: 6px; }
-.pagination-summary nav a, .pagination-summary nav span { padding: 5px 10px; border: 1px solid #dce3ec; border-radius: 6px; text-decoration: none; }
+.pagination { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pagination a, .pagination span { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; padding: 0 12px; border: 1px solid #dce3ec; border-radius: 8px; background: #ffffff; color: #245ba8; text-decoration: none; }
+.pagination a:hover { border-color: #93b4e0; background: #f8fbff; }
+.pagination .is-current { background: #245ba8; border-color: #245ba8; color: #ffffff; font-weight: 600; }
+.pagination .is-disabled { color: #8a96a8; background: #f5f7fa; }
+.pagination .pagination-gap { border-color: transparent; background: transparent; color: #64748b; padding: 0 4px; min-width: 0; }
 .borrowing-form { display: grid; gap: 20px; }
 .borrowing-schedule { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .borrowing-items-heading { margin: 0; }
@@ -282,7 +286,7 @@ nav details + .nav-label { margin-top: 18px; }
 .borrowing-item-row { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.35fr) minmax(96px, 128px); align-items: start; gap: 10px 14px; margin: 0; padding: 16px; }
 .borrowing-item-row label { min-width: 0; }
 .borrowing-item-row select, .borrowing-item-row input { width: 100%; min-width: 0; max-width: 100%; }
-.borrowing-item-row [aria-invalid="true"] { border-color: #a13d32; }
+.borrowing-form [aria-invalid="true"] { border-color: #a13d32; }
 .borrowing-item-row .available-count { grid-column: 1 / -1; margin: 0; font-weight: 400; font-size: 13.5px; color: #516074; }
 .borrowing-item-row > .detail-grid, .borrowing-item-row > label:has(textarea) { grid-column: 1 / -1; }
 .purpose-confirmation span { display: flex; align-items: center; gap: 8px; }
@@ -337,11 +341,15 @@ nav details + .nav-label { margin-top: 18px; }
 .stock-actions-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
 .stock-actions-grid .panel { margin-bottom: 18px; }
 .stock-actions-grid input, .stock-actions-grid select { width: 100%; min-width: 0; }
-@media (max-width: 960px) {
+@media (max-width: 1180px) {
     .dashboard-main-grid { grid-template-columns: 1fr; }
+    .summary-grid-borrowing { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 960px) {
     .dashboard-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 900px) {
+    .scroll .borrowing-list-table { min-width: 860px; }
     .summary-grid, .summary-grid-borrowing { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .borrowing-item-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     .borrowing-item-row .available-count { order: 3; }

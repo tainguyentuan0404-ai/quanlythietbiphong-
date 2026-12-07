@@ -83,4 +83,35 @@ class HistoryReportTest extends TestCase
         self::assertStringContainsString($code.' =Máy đo lịch sử', $csv);
         self::assertStringNotContainsString('·', $csv);
     }
+
+    public function test_history_labels_open_loss_case_and_formats_cost(): void
+    {
+        $present = new \ReflectionMethod(\App\Http\Controllers\HistoryReportController::class, 'presentEvent');
+        $controller = app(\App\Http\Controllers\HistoryReportController::class);
+        $base = ['borrower_id' => null, 'quantity' => 2, 'condition_summary' => null];
+
+        $loss = $present->invoke($controller, (object) ($base + ['event_type' => 'loss_case_open', 'status' => 'open', 'detail' => json_encode(['quantity' => 2])]));
+        self::assertSame('Đang xử lý', $loss->status_label);
+
+        $report = $present->invoke($controller, (object) ($base + ['event_type' => 'damage_report', 'status' => 'open', 'detail' => null]));
+        self::assertSame('Mới báo', $report->status_label);
+
+        $whole = $present->invoke($controller, (object) ($base + ['event_type' => 'maintenance_accept', 'status' => 'accepted', 'detail' => json_encode(['repaired_quantity' => 1, 'damaged_quantity' => 0, 'retired_quantity' => 0, 'cost_amount' => '150000.00'])]));
+        self::assertStringContainsString('Chi phí: 150.000 đ', $whole->detail);
+
+        $fraction = $present->invoke($controller, (object) ($base + ['event_type' => 'maintenance_accept', 'status' => 'accepted', 'detail' => json_encode(['repaired_quantity' => 1, 'damaged_quantity' => 0, 'retired_quantity' => 0, 'cost_amount' => '150000.50'])]));
+        self::assertStringContainsString('Chi phí: 150.000,50 đ', $fraction->detail);
+    }
+
+    public function test_history_stock_cards_are_labelled_as_current(): void
+    {
+        $staff = $this->user('staff', 'Nhân Viên Lịch Sử');
+
+        $this->actingAs($staff)
+            ->get(route('history.index'))
+            ->assertOk()
+            ->assertSee('Tồn hỏng hiện tại')
+            ->assertSee('Đang bảo trì hiện tại')
+            ->assertDontSee('Hỏng, chưa xử lý tại kho');
+    }
 }

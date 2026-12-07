@@ -838,7 +838,9 @@ class HistoryReportController
             'accepted' => 'Đã nghiệm thu',
         ];
         $event->event_label = $eventLabels[$event->event_type] ?? $event->event_type;
-        $event->status_label = $statuses[$event->status] ?? $event->status;
+        $event->status_label = str_starts_with($event->event_type, 'loss_case_') && $event->status === 'open'
+            ? 'Đang xử lý'
+            : ($statuses[$event->status] ?? $event->status);
         $event->detail_items = [];
         $event->condition_items = $event->event_type === 'return_confirmed' && $event->condition_summary
             ? array_map(fn ($part) => explode(': ', $part, 2) + [1 => ''], explode(', ', $event->condition_summary))
@@ -854,7 +856,8 @@ class HistoryReportController
                     ['Không thể sửa', $result['retired_quantity']],
                 ];
                 if (isset($result['cost_amount']) && $result['cost_amount'] !== null) {
-                    $event->detail_items[] = ['Chi phí', $result['cost_amount']];
+                    $cost = (float) $result['cost_amount'];
+                    $event->detail_items[] = ['Chi phí', number_format($cost, fmod($cost, 1.0) == 0.0 ? 0 : 2, ',', '.').' đ'];
                 }
             } elseif (isset($details['quantity'])) {
                 $event->detail_items = [['Số lượng', $details['quantity']]];
