@@ -282,6 +282,8 @@ class ScheduleTest extends TestCase
         self::assertStringContainsString('Phiếu #'.$inA, $html);
         self::assertStringContainsString('2 Máy đo tóm tắt', $html);
         self::assertStringContainsString('<option value="'.$roomB.'"', $html);
+        self::assertMatchesRegularExpression('#<span class="schedule-event-head"><strong>Phòng lịch E</strong><span class="schedule-event-time">\d\d:\d\d–\d\d:\d\d</span></span>#u', $html);
+        self::assertStringContainsString('<span>Lọc</span>', $html);
 
         $html = $this->get(route('schedule.index', $week + ['room_id' => $roomA]))->getContent();
         self::assertStringContainsString(route('borrowing.show', $inA).'"', $html);

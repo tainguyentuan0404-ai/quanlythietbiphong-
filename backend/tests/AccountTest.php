@@ -262,7 +262,9 @@ class AccountTest extends TestCase
             ->assertSee('/login.js', false)
             ->assertDontSee('Máy đo hồ sơ cũ nhất')
             ->assertDontSee('Thiết bị người khác')
-            ->assertDontSee('Phiếu #'.sprintf('%03d', $otherId))
+            ->assertDontSee('Phiếu #'.$otherId)
+            ->assertSee('Phiếu #'.$submittedId)
+            ->assertDontSee('Phiếu #0')
             ->assertDontSee('handed_over')
             ->assertDontSee('·');
 
@@ -425,5 +427,21 @@ class AccountTest extends TestCase
         $this->post('/accounts/invitations/import', [])->assertSessionHasErrors('invitation');
         $this->post('/accounts/invitations/import', ['file' => \Illuminate\Http\UploadedFile::fake()->create('anh.png', 10, 'image/png')])->assertSessionHasErrors('file');
         $this->post('/accounts/invitations/import', ['lines' => str_repeat("sv,DHSV95000009,z@gmail.com\n", 501)])->assertSessionHasErrors('invitation');
+    }
+
+    public function test_account_list_is_paginated_and_keeps_filters(): void
+    {
+        $staff = $this->user('staff', 'staff.phantrang');
+        foreach (range(1, 23) as $n) {
+            $this->invite(sprintf('dhsv9512%04d@gmail.com', $n), sprintf('DHSV9512%04d', $n));
+        }
+
+        $first = $this->actingAs($staff)->get('/accounts?tab=student&status=pending&q=DHSV9512')->assertOk();
+        self::assertCount(20, $first->viewData('rows')->items());
+        $first->assertSee('Hiển thị 1–20 trong 23 tài khoản')
+            ->assertSee('tab=student&amp;status=pending&amp;q=DHSV9512&amp;page=2', false)
+            ->assertSee('<span>Lọc</span>', false);
+        $second = $this->get('/accounts?tab=student&status=pending&q=DHSV9512&page=2')->assertOk();
+        self::assertCount(3, $second->viewData('rows')->items());
     }
 }

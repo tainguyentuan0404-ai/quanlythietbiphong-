@@ -980,4 +980,35 @@ class EquipmentTest extends TestCase
         self::assertStringContainsString('Thao tác quá nhanh', $page);
         self::assertStringContainsString('Quay lại trang chính', $page);
     }
+
+    public function test_equipment_and_portal_lists_are_paginated_with_filters_and_inventory_has_print_header(): void
+    {
+        $tag = 'PT'.strtoupper(substr((string) Str::ulid(), -8));
+        foreach (range(1, 25) as $n) {
+            $code = 'TB-'.$tag.sprintf('%02d', $n);
+            $typeId = DB::table('equipment_types')->insertGetId(['code' => $code, 'name' => 'Thiết bị '.$tag.' '.sprintf('%02d', $n), 'category' => $tag, 'qr_code' => $code]);
+            DB::table('stock_balances')->insert(['equipment_type_id' => $typeId, 'location_id' => $this->location, 'physical_condition' => 'good', 'use_state' => 'ready', 'quantity' => 2]);
+        }
+
+        $first = $this->actingAs($this->staff)->get('/equipment?q='.$tag)->assertOk();
+        self::assertCount(20, $first->viewData('rows')->items());
+        self::assertSame(['types' => 25, 'ready' => 50, 'loaned' => 0, 'maintenance' => 0], $first->viewData('summary'));
+        $first->assertSee('Hiển thị 1–20 trong 25 dòng tồn')->assertSee('q='.$tag.'&amp;page=2', false)->assertSee('<span>Lọc</span>', false);
+        $second = $this->get('/equipment?q='.$tag.'&page=2')->assertOk();
+        self::assertCount(5, $second->viewData('rows')->items());
+
+        $borrower = $this->user('borrower');
+        $portal = $this->actingAs($borrower)->get('/muon-thiet-bi?category='.$tag)->assertOk();
+        self::assertCount(18, $portal->viewData('equipmentTypes')->items());
+        $portal->assertSee('category='.$tag.'&amp;page=2', false);
+        $portalNext = $this->get('/muon-thiet-bi?category='.$tag.'&page=2')->assertOk();
+        self::assertCount(7, $portalNext->viewData('equipmentTypes')->items());
+        $portalNext->assertSee('Hiển thị 19–25 trong 25 thiết bị');
+
+        $sessionId = DB::table('inventory_sessions')->insertGetId(['location_id' => $this->location, 'created_by' => $this->staff->id, 'started_at' => now('UTC'), 'status' => 'draft']);
+        $this->actingAs($this->staff)->get('/inventory-sessions/'.$sessionId)
+            ->assertOk()
+            ->assertSee('BIÊN BẢN KIỂM KÊ THIẾT BỊ')
+            ->assertSee('Đợt #'.$sessionId);
+    }
 }

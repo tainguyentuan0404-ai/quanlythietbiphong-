@@ -14,6 +14,7 @@
     $highlightedItems = $highlight ? $items->where('equipment_type_id', $highlight)->values() : collect();
 @endphp
 
+@include('partials.print-header', ['title' => 'BIÊN BẢN KIỂM KÊ THIẾT BỊ', 'code' => 'Đợt #' . $session->id])
 <p class="no-print"><a class="button" href="/inventory-sessions">@include('partials.icon', ['name' => 'arrow-left'])<span>Danh sách đợt kiểm kê</span></a></p>
 
 <div class="heading">

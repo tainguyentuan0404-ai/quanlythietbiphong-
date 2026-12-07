@@ -26,6 +26,8 @@ class DashboardController
         $openDamageCount = DB::table('damage_reports')
             ->where('status', 'open')
             ->count('id');
+        $overdueCount = BorrowingController::applyOverdueCriteria(DB::table('borrow_requests as br'), Carbon::now('UTC'))
+            ->count('br.id');
 
         $cards = [
             [
@@ -48,6 +50,13 @@ class DashboardController
                 'url' => route('borrowing.index').'#yeu-cau-tra',
                 'icon' => 'arrow-counterclockwise',
                 'tone' => 'default',
+            ],
+            [
+                'label' => 'Quá hạn',
+                'count' => $overdueCount,
+                'url' => route('borrowing.index', ['status' => 'overdue']),
+                'icon' => 'clock-history',
+                'tone' => $overdueCount > 0 ? 'warn' : 'default',
             ],
             [
                 'label' => 'Báo hỏng chờ xử lý',

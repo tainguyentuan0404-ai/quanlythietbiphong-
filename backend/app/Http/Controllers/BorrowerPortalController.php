@@ -74,7 +74,7 @@ class BorrowerPortalController
             $equipmentQuery->where('av.available_quantity', '>', 0);
         }
 
-        $equipmentTypes = $equipmentQuery->get()->map(function ($item) {
+        $equipmentTypes = $equipmentQuery->paginate(18)->withQueryString()->through(function ($item) {
             $item->available_quantity = (int) $item->available_quantity;
             $item->image_url = $this->resolveImageUrl((string) $item->code);
             return $item;

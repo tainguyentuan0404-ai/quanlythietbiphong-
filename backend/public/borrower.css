@@ -81,7 +81,7 @@ body.borrower-portal {
     gap: 8px;
     padding: 6px 12px;
     border-radius: 8px;
-    border: 1px solid #cbd5e1;
+    border: 1px solid #8896a6;
     background: #ffffff;
     color: #0f2447;
     font-weight: 500;
@@ -580,7 +580,7 @@ body.borrower-portal {
     width: 100%;
     min-width: 0;
     padding: 9px 14px 9px 38px;
-    border: 1px solid #cbd5e1;
+    border: 1px solid #8896a6;
     border-radius: 10px;
     background: #ffffff;
     font-size: 15px;
@@ -589,7 +589,7 @@ body.borrower-portal {
     padding: 9px 16px;
     border-radius: 10px;
     background: #ffffff;
-    border: 1px solid #cbd5e1;
+    border: 1px solid #8896a6;
     color: #0f2447;
     font-weight: 600;
     white-space: nowrap;
@@ -1049,7 +1049,7 @@ body.borrower-portal {
     min-width: 0;
     max-width: 220px;
     padding: 9px 12px;
-    border: 1px solid #cbd5e1;
+    border: 1px solid #8896a6;
     border-radius: 10px;
     background: #ffffff;
     font-size: 15px;
@@ -1078,7 +1078,7 @@ body.borrower-portal {
     justify-content: center;
     gap: 8px;
     padding: 9px 10px;
-    border: 1px solid #cbd5e1;
+    border: 1px solid #8896a6;
     border-radius: 9px;
     background: #ffffff;
     color: #0f2447;
@@ -1226,5 +1226,14 @@ body.borrower-portal {
     }
     .bp-equip-detail-media {
         max-width: 240px;
+    }
+    .bp-select-btn,
+    .bp-return-btn,
+    .bp-preview-btn,
+    .bp-search-submit,
+    .bp-search-field input,
+    .bp-search-select,
+    .bp-manage-link {
+        min-height: 40px;
     }
 }

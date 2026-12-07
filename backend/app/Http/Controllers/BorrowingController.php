@@ -2222,7 +2222,7 @@ class BorrowingController
         ]);
     }
 
-    private function applyOverdueCriteria(Builder $query, Carbon $now): Builder
+    public static function applyOverdueCriteria(Builder $query, Carbon $now): Builder
     {
         return $query
             ->where('br.status', 'handed_over')

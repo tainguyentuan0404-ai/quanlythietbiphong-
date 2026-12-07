@@ -22,7 +22,7 @@
         <label>Từ ngày<input type="date" name="from" value="{{ $from->format('Y-m-d') }}"></label>
         <label>Đến ngày<input type="date" name="to" value="{{ $to->format('Y-m-d') }}"></label>
         <div class="filter-actions">
-            <button class="primary" type="submit">@include('partials.icon', ['name' => 'search'])<span>Xem lịch</span></button>
+            <button class="primary" type="submit">@include('partials.icon', ['name' => 'search'])<span>Lọc</span></button>
             <a class="button" href="{{ route('schedule.index') }}">@include('partials.icon', ['name' => 'arrow-counterclockwise'])<span>Hôm nay</span></a>
         </div>
     </form>
@@ -52,8 +52,7 @@
                             @php $session = $segment['session']; @endphp
                             <a class="schedule-event is-{{ $session->purpose }}" href="{{ route('borrowing.show', $session->id) }}"
                                style="--top: {{ $segment['start_minute'] - $week['start_hour'] * 60 }}; --len: {{ $segment['end_minute'] - $segment['start_minute'] }}; --lane: {{ $segment['lane'] }}; --lanes: {{ $day['lanes'] }}">
-                                <strong>{{ $session->room_name }}</strong>
-                                <span>{{ $session->start->format('H:i') }}–{{ $session->end->format('H:i') }}</span>
+                                <span class="schedule-event-head"><strong>{{ $session->room_name }}</strong><span class="schedule-event-time">{{ $session->start->format('H:i') }}–{{ $session->end->format('H:i') }}</span></span>
                                 <span class="schedule-chip is-{{ $session->purpose }}">{{ $purposeLabels[$session->purpose] ?? $session->purpose }}</span>
                                 <span>{{ $session->borrower_name }}</span>
                                 @if($session->school_code)<span class="code">{{ $session->school_code }}</span>@endif
