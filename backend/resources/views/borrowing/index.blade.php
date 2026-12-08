@@ -63,12 +63,12 @@
             <thead>
                 <tr>
                     <th class="col-nowrap">Mã phiếu</th>
+                    <th class="col-nowrap">Trạng thái</th>
                     @if($canViewAll)<th>Người mượn</th>@endif
                     <th>Thiết bị</th>
                     <th>Thời gian nhận</th>
                     <th>Hạn trả</th>
                     <th class="col-nowrap">Mục đích</th>
-                    <th class="col-nowrap">Trạng thái</th>
                     <th>Thông tin bàn giao / nhận trả</th>
                 </tr>
             </thead>
@@ -76,6 +76,7 @@
                 @forelse($requests as $borrowRequest)
                     <tr>
                         <td class="col-nowrap"><a class="code" href="{{ route($borrowingRoutePrefix . 'show', $borrowRequest->id) }}">#{{ $borrowRequest->id }}</a></td>
+                        <td class="col-nowrap"><span @class(['tag', 'status-tag', 'tag-warn' => $borrowRequest->is_overdue, 'tag-pending' => !$borrowRequest->is_overdue && ($borrowRequest->status === 'submitted' || $borrowRequest->return_status === 'requested')])>{{ $borrowRequest->status_label }}</span></td>
                         @if($canViewAll)
                             <td @class(['borrower-name-staff' => ($borrowRequest->borrower_role_code ?? null) === 'staff'])>{{ $borrowRequest->borrower_name }}</td>
                         @endif
@@ -104,7 +105,6 @@
                             @endif
                         </td>
                         <td class="col-nowrap">{{ ['teaching' => 'Dạy học', 'practice' => 'Thực hành'][$borrowRequest->purpose] ?? $borrowRequest->purpose }}</td>
-                        <td class="col-nowrap"><span @class(['tag', 'status-tag', 'tag-warn' => $borrowRequest->is_overdue, 'tag-pending' => !$borrowRequest->is_overdue && ($borrowRequest->status === 'submitted' || $borrowRequest->return_status === 'requested')])>{{ $borrowRequest->status_label }}</span></td>
                         <td>
                             @if($borrowRequest->handed_at)
                                 Giao: {{ $borrowRequest->handed_by_name ?? '—' }}<br>

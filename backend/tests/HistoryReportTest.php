@@ -90,7 +90,7 @@ class HistoryReportTest extends TestCase
         $controller = app(\App\Http\Controllers\HistoryReportController::class);
         $base = ['borrower_id' => null, 'quantity' => 2, 'condition_summary' => null];
 
-        $loss = $present->invoke($controller, (object) ($base + ['event_type' => 'loss_case_open', 'status' => 'open', 'detail' => json_encode(['quantity' => 2])]));
+        $loss = $present->invoke($controller, (object) ($base + ['event_type' => 'loss_case_open', 'status' => 'loss_open', 'detail' => json_encode(['quantity' => 2])]));
         self::assertSame('Đang xử lý', $loss->status_label);
 
         $report = $present->invoke($controller, (object) ($base + ['event_type' => 'damage_report', 'status' => 'open', 'detail' => null]));
@@ -120,7 +120,7 @@ class HistoryReportTest extends TestCase
         $present = new \ReflectionMethod(\App\Http\Controllers\HistoryReportController::class, 'presentEvent');
         $controller = app(\App\Http\Controllers\HistoryReportController::class);
         $base = ['borrower_id' => null, 'quantity' => 1, 'condition_summary' => null, 'detail' => null];
-        self::assertSame('Đang bảo trì', $present->invoke($controller, (object) ($base + ['event_type' => 'maintenance_start', 'status' => 'in_progress']))->status_label);
+        self::assertSame('Đang bảo trì', $present->invoke($controller, (object) ($base + ['event_type' => 'maintenance_start', 'status' => 'repairing']))->status_label);
         self::assertSame('Đang xử lý', $present->invoke($controller, (object) ($base + ['event_type' => 'damage_report', 'status' => 'in_progress']))->status_label);
 
         $html = $this->actingAs($this->user('staff', 'Nhân Viên Bảng Lịch Sử'))

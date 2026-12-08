@@ -42,21 +42,7 @@
             <select name="status">
                 <option value="">Tất cả trạng thái</option>
                 @foreach($statuses as $status)
-                    <option value="{{ $status }}" @selected(($filters['status'] ?? '') === $status)>{{ [
-                        'submitted' => 'Chờ duyệt',
-                        'approved' => 'Đã duyệt',
-                        'rejected' => 'Từ chối',
-                        'cancelled' => 'Đã hủy',
-                        'handed_over' => 'Đang mượn',
-                        'overdue' => 'Quá hạn',
-                        'requested' => 'Chờ tiếp nhận trả',
-                        'confirmed' => 'Đã xác nhận trả',
-                        'open' => 'Chờ tiếp nhận',
-                        'in_progress' => 'Đang xử lý',
-                        'closed' => 'Đã xử lý',
-                        'scheduled' => 'Đã lập lịch',
-                        'accepted' => 'Đã nghiệm thu',
-                    ][$status] ?? $status }}</option>
+                    <option value="{{ $status }}" @selected(($filters['status'] ?? '') === $status)>{{ $statusLabels[$status] ?? $status }}</option>
                 @endforeach
             </select>
         </label>
@@ -110,7 +96,7 @@
                             </div>
                         </td>
                         <td>
-                            <span @class(['tag', 'status-tag', 'tag-warn' => $event->status === 'overdue', 'tag-pending' => in_array($event->status, ['submitted', 'requested', 'open', 'in_progress'], true)])>{{ $event->status_label }}</span>
+                            <span @class(['tag', 'status-tag', 'tag-warn' => $event->status === 'overdue', 'tag-pending' => in_array($event->status, ['submitted', 'requested', 'open', 'in_progress', 'loss_open', 'repairing'], true)])>{{ $event->status_label }}</span>
                             @if($event->condition_items !== [])
                                 <span class="metric-inline">@foreach($event->condition_items as [$label, $value])<span class="metric-pair">{{ $label }}: <strong>{{ $value }}</strong></span>@endforeach</span>
                             @elseif($event->condition_summary)

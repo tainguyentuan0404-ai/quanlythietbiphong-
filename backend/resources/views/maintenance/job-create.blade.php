@@ -16,11 +16,11 @@
         <div><span class="detail-label">Người báo</span><strong>{{ $report->reporter_name }}</strong></div>
         <div><span class="detail-label">Nguồn báo</span><strong>
             @if($report->return_item_id)
-                Dòng trả #{{ $report->return_item_id }}
+                Ghi nhận khi nhận trả
             @elseif($report->handover_item_id)
-                Dòng bàn giao #{{ $report->handover_item_id }}
+                Thiết bị đang mượn
             @else
-                Tồn kho #{{ $report->source_balance_id }}
+                Tồn kho
             @endif
         </strong></div>
         @if($report->request_id)

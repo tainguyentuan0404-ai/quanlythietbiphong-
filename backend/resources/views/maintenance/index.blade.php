@@ -25,7 +25,6 @@
 </div>
 
 <section class="panel">
-    <p class="muted">{{ $jobCount }} công việc bảo trì</p>
     <form class="filters" method="get" action="{{ route($maintenanceRoutePrefix . 'index') }}">
         <label>Tìm kiếm
             <input type="search" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Mã, tên thiết bị, người báo, mô tả">
@@ -73,12 +72,12 @@
                         </td>
                         <td>
                             @if($report->handover_item_id)
-                                Dòng bàn giao #{{ $report->handover_item_id }}
+                                Thiết bị đang mượn
                                 @if($report->request_id)
                                     <small class="meta-strip"><a href="{{ route($canManage ? 'borrowing.show' : $borrowingRoutePrefix . 'show', $report->request_id) }}">Phiếu #{{ $report->request_id }}</a><span @class(['borrower-name-staff' => ($report->borrower_role_code ?? null) === 'staff'])>{{ $report->borrower_name }}</span></small>
                                 @endif
                             @elseif($report->return_item_id)
-                                Dòng trả #{{ $report->return_item_id }}
+                                Ghi nhận khi nhận trả
                                 @if($report->request_id)
                                     <small class="meta-strip"><a href="{{ route($canManage ? 'borrowing.show' : $borrowingRoutePrefix . 'show', $report->request_id) }}">Phiếu #{{ $report->request_id }}</a><span @class(['borrower-name-staff' => ($report->borrower_role_code ?? null) === 'staff'])>{{ $report->borrower_name }}</span></small>
                                 @endif

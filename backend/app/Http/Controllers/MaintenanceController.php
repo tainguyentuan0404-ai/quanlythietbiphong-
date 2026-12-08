@@ -1290,9 +1290,6 @@ class MaintenanceController
         }
         $visibleReportIds = (clone $visibleReports)->select('visible_report.id');
         $reportCount = (clone $visibleReports)->count('visible_report.id');
-        $jobCount = DB::table('maintenance_jobs as visible_job')
-                ->whereIn('visible_job.damage_report_id', $visibleReportIds)
-                ->count('visible_job.id');
         $awaitingAcceptanceCount = DB::table('maintenance_jobs as visible_job')
                 ->whereNull('visible_job.accepted_at')
                 ->whereIn('visible_job.damage_report_id', $visibleReportIds)
@@ -1371,7 +1368,6 @@ class MaintenanceController
                 'filters' => $filters,
                 'statuses' => $statuses,
                 'reportCount' => $reportCount,
-                'jobCount' => $jobCount,
                 'awaitingAcceptanceCount' => $awaitingAcceptanceCount,
                 'acceptedThisMonthCount' => $acceptedThisMonthCount,
                 'retiredQuantity' => $retiredQuantity,

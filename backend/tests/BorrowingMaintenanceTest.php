@@ -3226,7 +3226,7 @@ class BorrowingMaintenanceTest extends TestCase
         $this->get(route('borrower.home'))
             ->assertOk()
             ->assertSee('bp-due-alerts', false)
-            ->assertSeeInOrder(['Quá hạn trả', 'Phiếu #'.sprintf('%03d', $lateId), 'Sắp đến hạn trả', 'Phiếu #'.sprintf('%03d', $soonId)])
+            ->assertSeeInOrder(['Quá hạn trả', '>Phiếu #'.$lateId.'<', 'Sắp đến hạn trả', '>Phiếu #'.$soonId.'<'], false)
             ->assertViewHas('dueAlerts', fn ($alerts) => collect($alerts)->pluck('id')->sort()->values()->all() === collect([$soonId, $lateId])->sort()->values()->all());
     }
 
@@ -3365,11 +3365,14 @@ class BorrowingMaintenanceTest extends TestCase
         DB::table('borrow_request_items')->where('request_id', $otherId)->delete();
         $code = DB::table('equipment_types')->where('id', $this->equipmentTypeId)->value('code');
 
-        $this->actingAs($this->staff)
+        $html = $this->actingAs($this->staff)
             ->get(route('borrowing.index'))
             ->assertOk()
             ->assertSee('class="borrowing-list-table"', false)
-            ->assertSee('Nhận trả: Nhân Viên Nhận Trả');
+            ->assertSee('Nhận trả: Nhân Viên Nhận Trả')
+            ->getContent();
+        preg_match('#<table class="borrowing-list-table">\s*<thead>(.*?)</thead>#su', $html, $head);
+        self::assertMatchesRegularExpression('#Mã phiếu</th>\s*<th class="col-nowrap">Trạng thái</th>.*?Người mượn</th>#su', $head[1] ?? '');
 
         $this->get(route('borrowing.index', ['q' => '#'.$requestId]))
             ->assertOk()
@@ -3498,7 +3501,7 @@ class BorrowingMaintenanceTest extends TestCase
 
     public function test_tier_two_maintenance_screens_hide_internal_line_ids(): void
     {
-        $jobId = $this->createMaintenanceJobForProgress(2, $this->staff->id);
+        $jobId = $this->createMaintenanceJobForProgress(2, $this->staff->id, 3);
         $reportId = (int) DB::table('maintenance_jobs')->where('id', $jobId)->value('damage_report_id');
         DB::table('maintenance_jobs')->where('id', $jobId)->update(['status' => 'scheduled', 'started_at' => null]);
 
@@ -3513,6 +3516,29 @@ class BorrowingMaintenanceTest extends TestCase
         $lossCaseId = $this->createConfirmedMissingReturn(1)['loss_case_id'];
         $this->get(route('maintenance.loss-cases.index'))->assertOk()->assertDontSee('Dòng trả #');
         $this->get(route('maintenance.loss-cases.show', $lossCaseId))->assertOk()->assertDontSee('Dòng bàn giao');
+
+        $loanId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over');
+        $loanItemId = $this->createHandoverItem($this->createHandover($loanId, $this->borrower->id), $loanId);
+        DB::table('damage_reports')->insert([
+            'equipment_type_id' => $this->equipmentTypeId,
+            'quantity' => 1,
+            'handover_item_id' => $loanItemId,
+            'reporter_id' => $this->borrower->id,
+            'description' => 'Hỏng khi đang mượn.',
+            'status' => 'open',
+            'reported_at' => now('UTC'),
+        ]);
+        $this->get(route('maintenance.index'))->assertOk()
+            ->assertSee('Thiết bị đang mượn')
+            ->assertSee('Phiếu #'.$loanId)
+            ->assertDontSee('công việc bảo trì</p>', false)
+            ->assertDontSee('Dòng trả #')
+            ->assertDontSee('Dòng bàn giao #');
+        $this->get(route('maintenance.jobs.create', $reportId))->assertOk()
+            ->assertSee('Nguồn báo')
+            ->assertDontSee('Dòng trả #')
+            ->assertDontSee('Dòng bàn giao #')
+            ->assertDontSee('Tồn kho #');
     }
 
     public function test_tier_three_lists_use_strip_pending_tags_and_no_nested_panels(): void
@@ -3548,5 +3574,33 @@ class BorrowingMaintenanceTest extends TestCase
             ->assertSee('<div class="borrowing-item-row">', false)
             ->assertDontSee('panel borrowing-item-row', false);
         $this->get(route('borrowing.create'))->assertOk()->assertDontSee('panel borrowing-item-row', false);
+    }
+
+    public function test_history_status_filter_matches_row_labels(): void
+    {
+        $this->createConfirmedMissingReturn(1);
+        $jobId = $this->createMaintenanceJobForProgress(2, $this->staff->id);
+        $this->actingAs($this->staff)->post(route('maintenance.jobs.progress', $jobId), [
+            'repaired_quantity' => 1, 'damaged_quantity' => 0, 'retired_quantity' => 0,
+        ])->assertSessionHasNoErrors();
+
+        foreach (['in_progress' => 'Đang xử lý', 'repairing' => 'Đang bảo trì'] as $value => $label) {
+            $this->get(route('history.index', ['status' => $value]))->assertOk()
+                ->assertViewHas('events', fn ($events) => $events->total() > 0
+                    && collect($events->items())->every(fn ($event) => $event->status_label === $label));
+        }
+        $this->get(route('history.index', ['status' => 'open']))->assertOk()
+            ->assertViewHas('events', fn ($events) => collect($events->items())
+                ->every(fn ($event) => $event->status_label === 'Chờ tiếp nhận'));
+        $this->get(route('history.index'))->assertOk()
+            ->assertViewHas('statuses', fn ($statuses) => !$statuses->contains('loss_open') && $statuses->contains('in_progress'));
+        $csv = $this->get(route('history.export', ['status' => 'in_progress']))->assertOk()->streamedContent();
+        $rows = array_map('str_getcsv', array_slice(array_filter(explode("
+", trim(preg_replace('/^ï»¿/', '', $csv)))), 1));
+        $statusIndex = array_search('Trạng thái', str_getcsv(explode("
+", preg_replace('/^ï»¿/', '', $csv))[0]), true);
+        self::assertNotFalse($statusIndex);
+        self::assertNotEmpty($rows);
+        self::assertSame(['Đang xử lý'], array_values(array_unique(array_column($rows, $statusIndex))));
     }
 }
