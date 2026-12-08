@@ -4,27 +4,21 @@
 <div class="heading">
     <h1>Tổng quan</h1>
     <div class="heading-actions">
-        <a class="button" href="{{ route('schedule.index') }}">@include('partials.icon', ['name' => 'calendar3'])<span>Xem lịch</span></a>
-        <a class="button primary" href="/inventory-sessions">@include('partials.icon', ['name' => 'clipboard-check'])<span>Tạo đợt kiểm kê</span></a>
+        <a class="button" href="{{ route('schedule.index') }}">Xem lịch</a>
+        <a class="button primary" href="/inventory-sessions">Tạo đợt kiểm kê</a>
     </div>
 </div>
 
-<section class="dashboard-kpi-grid" aria-label="Thống kê công việc đang chờ">
+<section @class(['summary-strip', 'is-odd-count' => count($cards) % 2 === 1]) style="--kpi-cols: {{ count($cards) }}" aria-label="Thống kê công việc đang chờ">
     @foreach($cards as $card)
-        <a @class(['dashboard-kpi-card', 'is-zero' => $card['count'] === 0, 'is-warn' => $card['tone'] === 'warn']) href="{{ $card['url'] }}">
-            <span class="dashboard-kpi-body">
-                <span class="dashboard-kpi-label">{{ $card['label'] }}</span>
-                <span class="dashboard-kpi-value">{{ $card['count'] }}</span>
-            </span>
-            <span class="dashboard-kpi-icon" aria-hidden="true">@include('partials.icon', ['name' => $card['icon'], 'size' => 20])</span>
-        </a>
+        <a @class(['summary-item', 'is-zero' => $card['count'] === 0, 'is-warn' => $card['tone'] === 'warn']) href="{{ $card['url'] }}"><strong>{{ $card['count'] }}</strong><span>{{ $card['label'] }}</span></a>
     @endforeach
 </section>
 
 <div class="dashboard-main-grid">
     <section class="panel dashboard-queue-panel" aria-labelledby="dashboard-queue-heading">
         <div class="heading dashboard-panel-head">
-            <h2 id="dashboard-queue-heading" class="section-heading-with-icon">@include('partials.icon', ['name' => 'files'])<span>Phiếu chờ xử lý</span></h2>
+            <h2 id="dashboard-queue-heading">Phiếu chờ xử lý</h2>
             <a class="dashboard-panel-link" href="{{ route('borrowing.index') }}"><span>Xem tất cả</span>@include('partials.icon', ['name' => 'arrow-right', 'size' => 14])</a>
         </div>
         @if($pendingQueue->isEmpty())
@@ -68,7 +62,7 @@
     <div class="dashboard-side-stack">
         <section class="panel dashboard-chart-panel" aria-labelledby="dashboard-chart-heading">
             <div class="heading dashboard-panel-head">
-                <h2 id="dashboard-chart-heading" class="section-heading-with-icon">@include('partials.icon', ['name' => 'pc-display-horizontal'])<span>Mượn nhiều nhất</span></h2>
+                <h2 id="dashboard-chart-heading">Mượn nhiều nhất</h2>
                 <span class="dashboard-panel-meta">Tháng {{ $monthLabel }}</span>
             </div>
             @if($monthlyUsage->isEmpty())
@@ -92,7 +86,7 @@
 
         <section class="panel dashboard-stock-panel" aria-labelledby="dashboard-stock-heading">
             <div class="heading dashboard-panel-head">
-                <h2 id="dashboard-stock-heading" class="section-heading-with-icon">@include('partials.icon', ['name' => 'boxes'])<span>Tình trạng kho hiện tại</span></h2>
+                <h2 id="dashboard-stock-heading">Tình trạng kho hiện tại</h2>
                 <span class="dashboard-panel-meta">{{ $stockHealth['total'] }} chiếc</span>
             </div>
             @if($stockHealth['total'] === 0)

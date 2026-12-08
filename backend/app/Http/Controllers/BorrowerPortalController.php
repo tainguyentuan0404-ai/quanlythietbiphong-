@@ -207,7 +207,7 @@ class BorrowerPortalController
         ]);
     }
 
-    private function resolveImageUrl(string $code): string
+    private function resolveImageUrl(string $code): ?string
     {
         $base = strtolower(trim($code));
         if (preg_match('/\Atb-l\d{3}\z/', $base)) {
@@ -218,6 +218,6 @@ class BorrowerPortalController
             }
         }
 
-        return '/images/equipment/placeholder.svg';
+        return null;
     }
 }

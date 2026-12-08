@@ -1,7 +1,7 @@
 @extends('layout')
 @section('title', $equipment ? 'Sửa thông tin thiết bị' : 'Thêm loại thiết bị')
 @section('content')
-<p><a class="button" href="{{ $equipment ? '/equipment/'.$equipment->id : '/equipment' }}">@include('partials.icon', ['name' => 'arrow-left'])<span>Quay lại</span></a></p>
+<p><a class="button" href="{{ $equipment ? '/equipment/'.$equipment->id : '/equipment' }}">Quay lại</a></p>
 <section class="panel narrow">
     <h1>@yield('title')</h1>
     <form class="fields" method="post" action="{{ $equipment ? '/equipment/'.$equipment->id : '/equipment' }}">
@@ -14,7 +14,7 @@
             'fieldIdPrefix' => 'equipment-form-',
             'autofocusName' => true,
         ])
-        <button class="primary" type="submit">@include('partials.icon', ['name' => 'check2-all'])<span>Lưu thiết bị</span></button>
+        <button class="primary" type="submit">Lưu thiết bị</button>
     </form>
 </section>
 @endsection

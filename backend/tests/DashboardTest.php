@@ -176,4 +176,19 @@ class DashboardTest extends TestCase
             ->assertSee('class="account-profile-link" href="'.route('account.show').'"', false)
             ->assertDontSee('Mượn thiết bị cho tôi');
     }
+
+    public function test_dashboard_uses_unified_summary_strip_and_group_labels(): void
+    {
+        $staff = $this->user('staff', 'Nhân Viên Thẩm Mỹ');
+        $response = $this->actingAs($staff)->get('/dashboard')->assertOk();
+        self::assertSame(['Chờ duyệt', 'Chờ bàn giao', 'Chờ nhận trả', 'Quá hạn', 'Báo hỏng'], array_column($response->viewData('cards'), 'label'));
+        $response->assertSee('class="summary-strip is-odd-count" style="--kpi-cols: 5"', false)
+            ->assertSee('<p class="nav-group-label">Tổng hợp</p>', false)
+            ->assertSee('<p class="nav-group-label">Hệ thống</p>', false)
+            ->assertSee('aria-label="Tài khoản của tôi: Nhân Viên Thẩm Mỹ"', false)
+            ->assertDontSee('dashboard-kpi-card', false)
+            ->assertDontSee('<details', false)
+            ->assertDontSee('Báo hỏng chờ xử lý')
+            ->assertDontSee('·');
+    }
 }

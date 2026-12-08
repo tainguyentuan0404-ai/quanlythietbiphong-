@@ -7,6 +7,7 @@
 @endphp
 <div class="heading">
     <h1>Lịch sử dụng phòng</h1>
+    <p class="schedule-legend"><span class="schedule-chip is-teaching">Dạy học</span><span class="schedule-chip is-practice">Thực hành</span></p>
 </div>
 <section class="panel">
     <form class="filters schedule-filters" method="get" action="{{ route('schedule.index') }}">
@@ -22,11 +23,10 @@
         <label>Từ ngày<input type="date" name="from" value="{{ $from->format('Y-m-d') }}"></label>
         <label>Đến ngày<input type="date" name="to" value="{{ $to->format('Y-m-d') }}"></label>
         <div class="filter-actions">
-            <button class="primary" type="submit">@include('partials.icon', ['name' => 'search'])<span>Lọc</span></button>
-            <a class="button" href="{{ route('schedule.index') }}">@include('partials.icon', ['name' => 'arrow-counterclockwise'])<span>Hôm nay</span></a>
+            <button class="primary" type="submit">Lọc</button>
+            <a class="button" href="{{ route('schedule.index') }}">Hôm nay</a>
         </div>
     </form>
-    <p class="schedule-legend"><span class="schedule-chip is-teaching">Dạy học</span><span class="schedule-chip is-practice">Thực hành</span></p>
 </section>
 
 @if(!$hasSessions)
