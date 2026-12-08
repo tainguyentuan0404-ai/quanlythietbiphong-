@@ -59,7 +59,7 @@
     </form>
 
     <div class="scroll">
-        <table class="history-list-table">
+        <table class="history-list-table table-cards">
             <thead>
                 <tr>
                     <th>Thời điểm &amp; Sự kiện</th>
@@ -72,19 +72,19 @@
             <tbody>
                 @forelse($events as $event)
                     <tr>
-                        <td>
+                        <td data-label="Thời điểm &amp; Sự kiện">
                             <div class="entity-stack">
                                 <strong>{{ $event->event_label }}</strong>
                                 <span class="meta-strip">@if($event->request_id)<a href="{{ route('borrowing.show', $event->request_id) }}">#{{ $event->request_id }}</a>@endif<span>{{ \Illuminate\Support\Carbon::parse($event->occurred_at, 'UTC')->tz($displayTimezone)->format('d/m/Y H:i') }}</span></span>
                             </div>
                         </td>
-                        <td>
+                        <td data-label="Thiết bị">
                             <div class="entity-stack">
                                 <span>{{ $event->equipment_name }}</span>
                                 <span class="meta-strip"><span class="code">{{ $event->equipment_code }}</span>@if($event->quantity !== null)<span>Số lượng: {{ $event->quantity }}</span>@endif</span>
                             </div>
                         </td>
-                        <td>
+                        <td data-label="Người liên quan">
                             <div class="entity-stack">
                                 <span @class(['borrower-name-staff' => (bool) ($event->is_staff_borrower ?? false)])>{{ $event->borrower_name ?? '—' }}</span>
                                 @if($event->actor_name)
@@ -95,7 +95,7 @@
                                 @endif
                             </div>
                         </td>
-                        <td>
+                        <td data-label="Trạng thái">
                             <span @class(['tag', 'status-tag', 'tag-warn' => $event->status === 'overdue', 'tag-pending' => in_array($event->status, ['submitted', 'requested', 'open', 'in_progress', 'loss_open', 'repairing'], true)])>{{ $event->status_label }}</span>
                             @if($event->condition_items !== [])
                                 <span class="metric-inline">@foreach($event->condition_items as [$label, $value])<span class="metric-pair">{{ $label }}: <strong>{{ $value }}</strong></span>@endforeach</span>
@@ -103,7 +103,7 @@
                                 <small>{{ $event->condition_summary }}</small>
                             @endif
                         </td>
-                        <td>
+                        <td data-label="Chi tiết / vị trí">
                             @if($event->detail_items !== [])
                                 <span class="metric-inline">@foreach($event->detail_items as [$label, $value])<span class="metric-pair">{{ $label }}: <strong>{{ $value }}</strong></span>@endforeach</span>
                             @else

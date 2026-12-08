@@ -44,7 +44,7 @@
     </form>
 
     <div class="scroll">
-        <table>
+        <table class="table-cards">
             <thead>
                 <tr>
                     <th>Mã báo cáo</th>
@@ -59,18 +59,18 @@
             <tbody>
                 @forelse($reports as $report)
                     <tr>
-                        <td><a class="code" href="{{ route($maintenanceRoutePrefix . 'reports.show', $report->id) }}">#{{ $report->id }}</a></td>
-                        <td>
+                        <td data-label="Mã báo cáo"><a class="code" href="{{ route($maintenanceRoutePrefix . 'reports.show', $report->id) }}">#{{ $report->id }}</a></td>
+                        <td data-label="Thiết bị sự cố">
                             <div class="entity-stack">
                                 <span>{{ $report->equipment_name }}</span>
                                 <span class="meta-strip"><span class="code">{{ $report->equipment_code }}</span><span>{{ $report->quantity }} chiếc</span></span>
                             </div>
                         </td>
-                        <td>
+                        <td data-label="Người báo / thời điểm">
                             {{ $report->reporter_name }}
                             <small>{{ \Illuminate\Support\Carbon::parse($report->reported_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</small>
                         </td>
-                        <td>
+                        <td data-label="Nguồn / vị trí">
                             @if($report->handover_item_id)
                                 Thiết bị đang mượn
                                 @if($report->request_id)
@@ -90,8 +90,8 @@
                                 Không có thông tin vị trí
                             @endif
                         </td>
-                        <td><span @class(['tag', 'status-tag', 'tag-pending' => in_array($report->status, ['open', 'in_progress'], true)])>{{ ['open' => 'Chờ tiếp nhận', 'in_progress' => 'Đang xử lý', 'closed' => 'Đã xử lý'][$report->status] ?? $report->status }}</span></td>
-                        <td>
+                        <td data-label="Trạng thái báo cáo"><span @class(['tag', 'status-tag', 'tag-pending' => in_array($report->status, ['open', 'in_progress'], true)])>{{ ['open' => 'Chờ tiếp nhận', 'in_progress' => 'Đang xử lý', 'closed' => 'Đã xử lý'][$report->status] ?? $report->status }}</span></td>
+                        <td data-label="Công việc bảo trì gần nhất">
                             @if($report->maintenance_job_id)
                                 @if($canManage)
                                     <span class="meta-strip"><a href="{{ route('maintenance.jobs.show', $report->maintenance_job_id) }}">#{{ $report->maintenance_job_id }}</a><span class="tag status-tag">{{ ['scheduled' => 'Đã lập lịch', 'in_progress' => 'Đang bảo trì', 'accepted' => 'Đã nghiệm thu'][$report->job_status] ?? $report->job_status }}</span></span>
@@ -109,7 +109,7 @@
                                 <span class="muted">Chưa có công việc bảo trì</span>
                             @endif
                         </td>
-                        <td>{{ $report->description }}</td>
+                        <td data-label="Mô tả sự cố">{{ $report->description }}</td>
                     </tr>
                 @empty
                     <tr>

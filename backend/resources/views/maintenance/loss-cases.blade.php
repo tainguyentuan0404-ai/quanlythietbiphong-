@@ -30,7 +30,7 @@
     </form>
 
     <div class="scroll">
-        <table>
+        <table class="table-cards">
             <thead>
                 <tr>
                     <th>Hồ sơ</th>
@@ -45,14 +45,14 @@
             <tbody>
                 @forelse($lossCases as $case)
                     <tr>
-                        <td class="code">#{{ $case->id }}</td>
-                        <td><span class="code">{{ $case->equipment_code }}</span><small>{{ $case->equipment_name }}</small></td>
-                        <td><a href="{{ route('borrowing.show', $case->request_id) }}">Phiếu #{{ $case->request_id }}</a><small @class(['borrower-name-staff' => ($case->borrower_role_code ?? null) === 'staff'])>{{ $case->borrower_name }}</small></td>
-                        <td class="num">{{ $case->quantity }}</td>
-                        <td>
+                        <td data-label="Hồ sơ" class="code">#{{ $case->id }}</td>
+                        <td data-label="Thiết bị"><span class="code">{{ $case->equipment_code }}</span><small>{{ $case->equipment_name }}</small></td>
+                        <td data-label="Phiếu / người mượn"><a href="{{ route('borrowing.show', $case->request_id) }}">Phiếu #{{ $case->request_id }}</a><small @class(['borrower-name-staff' => ($case->borrower_role_code ?? null) === 'staff'])>{{ $case->borrower_name }}</small></td>
+                        <td data-label="Thất lạc" class="num">{{ $case->quantity }}</td>
+                        <td data-label="Tiến độ">
                             <span class="metric-inline"><span class="metric-pair">Thu hồi <strong>{{ $case->recovered_quantity }}</strong></span><span class="metric-pair">Ghi giảm <strong>{{ $case->written_off_quantity }}</strong></span><span class="metric-pair">Còn <strong>{{ $case->quantity - $case->recovered_quantity - $case->written_off_quantity }}</strong></span></span>
                         </td>
-                        <td><span @class(['tag', 'status-tag', 'tag-pending' => $case->status !== 'closed'])>{{ $case->status === 'closed' ? 'Đã xử lý' : 'Đang xử lý' }}</span></td>
+                        <td data-label="Trạng thái"><span @class(['tag', 'status-tag', 'tag-pending' => $case->status !== 'closed'])>{{ $case->status === 'closed' ? 'Đã xử lý' : 'Đang xử lý' }}</span></td>
                         <td><a class="button" href="{{ route('maintenance.loss-cases.show', $case->id) }}">{{ $case->status === 'closed' ? 'Xem hồ sơ' : 'Xử lý hồ sơ' }}</a></td>
                     </tr>
                 @empty

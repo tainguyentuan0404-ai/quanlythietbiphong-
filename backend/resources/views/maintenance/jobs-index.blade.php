@@ -32,7 +32,7 @@
     </form>
 
     <div class="scroll">
-        <table>
+        <table class="table-cards">
             <thead>
                 <tr>
                     <th>Công việc</th>
@@ -48,16 +48,16 @@
             <tbody>
                 @forelse($jobs as $job)
                     <tr>
-                        <td><a class="code" href="{{ route('maintenance.jobs.show', $job->id) }}">#{{ $job->id }}</a></td>
-                        <td>
+                        <td data-label="Công việc"><a class="code" href="{{ route('maintenance.jobs.show', $job->id) }}">#{{ $job->id }}</a></td>
+                        <td data-label="Báo cáo / thiết bị">
                             <a href="{{ route('maintenance.reports.show', $job->damage_report_id) }}">Báo cáo #{{ $job->damage_report_id }}</a>
                             <small class="meta-strip"><span class="code">{{ $job->equipment_code }}</span><span>{{ $job->equipment_name }}</span></small>
                             <small>{{ $job->report_description }}</small>
                         </td>
-                        <td class="num">{{ $job->quantity }} / {{ $job->report_quantity }}</td>
-                        <td>{{ $job->technician_name ?? 'Chưa phân công' }}</td>
-                        <td>{{ $job->planned_at ? \Illuminate\Support\Carbon::parse($job->planned_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') : 'Chưa đặt lịch' }}</td>
-                        <td>
+                        <td data-label="Số lượng" class="num">{{ $job->quantity }} / {{ $job->report_quantity }}</td>
+                        <td data-label="Kỹ thuật viên">{{ $job->technician_name ?? 'Chưa phân công' }}</td>
+                        <td data-label="Dự kiến">{{ $job->planned_at ? \Illuminate\Support\Carbon::parse($job->planned_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') : 'Chưa đặt lịch' }}</td>
+                        <td data-label="Tiến độ / thực hiện">
                             <small>Đã phân loại: {{ $job->repaired_quantity + $job->damaged_quantity + $job->retired_quantity }} / {{ $job->quantity }}</small>
                             @if($job->started_at)
                                 <small>Bắt đầu: {{ \Illuminate\Support\Carbon::parse($job->started_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</small>
@@ -66,14 +66,14 @@
                                 <small>Nghiệm thu: {{ \Illuminate\Support\Carbon::parse($job->accepted_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</small>
                             @endif
                         </td>
-                        <td>
+                        <td data-label="Vị trí / tồn kho">
                             @if($job->room_name || $job->location_name)
                                 {{ $job->room_name ?? '—' }} / {{ $job->location_name ?? '—' }}
                             @else
                                 <span class="muted">Chờ thiết bị được trả về</span>
                             @endif
                         </td>
-                        <td><span @class(['tag', 'status-tag', 'tag-pending' => $job->status === 'in_progress'])>{{ ['scheduled' => 'Đã lập lịch', 'in_progress' => 'Đang bảo trì', 'accepted' => 'Đã nghiệm thu'][$job->status] ?? $job->status }}</span></td>
+                        <td data-label="Trạng thái"><span @class(['tag', 'status-tag', 'tag-pending' => $job->status === 'in_progress'])>{{ ['scheduled' => 'Đã lập lịch', 'in_progress' => 'Đang bảo trì', 'accepted' => 'Đã nghiệm thu'][$job->status] ?? $job->status }}</span></td>
                     </tr>
                 @empty
                     <tr>
