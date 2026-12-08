@@ -54,7 +54,7 @@
     @endif
     <main>
         @if(!request()->routeIs('login', 'register'))
-            @php $suppressTopErrors = in_array(session('_equipment_modal'), ['create', 'edit'], true) || session()->has('_invitation_modal') || ($errors->any() && (old('create_mode') === 'modal' || old('edit_mode') === 'modal')); @endphp
+            @php $suppressTopErrors = request()->routeIs('account.show') || in_array(session('_equipment_modal'), ['create', 'edit'], true) || session()->has('_invitation_modal') || ($errors->any() && (old('create_mode') === 'modal' || old('edit_mode') === 'modal')); @endphp
             @if(session('status'))
                 <p role="status" class="message">
                     <span>{{ session('status') }}</span>

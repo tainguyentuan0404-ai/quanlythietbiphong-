@@ -459,4 +459,16 @@ class AccountTest extends TestCase
             ->assertSee('class="bp-header"', false)
             ->assertDontSee('id="app-sidebar"', false);
     }
+
+    public function test_profile_password_error_is_shown_once(): void
+    {
+        foreach ([$this->user('staff', 'staff.loimotlan'), $this->user('borrower', 'sv.loimotlan', 'dhsv94000098@gmail.com')] as $user) {
+            $html = $this->actingAs($user)->followingRedirects()->from('/tai-khoan')->post('/tai-khoan/mat-khau', [
+                'current_password' => 'sai-mat-khau-kiem-thu',
+                'password' => 'MatKhauMoiKiemThu12',
+                'password_confirmation' => 'MatKhauMoiKiemThu12',
+            ])->assertOk()->getContent();
+            self::assertSame(1, substr_count($html, 'Mật khẩu hiện tại chưa đúng.'));
+        }
+    }
 }
