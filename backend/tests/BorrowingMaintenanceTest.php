@@ -3625,4 +3625,9 @@ class BorrowingMaintenanceTest extends TestCase
         $this->get(route('history.index', ['q' => '#'.$lossRequestId]))->assertOk()
             ->assertViewHas('events', fn ($events) => in_array($lossRequestId, collect($events->items())->pluck('request_id')->map(fn ($id) => (int) $id)->all(), true));
     }
+
+    public function test_maintenance_activity_request_id_has_no_zero_padding(): void
+    {
+        self::assertSame(['Phiếu mượn: #7'], \App\Support\MaintenanceActivityFormatter::items(['request_id' => 7]));
+    }
 }

@@ -54,7 +54,7 @@ class MaintenanceActivityFormatter
             $items[] = $label.': '.match ($key) {
                 'source_type' => self::SOURCES[$value] ?? $value,
                 'physical_condition' => self::CONDITIONS[$value] ?? $value,
-                'request_id' => '#'.sprintf('%03d', (int) $value),
+                'request_id' => '#'.(int) $value,
                 'planned_at' => Carbon::parse($value, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i'),
                 'cost_amount' => number_format((float) $value, fmod((float) $value, 1.0) == 0.0 ? 0 : 2, ',', '.').' đ',
                 default => $value,
