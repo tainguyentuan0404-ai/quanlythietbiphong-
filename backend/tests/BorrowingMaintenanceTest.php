@@ -3365,11 +3365,14 @@ class BorrowingMaintenanceTest extends TestCase
         DB::table('borrow_request_items')->where('request_id', $otherId)->delete();
         $code = DB::table('equipment_types')->where('id', $this->equipmentTypeId)->value('code');
 
-        $this->actingAs($this->staff)
+        $html = $this->actingAs($this->staff)
             ->get(route('borrowing.index'))
             ->assertOk()
             ->assertSee('class="borrowing-list-table"', false)
-            ->assertSee('Nhận trả: Nhân Viên Nhận Trả');
+            ->assertSee('Nhận trả: Nhân Viên Nhận Trả')
+            ->getContent();
+        preg_match('#<table class="borrowing-list-table">\s*<thead>(.*?)</thead>#su', $html, $head);
+        self::assertMatchesRegularExpression('#Mã phiếu</th>\s*<th class="col-nowrap">Trạng thái</th>.*?Người mượn</th>#su', $head[1] ?? '');
 
         $this->get(route('borrowing.index', ['q' => '#'.$requestId]))
             ->assertOk()
