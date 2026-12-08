@@ -79,4 +79,10 @@
             first.focus();
         }
     });
+
+    window.matchMedia('(min-width: 841px)').addEventListener('change', (event) => {
+        if (event.matches && sidebar.classList.contains('is-open')) {
+            closeMenu(false);
+        }
+    });
 })();
