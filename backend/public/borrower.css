@@ -549,7 +549,6 @@ body.borrower-portal {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 380px));
     gap: 16px;
-    align-items: start;
 }
 .bp-equip-grid.is-three-up {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -569,15 +568,23 @@ body.borrower-portal {
     min-width: 0;
     box-shadow: 0 1px 2px rgba(15, 36, 71, 0.04);
 }
+.bp-equip-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
 .bp-equip-media {
-    width: 100%;
-    aspect-ratio: 16 / 9;
+    flex: none;
+    width: 56px;
+    height: 56px;
     background: #f3f6fa;
     display: flex;
     align-items: center;
     justify-content: center;
     overflow: hidden;
-    border-bottom: 1px solid var(--border);
+    border: 1px solid var(--border);
+    border-radius: var(--r-sm);
 }
 .bp-equip-media img {
     width: 100%;
@@ -804,7 +811,7 @@ body.borrower-portal {
         flex-wrap: wrap;
     }
     .bp-search-field {
-        flex: 1 1 220px;
+        flex: 1 1 100%;
         min-width: 180px;
     }
 }

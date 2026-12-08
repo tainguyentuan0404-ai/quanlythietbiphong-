@@ -40,13 +40,13 @@
             <div class="bp-equip-grid{{ $equipmentTypes->count() >= 3 ? ' is-three-up' : '' }}">
                 @foreach($equipmentTypes as $equipment)
                     <article class="bp-equip-card">
-                        @if($equipment->image_url !== null)
-                            <div class="bp-equip-media">
-                                <img src="{{ $equipment->image_url }}" alt="{{ $equipment->name }}">
-                            </div>
-                        @endif
                         <div class="bp-equip-body">
-                            <h3 class="bp-equip-title">{{ $equipment->name }}</h3>
+                            <div class="bp-equip-head">
+                                <h3 class="bp-equip-title">{{ $equipment->name }}</h3>
+                                @if($equipment->image_url !== null)
+                                    <div class="bp-equip-media"><img src="{{ $equipment->image_url }}" alt="{{ $equipment->name }}"></div>
+                                @endif
+                            </div>
                             <div class="bp-equip-meta">
                                 <span class="bp-equip-code">{{ $equipment->code }}</span>
                                 <span class="bp-stock-pill {{ $equipment->available_quantity > 0 ? 'is-ready' : 'is-empty' }}">
