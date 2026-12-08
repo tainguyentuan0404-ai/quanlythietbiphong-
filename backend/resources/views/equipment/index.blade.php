@@ -38,7 +38,7 @@
     @include('equipment.stock', ['showType' => true])
     @if($rows->total() > 0)
         <div class="pagination-summary">
-            <span>Hiển thị {{ $rows->firstItem() }}–{{ $rows->lastItem() }} trong {{ $rows->total() }} dòng tồn</span>
+            <span>Hiển thị {{ $rows->firstItem() }}–{{ $rows->lastItem() }} trong {{ $rows->total() }} loại thiết bị</span>
             {{ $rows->links() }}
         </div>
     @endif

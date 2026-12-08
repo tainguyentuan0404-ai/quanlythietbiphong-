@@ -262,6 +262,8 @@ class EquipmentTest extends TestCase
             'loaned' => 0,
             'maintenance' => 0,
         ], $response->viewData('summary'));
+        $response->assertSee('rowspan="2"', false);
+        self::assertSame(1, substr_count($response->getContent(), '>Micro tổng hợp</a>'));
     }
 
     public function test_login_page_layout_error_display_and_intended_redirect(): void
@@ -993,7 +995,7 @@ class EquipmentTest extends TestCase
         $first = $this->actingAs($this->staff)->get('/equipment?q='.$tag)->assertOk();
         self::assertCount(20, $first->viewData('rows')->items());
         self::assertSame(['types' => 25, 'ready' => 50, 'loaned' => 0, 'maintenance' => 0], $first->viewData('summary'));
-        $first->assertSee('Hiển thị 1–20 trong 25 dòng tồn')->assertSee('q='.$tag.'&amp;page=2', false)->assertSee('>Lọc</button>', false);
+        $first->assertSee('Hiển thị 1–20 trong 25 loại thiết bị')->assertSee('q='.$tag.'&amp;page=2', false)->assertSee('>Lọc</button>', false);
         $second = $this->get('/equipment?q='.$tag.'&page=2')->assertOk();
         self::assertCount(5, $second->viewData('rows')->items());
 
