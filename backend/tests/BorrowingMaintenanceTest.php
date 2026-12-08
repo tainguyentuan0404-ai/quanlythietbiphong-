@@ -3501,7 +3501,7 @@ class BorrowingMaintenanceTest extends TestCase
 
     public function test_tier_two_maintenance_screens_hide_internal_line_ids(): void
     {
-        $jobId = $this->createMaintenanceJobForProgress(2, $this->staff->id);
+        $jobId = $this->createMaintenanceJobForProgress(2, $this->staff->id, 3);
         $reportId = (int) DB::table('maintenance_jobs')->where('id', $jobId)->value('damage_report_id');
         DB::table('maintenance_jobs')->where('id', $jobId)->update(['status' => 'scheduled', 'started_at' => null]);
 
@@ -3516,6 +3516,29 @@ class BorrowingMaintenanceTest extends TestCase
         $lossCaseId = $this->createConfirmedMissingReturn(1)['loss_case_id'];
         $this->get(route('maintenance.loss-cases.index'))->assertOk()->assertDontSee('Dòng trả #');
         $this->get(route('maintenance.loss-cases.show', $lossCaseId))->assertOk()->assertDontSee('Dòng bàn giao');
+
+        $loanId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over');
+        $loanItemId = $this->createHandoverItem($this->createHandover($loanId, $this->borrower->id), $loanId);
+        DB::table('damage_reports')->insert([
+            'equipment_type_id' => $this->equipmentTypeId,
+            'quantity' => 1,
+            'handover_item_id' => $loanItemId,
+            'reporter_id' => $this->borrower->id,
+            'description' => 'Hỏng khi đang mượn.',
+            'status' => 'open',
+            'reported_at' => now('UTC'),
+        ]);
+        $this->get(route('maintenance.index'))->assertOk()
+            ->assertSee('Thiết bị đang mượn')
+            ->assertSee('Phiếu #'.$loanId)
+            ->assertDontSee('công việc bảo trì</p>', false)
+            ->assertDontSee('Dòng trả #')
+            ->assertDontSee('Dòng bàn giao #');
+        $this->get(route('maintenance.jobs.create', $reportId))->assertOk()
+            ->assertSee('Nguồn báo')
+            ->assertDontSee('Dòng trả #')
+            ->assertDontSee('Dòng bàn giao #')
+            ->assertDontSee('Tồn kho #');
     }
 
     public function test_tier_three_lists_use_strip_pending_tags_and_no_nested_panels(): void
