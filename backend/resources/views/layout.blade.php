@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@yield('title') | Quản Lý Thiết Bị</title>
     <link rel="stylesheet" href="/equipment.css?v={{ filemtime(public_path('equipment.css')) }}">
+    @yield('styles')
 </head>
 <body @if(request()->routeIs('login', 'register')) class="login-page"@endif>
     @if(!request()->routeIs('login', 'register') && auth()->check())

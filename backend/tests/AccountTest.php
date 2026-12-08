@@ -446,4 +446,17 @@ class AccountTest extends TestCase
         $second = $this->get('/accounts?tab=student&status=pending&q=DHSV9512&page=2')->assertOk();
         self::assertCount(3, $second->viewData('rows')->items());
     }
+
+    public function test_profile_keeps_manager_sidebar_and_borrower_header(): void
+    {
+        $staff = $this->user('staff', 'staff.thanhben');
+        $this->actingAs($staff)->get(route('account.show'))->assertOk()
+            ->assertSee('id="app-sidebar"', false)
+            ->assertSee('/borrower.css?v=', false)
+            ->assertDontSee('class="bp-header"', false);
+        $student = $this->user('borrower', 'sv.thanhben', 'dhsv94000099@gmail.com');
+        $this->actingAs($student)->get(route('account.show'))->assertOk()
+            ->assertSee('class="bp-header"', false)
+            ->assertDontSee('id="app-sidebar"', false);
+    }
 }

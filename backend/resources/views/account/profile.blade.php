@@ -1,4 +1,7 @@
-@extends('layouts.borrower')
+@extends(auth()->user()->canManageEquipment() ? 'layout' : 'layouts.borrower')
+@section('styles')
+    <link rel="stylesheet" href="/borrower.css?v={{ filemtime(public_path('borrower.css')) }}">
+@endsection
 @section('title', 'Tài khoản của tôi')
 @section('content')
 @php
