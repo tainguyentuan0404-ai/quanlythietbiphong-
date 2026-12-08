@@ -47,7 +47,7 @@
 
 <section class="panel no-print">
     <h2>Tra nhanh loại thiết bị trong đợt</h2>
-    <form class="filters" method="get" action="/qr" data-qr-form>
+    <form class="filters qr-lookup" method="get" action="/qr" data-qr-form>
         <input type="hidden" name="session_id" value="{{ $session->id }}">
         <label>Mã loại hoặc mã QR<input type="search" name="code" placeholder="Nhập hoặc quét mã loại" required></label>
         <button class="primary">Định vị dòng</button>

@@ -580,3 +580,4 @@ a.summary-item:hover { border-color: #93b4e0; box-shadow: 0 4px 14px rgba(16, 35
     .qr-label-text { font-size: 9pt; }
     .qr-label-text .code { font-size: 10pt; }
 }
+@media (min-width: 641px) { .filters.qr-lookup > label:has(> input[type="search"]) { flex: 0 1 420px; } }
