@@ -8,20 +8,23 @@
         <th class="num{{ $showType ? ' col-extra' : '' }}">Bảo trì</th>
     </tr></thead>
     <tbody>
-        @forelse($rows as $row)
-            <tr>
-                @if($showType)
-                    <td>
-                        <a class="equip-name" href="/equipment/{{ $row->id }}">{{ $row->name }}</a>
-                        <small class="equip-meta"><span class="code">{{ $row->code }}</span>@if($row->category) <span>{{ $row->category }}</span>@endif</small>
-                    </td>
-                @endif
-                <td><span class="loc-name">{{ $row->location }}</span><small class="room-name">{{ $row->room }}</small></td>
-                <td class="num{{ $showType ? ' col-extra' : '' }}">{{ $row->on_site }}</td>
-                <td class="num col-ready">{{ $row->ready }}</td>
-                <td class="num{{ $showType ? ' col-extra' : '' }}">{{ $row->loaned }}</td>
-                <td class="num{{ $showType ? ' col-extra' : '' }}">{{ $row->maintenance }}</td>
-            </tr>
+        @php $groups = $showType ? $rows : collect([$rows])->filter->isNotEmpty(); @endphp
+        @forelse($groups as $group)
+            @foreach($group as $row)
+                <tr>
+                    @if($showType && $loop->first)
+                        <td rowspan="{{ $group->count() }}">
+                            <a class="equip-name" href="/equipment/{{ $row->id }}">{{ $row->name }}</a>
+                            <small class="equip-meta"><span class="code">{{ $row->code }}</span>@if($row->category) <span>{{ $row->category }}</span>@endif</small>
+                        </td>
+                    @endif
+                    <td><span class="loc-name">{{ $row->location }}</span><small class="room-name">{{ $row->room }}</small></td>
+                    <td class="num{{ $showType ? ' col-extra' : '' }}">{{ $row->on_site }}</td>
+                    <td class="num col-ready">{{ $row->ready }}</td>
+                    <td class="num{{ $showType ? ' col-extra' : '' }}">{{ $row->loaned }}</td>
+                    <td class="num{{ $showType ? ' col-extra' : '' }}">{{ $row->maintenance }}</td>
+                </tr>
+            @endforeach
         @empty
             <tr><td colspan="{{ $showType ? 6 : 5 }}">Chưa có dữ liệu phù hợp.</td></tr>
         @endforelse

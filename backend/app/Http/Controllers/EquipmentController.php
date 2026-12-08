@@ -42,7 +42,8 @@ class EquipmentController
             'maintenance' => (int) $items->sum('maintenance'),
         ];
         $page = LengthAwarePaginator::resolveCurrentPage();
-        $pageRows = new LengthAwarePaginator($items->forPage($page, 20)->values(), $items->count(), 20, $page, [
+        $groups = $items->groupBy('id')->values();
+        $pageRows = new LengthAwarePaginator($groups->forPage($page, 20)->values(), $groups->count(), 20, $page, [
             'path' => $request->url(),
             'query' => $request->query(),
         ]);

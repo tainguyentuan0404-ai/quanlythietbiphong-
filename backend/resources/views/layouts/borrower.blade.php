@@ -48,7 +48,7 @@
     </header>
     <main class="bp-main">
         @if(session('status'))<p role="status" class="message">{{ session('status') }}</p>@endif
-        @if($errors->any())
+        @if($errors->any() && !request()->routeIs('account.show'))
             <div role="alert" class="errors"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
         @endif
         @yield('content')

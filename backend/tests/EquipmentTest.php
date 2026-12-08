@@ -262,6 +262,8 @@ class EquipmentTest extends TestCase
             'loaned' => 0,
             'maintenance' => 0,
         ], $response->viewData('summary'));
+        $response->assertSee('rowspan="2"', false);
+        self::assertSame(1, substr_count($response->getContent(), '>Micro tổng hợp</a>'));
     }
 
     public function test_login_page_layout_error_display_and_intended_redirect(): void
@@ -993,7 +995,7 @@ class EquipmentTest extends TestCase
         $first = $this->actingAs($this->staff)->get('/equipment?q='.$tag)->assertOk();
         self::assertCount(20, $first->viewData('rows')->items());
         self::assertSame(['types' => 25, 'ready' => 50, 'loaned' => 0, 'maintenance' => 0], $first->viewData('summary'));
-        $first->assertSee('Hiển thị 1–20 trong 25 dòng tồn')->assertSee('q='.$tag.'&amp;page=2', false)->assertSee('>Lọc</button>', false);
+        $first->assertSee('Hiển thị 1–20 trong 25 loại thiết bị')->assertSee('q='.$tag.'&amp;page=2', false)->assertSee('>Lọc</button>', false);
         $second = $this->get('/equipment?q='.$tag.'&page=2')->assertOk();
         self::assertCount(5, $second->viewData('rows')->items());
 
@@ -1027,5 +1029,18 @@ class EquipmentTest extends TestCase
             ->assertSee('<div class="heading-title">', false)
             ->assertSee('class="summary-strip" style="--kpi-cols: 4"', false);
         $this->get('/inventory-sessions')->assertOk()->assertSee('<div class="stock-actions-grid">', false);
+    }
+
+    public function test_portal_last_page_keeps_three_column_grid(): void
+    {
+        $tag = 'LG'.strtoupper(substr((string) Str::ulid(), -8));
+        foreach (range(1, 19) as $n) {
+            $code = 'TB-'.$tag.sprintf('%02d', $n);
+            $typeId = DB::table('equipment_types')->insertGetId(['code' => $code, 'name' => 'Thiết bị '.$tag.' '.sprintf('%02d', $n), 'category' => $tag, 'qr_code' => $code]);
+            DB::table('stock_balances')->insert(['equipment_type_id' => $typeId, 'location_id' => $this->location, 'physical_condition' => 'good', 'use_state' => 'ready', 'quantity' => 1]);
+        }
+        $page = $this->actingAs($this->user('borrower'))->get('/muon-thiet-bi?category='.$tag.'&page=2')->assertOk();
+        self::assertCount(1, $page->viewData('equipmentTypes')->items());
+        $page->assertSee('bp-equip-grid is-three-up', false);
     }
 }
