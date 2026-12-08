@@ -472,6 +472,9 @@ a.summary-item:hover { border-color: #93b4e0; box-shadow: 0 4px 14px rgba(16, 35
 .schedule-agenda h3.is-today { color: var(--brand); }
 .schedule-agenda .schedule-event { margin-bottom: 8px; font-size: var(--fs-base); }
 .schedule-agenda .muted { margin: 0; font-size: var(--fs-sm); }
+@media (min-width: 761px) and (max-width: 1180px) {
+    .schedule-grid { grid-template-columns: 56px repeat(var(--days), minmax(0, 1fr)); }
+}
 @media (max-width: 760px) {
     .schedule-grid { display: none; }
     .schedule-agenda { display: block; }
