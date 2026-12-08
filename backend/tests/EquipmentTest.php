@@ -1028,4 +1028,17 @@ class EquipmentTest extends TestCase
             ->assertSee('class="summary-strip" style="--kpi-cols: 4"', false);
         $this->get('/inventory-sessions')->assertOk()->assertSee('<div class="stock-actions-grid">', false);
     }
+
+    public function test_portal_last_page_keeps_three_column_grid(): void
+    {
+        $tag = 'LG'.strtoupper(substr((string) Str::ulid(), -8));
+        foreach (range(1, 19) as $n) {
+            $code = 'TB-'.$tag.sprintf('%02d', $n);
+            $typeId = DB::table('equipment_types')->insertGetId(['code' => $code, 'name' => 'Thiết bị '.$tag.' '.sprintf('%02d', $n), 'category' => $tag, 'qr_code' => $code]);
+            DB::table('stock_balances')->insert(['equipment_type_id' => $typeId, 'location_id' => $this->location, 'physical_condition' => 'good', 'use_state' => 'ready', 'quantity' => 1]);
+        }
+        $page = $this->actingAs($this->user('borrower'))->get('/muon-thiet-bi?category='.$tag.'&page=2')->assertOk();
+        self::assertCount(1, $page->viewData('equipmentTypes')->items());
+        $page->assertSee('bp-equip-grid is-three-up', false);
+    }
 }

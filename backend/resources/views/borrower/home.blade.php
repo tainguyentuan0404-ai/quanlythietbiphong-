@@ -37,7 +37,7 @@
                 <span>{{ $hasFilter ? 'Thử đổi từ khóa, nhóm thiết bị hoặc bỏ lọc còn sẵn sàng.' : 'Vui lòng liên hệ nhân viên phụ trách phòng thực hành.' }}</span>
             </div>
         @else
-            <div class="bp-equip-grid{{ $equipmentTypes->count() >= 3 ? ' is-three-up' : '' }}">
+            <div class="bp-equip-grid{{ $equipmentTypes->total() >= 3 ? ' is-three-up' : '' }}">
                 @foreach($equipmentTypes as $equipment)
                     <article class="bp-equip-card">
                         <div class="bp-equip-body">
