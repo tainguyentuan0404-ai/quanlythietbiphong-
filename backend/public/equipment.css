@@ -532,6 +532,7 @@ a.summary-item:hover { border-color: #93b4e0; box-shadow: 0 4px 14px rgba(16, 35
 @media (max-width: 560px) { .account-dialog-grid { grid-template-columns: 1fr; } }
 .account-dialog .revoke-open { color: #8a2f25; font-weight: 600; }
 .heading-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.heading > .heading-actions { margin-left: auto; }
 .print-only { display: none; }
 @media print {
     body { display: block; background: #ffffff; }
