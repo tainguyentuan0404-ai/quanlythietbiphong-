@@ -816,7 +816,7 @@ body.borrower-portal {
     }
 }
 @media (min-width: 961px) and (max-width: 1340px) {
-    .bp-equip-grid.is-three-up .bp-equip-actions {
+    .bp-equip-actions {
         grid-template-columns: 1fr;
     }
 }
@@ -1150,3 +1150,4 @@ body.borrower-portal {
         min-height: 40px;
     }
 }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

@@ -12,7 +12,7 @@
 @php $hasFilter = $q !== '' || $category !== '' || $onlyReady; @endphp
 <div class="bp-home-grid">
     <section class="bp-catalog-col" aria-labelledby="catalog-heading">
-        <h2 id="catalog-heading" class="bp-section-title">Thiết bị có thể mượn</h2>
+        <h2 id="catalog-heading" class="sr-only">Thiết bị có thể mượn</h2>
         <form class="bp-search-form" method="get" action="{{ route('borrower.home') }}">
             <div class="bp-search-field">
                 @include('partials.icon', ['name' => 'search', 'size' => 15, 'class' => 'bp-search-icon'])
