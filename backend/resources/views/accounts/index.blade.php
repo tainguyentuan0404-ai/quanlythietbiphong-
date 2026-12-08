@@ -13,7 +13,7 @@
 @endphp
 <div class="heading">
     <h1>Quản lý tài khoản</h1>
-    <a class="button primary" href="#invitation-dialog" data-open-equipment-modal="invitation-dialog">@include('partials.icon', ['name' => 'plus-lg'])<span>Cấp suất Gmail</span></a>
+    <a class="button primary" href="#invitation-dialog" data-open-equipment-modal="invitation-dialog">Cấp suất Gmail</a>
 </div>
 <nav class="account-tabs" aria-label="Nhóm Gmail">
     @foreach($tabs as $key => $label)
@@ -31,8 +31,8 @@
             @endforeach
         </select></label>
         <div class="filter-actions">
-            <button class="primary" type="submit">@include('partials.icon', ['name' => 'search'])<span>Lọc</span></button>
-            <a class="button" href="{{ route('accounts.index', ['tab' => $tab]) }}">@include('partials.icon', ['name' => 'arrow-counterclockwise'])<span>Đặt lại</span></a>
+            <button class="primary" type="submit">Lọc</button>
+            <a class="button" href="{{ route('accounts.index', ['tab' => $tab]) }}">Đặt lại</a>
         </div>
     </form>
     <div class="scroll"><table class="accounts-table">
@@ -79,7 +79,7 @@
             <label>Mã trường<input name="school_code" value="{{ $invitationMode === 'single' ? old('school_code') : '' }}" placeholder="DHSV12345678 hoặc DHGV1234567" maxlength="32" required></label>
             <label>Gmail<input type="email" name="email" value="{{ $invitationMode === 'single' ? old('email') : '' }}" maxlength="254" required></label>
             <div class="equipment-modal-actions">
-                <button class="primary" type="submit" data-equipment-modal-submit>@include('partials.icon', ['name' => 'check2-all'])<span>Cấp suất</span></button>
+                <button class="primary" type="submit" data-equipment-modal-submit>Cấp suất</button>
             </div>
         </form>
         <form class="fields invitation-form" method="post" action="{{ route('accounts.invitations.import') }}" enctype="multipart/form-data">
@@ -90,7 +90,7 @@
             <label>Dán danh sách<textarea name="lines" rows="5" placeholder="sv,DHSV12345678,ten@gmail.com">{{ $invitationMode === 'import' ? old('lines') : '' }}</textarea></label>
             <label>Hoặc chọn tệp CSV<input type="file" name="file" accept=".csv,text/csv"></label>
             <div class="equipment-modal-actions">
-                <button class="primary" type="submit">@include('partials.icon', ['name' => 'files'])<span>Cấp theo danh sách</span></button>
+                <button class="primary" type="submit">Cấp theo danh sách</button>
                 <button type="button" class="button" data-close-equipment-modal>Đóng</button>
             </div>
         </form>

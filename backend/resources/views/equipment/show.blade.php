@@ -14,9 +14,11 @@
         'transfer' => 'Chuyển tủ',
     ];
 @endphp
-<p><a href="/equipment">Danh sách thiết bị</a></p>
 <div class="heading"><div><h1>{{ $equipment->name }}</h1><span class="code">{{ $equipment->code }}</span></div>
-    @if($canManage)<a class="button" href="/equipment/{{ $equipment->id }}/edit" data-open-equipment-modal="equipment-edit-dialog">@include('partials.icon', ['name' => 'wrench-adjustable'])<span>Sửa thông tin</span></a>@endif
+    <div class="heading-actions">
+        <a class="button" href="/equipment">Quay lại</a>
+        @if($canManage)<a class="button" href="/equipment/{{ $equipment->id }}/edit" data-open-equipment-modal="equipment-edit-dialog">Sửa thông tin</a>@endif
+    </div>
 </div>
 <section class="panel"><h2>Thông tin loại</h2>
     <p>Nhóm: {{ $equipment->category ?: 'Chưa ghi' }}</p><p>Thông số: {{ $equipment->specification ?: 'Chưa ghi' }}</p>
@@ -59,7 +61,7 @@
                         <label>Lý do (tùy chọn)
                             <input type="text" name="reason" maxlength="500" value="{{ $isReceiptOld ? old('reason') : '' }}" placeholder="Ví dụ: Mua bổ sung đầu học kỳ">
                         </label>
-                        <button class="primary" type="submit">@include('partials.icon', ['name' => 'boxes'])<span>Lưu nhập thêm</span></button>
+                        <button class="primary" type="submit">Lưu nhập thêm</button>
                     </form>
                 @endif
             </section>
@@ -94,7 +96,7 @@
                         <label>Lý do (tùy chọn)
                             <input type="text" name="reason" maxlength="500" value="{{ $isTransferOld ? old('reason') : '' }}" placeholder="Ví dụ: Điều phối phục vụ ca thực hành">
                         </label>
-                        <button class="primary" type="submit">@include('partials.icon', ['name' => 'arrow-right'])<span>Xác nhận chuyển tủ</span></button>
+                        <button class="primary" type="submit">Xác nhận chuyển tủ</button>
                     </form>
                 @endif
             </section>
@@ -160,7 +162,7 @@
                     @enderror
                 @endif
                 <div class="equipment-modal-actions">
-                    <button class="primary" type="submit" data-equipment-modal-submit>@include('partials.icon', ['name' => 'check2-all'])<span>Lưu thiết bị</span></button>
+                    <button class="primary" type="submit" data-equipment-modal-submit>Lưu thiết bị</button>
                     <button type="button" class="button" data-close-equipment-modal>Hủy</button>
                 </div>
             </form>

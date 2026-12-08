@@ -46,7 +46,6 @@
             </div>
         </div>
     </header>
-    @yield('hero')
     <main class="bp-main">
         @if(session('status'))<p role="status" class="message">{{ session('status') }}</p>@endif
         @if($errors->any())

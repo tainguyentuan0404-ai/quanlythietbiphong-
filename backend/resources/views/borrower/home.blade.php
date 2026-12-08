@@ -4,17 +4,11 @@
 @endphp
 @extends('layouts.borrower')
 @section('title', 'Mượn thiết bị')
-@section('hero')
-<section class="bp-hero">
-    <div class="bp-hero-photo" aria-hidden="true"></div>
-    <div class="bp-hero-wedge" aria-hidden="true"></div>
-    <div class="bp-hero-inner">
-        <h1>Mượn thiết bị</h1>
-        <a class="bp-cta" href="{{ route($borrowingRoutePrefix . 'create') }}">@include('partials.icon', ['name' => 'journal-plus'])<span>Tạo phiếu mượn</span></a>
-    </div>
-</section>
-@endsection
 @section('content')
+<div class="bp-page-head">
+    <h1>Mượn thiết bị</h1>
+    <a class="bp-cta" href="{{ route($borrowingRoutePrefix . 'create') }}">Tạo phiếu mượn</a>
+</div>
 @php $hasFilter = $q !== '' || $category !== '' || $onlyReady; @endphp
 <div class="bp-home-grid">
     <section class="bp-catalog-col" aria-labelledby="catalog-heading">
@@ -31,9 +25,9 @@
                 @endforeach
             </select>
             <label class="bp-search-check"><input type="checkbox" name="only_ready" value="1" @checked($onlyReady)><span>Chỉ hiện còn sẵn sàng</span></label>
-            <button type="submit" class="bp-search-submit">@include('partials.icon', ['name' => 'search'])<span>Tìm</span></button>
+            <button type="submit" class="bp-search-submit">Tìm</button>
             @if($hasFilter)
-                <a class="bp-search-reset" href="{{ route('borrower.home') }}">@include('partials.icon', ['name' => 'arrow-counterclockwise'])<span>Xóa lọc</span></a>
+                <a class="bp-search-reset" href="{{ route('borrower.home') }}">Xóa lọc</a>
             @endif
         </form>
 
@@ -46,9 +40,11 @@
             <div class="bp-equip-grid{{ $equipmentTypes->count() >= 3 ? ' is-three-up' : '' }}">
                 @foreach($equipmentTypes as $equipment)
                     <article class="bp-equip-card">
-                        <div class="bp-equip-media">
-                            <img src="{{ $equipment->image_url }}" alt="{{ $equipment->name }}">
-                        </div>
+                        @if($equipment->image_url !== null)
+                            <div class="bp-equip-media">
+                                <img src="{{ $equipment->image_url }}" alt="{{ $equipment->name }}">
+                            </div>
+                        @endif
                         <div class="bp-equip-body">
                             <h3 class="bp-equip-title">{{ $equipment->name }}</h3>
                             <div class="bp-equip-meta">
@@ -58,8 +54,8 @@
                                 </span>
                             </div>
                             <div class="bp-equip-actions">
-                                <a class="bp-preview-btn" href="{{ route('borrower.equipment.show', $equipment->id) }}" data-equipment-preview-link aria-haspopup="dialog">@include('partials.icon', ['name' => 'info-circle'])<span>Xem thông số</span></a>
-                                <a class="bp-select-btn" href="{{ route($borrowingRoutePrefix . 'create', ['equipment_type_id' => $equipment->id]) }}">@include('partials.icon', ['name' => 'arrow-right'])<span>Chọn mượn</span></a>
+                                <a class="bp-preview-btn" href="{{ route('borrower.equipment.show', $equipment->id) }}" data-equipment-preview-link aria-haspopup="dialog">Xem thông số</a>
+                                <a class="bp-select-btn" href="{{ route($borrowingRoutePrefix . 'create', ['equipment_type_id' => $equipment->id]) }}">Chọn mượn</a>
                             </div>
                         </div>
                     </article>
@@ -83,7 +79,7 @@
                             <a href="{{ route($borrowingRoutePrefix . 'show', $alert->id) }}">Phiếu #{{ $alert->id }}</a>
                             <span>{{ $alert->is_overdue ? 'Hạn '.$alert->due_at_label.', đã trễ '.$alert->overdue_duration.'.' : 'Hạn trả '.$alert->due_at_label.'.' }}</span>
                         </p>
-                        <a class="bp-return-btn" href="{{ route($borrowingRoutePrefix . 'return.create', $alert->id) }}">@include('partials.icon', ['name' => 'send'])<span>Yêu cầu trả</span></a>
+                        <a class="bp-return-btn" href="{{ route($borrowingRoutePrefix . 'return.create', $alert->id) }}">Yêu cầu trả</a>
                     </div>
                 @endforeach
             </section>
@@ -91,7 +87,7 @@
         <div class="bp-requests-head">
             <h2 id="my-requests-heading" class="bp-section-title">Phiếu của tôi</h2>
             @if($totalRequestCount > 0)
-                <a class="bp-view-all" href="{{ route($borrowingRoutePrefix . 'index') }}">@include('partials.icon', ['name' => 'files'])<span>Xem tất cả ({{ $totalRequestCount }})</span></a>
+                <a class="bp-view-all" href="{{ route($borrowingRoutePrefix . 'index') }}">Xem tất cả ({{ $totalRequestCount }})</a>
             @endif
         </div>
         @if($recentRequests->isEmpty())
@@ -112,7 +108,7 @@
                                 <span class="bp-req-due">Hạn trả {{ $borrowRequest->due_at_label }}</span>
                             </div>
                             @if($borrowRequest->can_request_return)
-                                <a class="bp-return-btn" href="{{ route($borrowingRoutePrefix . 'return.create', $borrowRequest->id) }}">@include('partials.icon', ['name' => 'send'])<span>Yêu cầu trả</span></a>
+                                <a class="bp-return-btn" href="{{ route($borrowingRoutePrefix . 'return.create', $borrowRequest->id) }}">Yêu cầu trả</a>
                             @endif
                         </div>
                     </article>
@@ -120,7 +116,7 @@
             </div>
         @endif
         <div class="bp-req-utility">
-            <a href="{{ route($maintenanceRoutePrefix . 'index') }}">@include('partials.icon', ['name' => 'exclamation-triangle'])<span>Báo hỏng thiết bị</span></a>
+            <a href="{{ route($maintenanceRoutePrefix . 'index') }}">Báo hỏng thiết bị</a>
         </div>
     </aside>
 </div>

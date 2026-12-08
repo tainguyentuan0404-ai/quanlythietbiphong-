@@ -7,7 +7,9 @@
         @endif
     </div>
     <div class="bp-equip-detail-top">
-        <div class="bp-equip-detail-media"><img src="{{ $equipment->image_url }}" alt="{{ $equipment->name }}"></div>
+        @if($equipment->image_url !== null)
+            <div class="bp-equip-detail-media"><img src="{{ $equipment->image_url }}" alt="{{ $equipment->name }}"></div>
+        @endif
         <dl class="bp-equip-detail-facts">
             <dt>Mã</dt><dd class="bp-equip-code">{{ $equipment->code }}</dd>
             <dt>Nhóm</dt><dd>{{ $equipment->category ?: 'Chưa phân nhóm' }}</dd>
@@ -31,6 +33,6 @@
         </ul>
     @endif
     <div class="bp-equip-detail-actions">
-        <a class="bp-select-btn" href="{{ route($borrowingRoutePrefix . 'create', ['equipment_type_id' => $equipment->id]) }}">@include('partials.icon', ['name' => 'arrow-right'])<span>Chọn mượn</span></a>
+        <a class="bp-select-btn" href="{{ route($borrowingRoutePrefix . 'create', ['equipment_type_id' => $equipment->id]) }}">Chọn mượn</a>
     </div>
 </div>

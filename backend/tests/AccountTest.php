@@ -344,7 +344,9 @@ class AccountTest extends TestCase
         $this->get('/muon-thiet-bi?q=TB-L997')
             ->assertOk()
             ->assertSee('MicroScanner2')
-            ->assertSee('/images/equipment/placeholder.svg', false)
+            ->assertDontSee('/images/equipment/placeholder.svg', false)
+            ->assertDontSee('bp-equip-media', false)
+            ->assertDontSee('bp-hero', false)
             ->assertDontSee('/images/equipment/tb-l001.png', false)
             ->assertDontSee('/images/equipment/tb-l002.png', false);
     }
@@ -440,7 +442,7 @@ class AccountTest extends TestCase
         self::assertCount(20, $first->viewData('rows')->items());
         $first->assertSee('Hiển thị 1–20 trong 23 tài khoản')
             ->assertSee('tab=student&amp;status=pending&amp;q=DHSV9512&amp;page=2', false)
-            ->assertSee('<span>Lọc</span>', false);
+            ->assertSee('>Lọc</button>', false);
         $second = $this->get('/accounts?tab=student&status=pending&q=DHSV9512&page=2')->assertOk();
         self::assertCount(3, $second->viewData('rows')->items());
     }

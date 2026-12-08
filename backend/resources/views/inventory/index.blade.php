@@ -5,11 +5,12 @@
     <h1>Kiểm kê thiết bị</h1>
 </div>
 
+<div class="stock-actions-grid">
 <section class="panel">
     <h2>Tra nhanh bằng mã loại / mã QR</h2>
     <form class="filters" method="get" action="/qr" data-qr-form>
         <label>Mã loại hoặc mã QR<input type="search" name="code" value="{{ old('code') }}" placeholder="Ví dụ: TB-L001" required></label>
-        <button class="primary">@include('partials.icon', ['name' => 'search'])<span>Tra cứu</span></button>
+        <button class="primary">Tra cứu</button>
         <button type="button" data-qr-open>@include('partials.icon', ['name' => 'qr-code-scan'])<span>Quét QR</span></button>
     </form>
     <div class="qr-box" data-qr-box hidden>
@@ -35,10 +36,11 @@
                 <option value="{{ $location->id }}" @selected(old('location_id') == $location->id)>{{ $location->room }} / {{ $location->name }}</option>
             @endforeach
         </select></label>
-        <button class="primary">@include('partials.icon', ['name' => 'plus-lg'])<span>Tạo đợt kiểm kê</span></button>
+        <button class="primary">Tạo đợt kiểm kê</button>
     </form>
 </section>
 @endif
+</div>
 
 <section class="panel">
     <h2>Danh sách đợt kiểm kê</h2>

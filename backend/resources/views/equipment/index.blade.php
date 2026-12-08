@@ -10,7 +10,7 @@
     @if($canManage)
         <div class="heading-actions">
             <a class="button" href="{{ route('equipment.qr.print', array_filter(['q' => request('q'), 'room' => request('room')])) }}">@include('partials.icon', ['name' => 'printer'])<span>In tem QR</span></a>
-            <a class="button primary" href="/equipment/create" data-open-equipment-modal="equipment-create-dialog">@include('partials.icon', ['name' => 'plus-lg'])<span>Thêm loại thiết bị</span></a>
+            <a class="button primary" href="/equipment/create" data-open-equipment-modal="equipment-create-dialog">Thêm loại thiết bị</a>
         </div>
     @endif
 </div>
@@ -31,8 +31,8 @@
             @foreach($rooms as $room)<option value="{{ $room->id }}" @selected(request('room') == $room->id)>{{ $room->name }}</option>@endforeach
         </select></label>
         <div class="filter-actions">
-            <button class="primary" type="submit">@include('partials.icon', ['name' => 'search'])<span>Lọc</span></button>
-            <a class="button" href="/equipment">@include('partials.icon', ['name' => 'arrow-counterclockwise'])<span>Đặt lại</span></a>
+            <button class="primary" type="submit">Lọc</button>
+            <a class="button" href="/equipment">Đặt lại</a>
         </div>
     </form>
     @include('equipment.stock', ['showType' => true])
@@ -66,7 +66,7 @@
                 ])
                 @error('token')<p class="field-error" role="alert">{{ $message }}</p>@enderror
                 <div class="equipment-modal-actions">
-                    <button class="primary" type="submit" data-equipment-modal-submit>@include('partials.icon', ['name' => 'check2-all'])<span>Lưu thiết bị</span></button>
+                    <button class="primary" type="submit" data-equipment-modal-submit>Lưu thiết bị</button>
                     <button type="button" class="button" data-close-equipment-modal>Hủy</button>
                 </div>
             </form>

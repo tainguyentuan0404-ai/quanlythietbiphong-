@@ -14,8 +14,8 @@
         <h1>Tài khoản của tôi</h1>
         @if($borrowStats !== null)
             <div class="heading-actions">
-                <a class="button" href="{{ route($borrowingRoutePrefix.'index') }}">@include('partials.icon', ['name' => 'files'])<span>Xem phiếu của tôi</span></a>
-                <a class="button primary" href="{{ route($borrowingRoutePrefix.'create') }}">@include('partials.icon', ['name' => 'plus-lg'])<span>Tạo phiếu mượn</span></a>
+                <a class="button" href="{{ route($borrowingRoutePrefix.'index') }}">Xem phiếu của tôi</a>
+                <a class="button primary" href="{{ route($borrowingRoutePrefix.'create') }}">Tạo phiếu mượn</a>
             </div>
         @endif
     </div>
@@ -47,14 +47,14 @@
         @if($borrowStats !== null)
             <section class="bp-profile-card bp-profile-activity" aria-labelledby="activity-heading">
                 <div class="bp-profile-card-head">
-                    <h2 id="activity-heading">@include('partials.icon', ['name' => 'clock-history'])<span>Hoạt động mượn trả của tôi</span></h2>
+                    <h2 id="activity-heading">Hoạt động mượn trả của tôi</h2>
                     <a href="{{ route($borrowingRoutePrefix.'index') }}"><span>Xem tất cả</span>@include('partials.icon', ['name' => 'arrow-right', 'size' => 14])</a>
                 </div>
-                <dl class="bp-profile-stats">
-                    <div @class(['is-warn' => $borrowStats['overdue'] > 0])><dt>Đang mượn</dt><dd>{{ $borrowStats['active'] }}</dd></div>
-                    <div><dt>Chờ duyệt / chờ nhận</dt><dd>{{ $borrowStats['pending'] }}</dd></div>
-                    <div><dt>Tổng phiếu đã tạo</dt><dd>{{ $borrowStats['total'] }}</dd></div>
-                </dl>
+                <div class="summary-strip is-odd-count" style="--kpi-cols: 3">
+                    <div @class(['summary-item', 'is-warn' => $borrowStats['overdue'] > 0, 'is-zero' => $borrowStats['active'] === 0])><strong>{{ $borrowStats['active'] }}</strong><span>Đang mượn</span></div>
+                    <div @class(['summary-item', 'is-zero' => $borrowStats['pending'] === 0])><strong>{{ $borrowStats['pending'] }}</strong><span>Chờ duyệt / chờ nhận</span></div>
+                    <div @class(['summary-item', 'is-zero' => $borrowStats['total'] === 0])><strong>{{ $borrowStats['total'] }}</strong><span>Tổng phiếu đã tạo</span></div>
+                </div>
                 @if($recentRequests->isEmpty())
                     <p class="bp-profile-empty">Bạn chưa có phiếu mượn nào.</p>
                 @else
@@ -73,12 +73,12 @@
                         @endforeach
                     </ul>
                 @endif
-                <a class="bp-profile-card-foot" href="{{ route($maintenanceRoutePrefix.'reports.create') }}">@include('partials.icon', ['name' => 'exclamation-triangle'])<span>Báo hỏng thiết bị</span></a>
+                <a class="bp-profile-card-foot" href="{{ route($maintenanceRoutePrefix.'reports.create') }}">Báo hỏng thiết bị</a>
             </section>
         @endif
 
         <section class="bp-profile-card bp-password-card" id="doi-mat-khau" data-password-panel aria-labelledby="password-heading">
-            <h2 id="password-heading">@include('partials.icon', ['name' => 'key'])<span>Đổi mật khẩu</span></h2>
+            <h2 id="password-heading">Đổi mật khẩu</h2>
             <form method="post" action="{{ route('account.password') }}" class="fields bp-password-form" data-single-submit>
                 @csrf
                 @foreach($passwordFields as $field)

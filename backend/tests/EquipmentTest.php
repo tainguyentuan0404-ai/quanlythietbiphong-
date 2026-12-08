@@ -993,7 +993,7 @@ class EquipmentTest extends TestCase
         $first = $this->actingAs($this->staff)->get('/equipment?q='.$tag)->assertOk();
         self::assertCount(20, $first->viewData('rows')->items());
         self::assertSame(['types' => 25, 'ready' => 50, 'loaned' => 0, 'maintenance' => 0], $first->viewData('summary'));
-        $first->assertSee('Hiển thị 1–20 trong 25 dòng tồn')->assertSee('q='.$tag.'&amp;page=2', false)->assertSee('<span>Lọc</span>', false);
+        $first->assertSee('Hiển thị 1–20 trong 25 dòng tồn')->assertSee('q='.$tag.'&amp;page=2', false)->assertSee('>Lọc</button>', false);
         $second = $this->get('/equipment?q='.$tag.'&page=2')->assertOk();
         self::assertCount(5, $second->viewData('rows')->items());
 
@@ -1010,5 +1010,22 @@ class EquipmentTest extends TestCase
             ->assertOk()
             ->assertSee('BIÊN BẢN KIỂM KÊ THIẾT BỊ')
             ->assertSee('Đợt #'.$sessionId);
+    }
+
+    public function test_detail_pages_put_back_button_in_heading_actions(): void
+    {
+        $code = 'TB-'.strtoupper((string) Str::ulid());
+        $typeId = DB::table('equipment_types')->insertGetId(['code' => $code, 'name' => 'Thiết bị quay lại', 'qr_code' => $code]);
+        $this->actingAs($this->staff)->get('/equipment/'.$typeId)->assertOk()
+            ->assertSee('<div class="heading-actions">
+        <a class="button" href="/equipment">Quay lại</a>', false)
+            ->assertDontSee('<p><a href="/equipment">Danh sách thiết bị</a></p>', false);
+
+        $sessionId = DB::table('inventory_sessions')->insertGetId(['location_id' => $this->location, 'created_by' => $this->staff->id, 'started_at' => now('UTC'), 'status' => 'draft']);
+        $this->get('/inventory-sessions/'.$sessionId)->assertOk()
+            ->assertSee('<a class="button" href="/inventory-sessions">Quay lại</a>', false)
+            ->assertSee('<div class="heading-title">', false)
+            ->assertSee('class="summary-strip" style="--kpi-cols: 4"', false);
+        $this->get('/inventory-sessions')->assertOk()->assertSee('<div class="stock-actions-grid">', false);
     }
 }

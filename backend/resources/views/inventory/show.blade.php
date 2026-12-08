@@ -15,11 +15,12 @@
 @endphp
 
 @include('partials.print-header', ['title' => 'BIÊN BẢN KIỂM KÊ THIẾT BỊ', 'code' => 'Đợt #' . $session->id])
-<p class="no-print"><a class="button" href="/inventory-sessions">@include('partials.icon', ['name' => 'arrow-left'])<span>Danh sách đợt kiểm kê</span></a></p>
-
 <div class="heading">
     <div>
-        <h1>Đợt kiểm kê #{{ $session->id }}</h1>
+        <div class="heading-title">
+            <h1>Đợt kiểm kê #{{ $session->id }}</h1>
+            <span class="tag {{ $session->status === 'closed' ? 'tag-closed' : 'tag-draft' }}">{{ $session->status === 'closed' ? 'Đã hoàn tất (chỉ xem)' : 'Đang kiểm kê' }}</span>
+        </div>
         <p class="meta-strip">
             <span class="meta-item">Vị trí: <strong>{{ $session->room }} / {{ $session->location }}</strong></span>
             <span class="meta-item">Người lập: <strong>{{ $session->creator ?? 'Hệ thống' }}</strong></span>
@@ -29,33 +30,19 @@
             @endif
         </p>
     </div>
-    <div class="heading-actions">
-        <span class="tag {{ $session->status === 'closed' ? 'tag-closed' : 'tag-draft' }}">
-            {{ $session->status === 'closed' ? 'Đã hoàn tất (chỉ xem)' : 'Đang kiểm kê' }}
-        </span>
+    <div class="heading-actions no-print">
+        <a class="button" href="/inventory-sessions">Quay lại</a>
         @if($session->status === 'closed')
             <button type="button" class="no-print" data-print-report>@include('partials.icon', ['name' => 'printer'])<span>In biên bản kiểm kê</span></button>
         @endif
     </div>
 </div>
 
-<div class="summary-grid" aria-label="Tóm tắt đối soát">
-    <div class="summary-card">
-        <div class="summary-value">{{ $totalItems }}</div>
-        <div class="summary-label">Tổng dòng</div>
-    </div>
-    <div class="summary-card">
-        <div class="summary-value">{{ $countedItems }}</div>
-        <div class="summary-label">Đã đếm</div>
-    </div>
-    <div class="summary-card">
-        <div class="summary-value">{{ $matchedItems }}</div>
-        <div class="summary-label">Khớp hồ sơ</div>
-    </div>
-    <div class="summary-card">
-        <div class="summary-value {{ $discrepancyItems > 0 ? 'is-warn' : '' }}">{{ $discrepancyItems }}</div>
-        <div class="summary-label">Chênh lệch</div>
-    </div>
+<div class="summary-strip" style="--kpi-cols: 4" aria-label="Tóm tắt đối soát">
+    <div @class(['summary-item', 'is-zero' => $totalItems === 0])><strong>{{ $totalItems }}</strong><span>Tổng dòng</span></div>
+    <div @class(['summary-item', 'is-zero' => $countedItems === 0])><strong>{{ $countedItems }}</strong><span>Đã đếm</span></div>
+    <div @class(['summary-item', 'is-zero' => $matchedItems === 0])><strong>{{ $matchedItems }}</strong><span>Khớp hồ sơ</span></div>
+    <div @class(['summary-item', 'is-warn' => $discrepancyItems > 0, 'is-zero' => $discrepancyItems === 0])><strong>{{ $discrepancyItems }}</strong><span>Chênh lệch</span></div>
 </div>
 
 <section class="panel no-print">
@@ -63,7 +50,7 @@
     <form class="filters" method="get" action="/qr" data-qr-form>
         <input type="hidden" name="session_id" value="{{ $session->id }}">
         <label>Mã loại hoặc mã QR<input type="search" name="code" placeholder="Nhập hoặc quét mã loại" required></label>
-        <button class="primary">@include('partials.icon', ['name' => 'search'])<span>Định vị dòng</span></button>
+        <button class="primary">Định vị dòng</button>
         <button type="button" data-qr-open>@include('partials.icon', ['name' => 'qr-code-scan'])<span>Quét QR</span></button>
         @if($highlight)<a href="/inventory-sessions/{{ $session->id }}">Bỏ đánh dấu</a>@endif
     </form>
@@ -107,7 +94,7 @@
         @if($canEdit)
             <form method="post" action="/inventory-sessions/{{ $session->id }}/close">
                 @csrf
-                <button class="primary">@include('partials.icon', ['name' => 'clipboard-check'])<span>Hoàn tất đợt kiểm kê</span></button>
+                <button class="primary">Hoàn tất đợt kiểm kê</button>
             </form>
         @endif
     </div>
