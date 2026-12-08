@@ -22,7 +22,7 @@ class MaintenanceController
         $query = $this->lossCaseQuery()->orderByRaw("CASE WHEN lc.status = 'open' THEN 0 ELSE 1 END")
             ->orderByDesc('lc.id');
         if (!empty($filters['q'])) {
-            $keyword = '%'.$filters['q'].'%';
+            $keyword = '%'.ltrim(trim($filters['q']), '#').'%';
             $query->where(function ($search) use ($keyword) {
                 $search->whereLike('e.code', $keyword)
                     ->orWhereLike('e.name', $keyword)
@@ -532,7 +532,7 @@ class MaintenanceController
         ]);
         $query = $this->maintenanceJobQuery();
         if (!empty($filters['q'])) {
-            $keyword = '%'.$filters['q'].'%';
+            $keyword = '%'.ltrim(trim($filters['q']), '#').'%';
             $query->where(function ($search) use ($keyword) {
                 $search->whereLike('e.code', $keyword)
                     ->orWhereLike('e.name', $keyword)
@@ -1350,7 +1350,7 @@ class MaintenanceController
                 ->orderByDesc('dr.id');
 
         if (!empty($filters['q'])) {
-                $keyword = '%'.$filters['q'].'%';
+                $keyword = '%'.ltrim(trim($filters['q']), '#').'%';
                 $query->where(function ($search) use ($keyword) {
                     $search->whereLike('e.code', $keyword)
                         ->orWhereLike('e.name', $keyword)

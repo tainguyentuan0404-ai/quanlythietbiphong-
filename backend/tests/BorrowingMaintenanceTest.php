@@ -3603,4 +3603,26 @@ class BorrowingMaintenanceTest extends TestCase
         self::assertNotEmpty($rows);
         self::assertSame(['Đang xử lý'], array_values(array_unique(array_column($rows, $statusIndex))));
     }
+
+    public function test_maintenance_and_history_search_accept_hash_ids(): void
+    {
+        $lossCaseId = $this->createConfirmedMissingReturn(1)['loss_case_id'];
+        $lossRequestId = (int) DB::table('loss_cases as lc')
+            ->join('return_items as ri', 'ri.id', '=', 'lc.return_item_id')
+            ->join('return_records as rr', 'rr.id', '=', 'ri.return_record_id')
+            ->join('handovers as h', 'h.id', '=', 'rr.handover_id')
+            ->where('lc.id', $lossCaseId)
+            ->value('h.request_id');
+        $jobId = $this->createMaintenanceJobForProgress(2, $this->staff->id);
+        $reportId = (int) DB::table('maintenance_jobs')->where('id', $jobId)->value('damage_report_id');
+
+        $this->actingAs($this->staff)->get(route('maintenance.index', ['q' => '#'.$reportId]))->assertOk()
+            ->assertViewHas('reports', fn ($rows) => in_array($reportId, collect($rows->items())->pluck('id')->map(fn ($id) => (int) $id)->all(), true));
+        $this->get(route('maintenance.jobs.index', ['q' => '#'.$jobId]))->assertOk()
+            ->assertViewHas('jobs', fn ($rows) => in_array($jobId, collect($rows->items())->pluck('id')->map(fn ($id) => (int) $id)->all(), true));
+        $this->get(route('maintenance.loss-cases.index', ['q' => '#'.$lossCaseId]))->assertOk()
+            ->assertViewHas('lossCases', fn ($rows) => in_array($lossCaseId, collect($rows->items())->pluck('id')->map(fn ($id) => (int) $id)->all(), true));
+        $this->get(route('history.index', ['q' => '#'.$lossRequestId]))->assertOk()
+            ->assertViewHas('events', fn ($events) => in_array($lossRequestId, collect($events->items())->pluck('request_id')->map(fn ($id) => (int) $id)->all(), true));
+    }
 }
