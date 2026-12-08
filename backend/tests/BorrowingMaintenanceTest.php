@@ -3596,10 +3596,9 @@ class BorrowingMaintenanceTest extends TestCase
         $this->get(route('history.index'))->assertOk()
             ->assertViewHas('statuses', fn ($statuses) => !$statuses->contains('loss_open') && $statuses->contains('in_progress'));
         $csv = $this->get(route('history.export', ['status' => 'in_progress']))->assertOk()->streamedContent();
-        $rows = array_map('str_getcsv', array_slice(array_filter(explode("
-", trim(preg_replace('/^ï»¿/', '', $csv)))), 1));
-        $statusIndex = array_search('Trạng thái', str_getcsv(explode("
-", preg_replace('/^ï»¿/', '', $csv))[0]), true);
+        $lines = preg_split('/\r?\n/', trim(preg_replace('/^\xEF\xBB\xBF/', '', $csv)));
+        $statusIndex = array_search('Trạng thái', str_getcsv($lines[0]), true);
+        $rows = array_map('str_getcsv', array_slice($lines, 1));
         self::assertNotFalse($statusIndex);
         self::assertNotEmpty($rows);
         self::assertSame(['Đang xử lý'], array_values(array_unique(array_column($rows, $statusIndex))));
