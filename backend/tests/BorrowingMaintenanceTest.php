@@ -3226,7 +3226,7 @@ class BorrowingMaintenanceTest extends TestCase
         $this->get(route('borrower.home'))
             ->assertOk()
             ->assertSee('bp-due-alerts', false)
-            ->assertSeeInOrder(['Quá hạn trả', 'Phiếu #'.sprintf('%03d', $lateId), 'Sắp đến hạn trả', 'Phiếu #'.sprintf('%03d', $soonId)])
+            ->assertSeeInOrder(['Quá hạn trả', '>Phiếu #'.$lateId.'<', 'Sắp đến hạn trả', '>Phiếu #'.$soonId.'<'], false)
             ->assertViewHas('dueAlerts', fn ($alerts) => collect($alerts)->pluck('id')->sort()->values()->all() === collect([$soonId, $lateId])->sort()->values()->all());
     }
 
