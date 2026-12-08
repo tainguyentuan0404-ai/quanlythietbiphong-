@@ -593,8 +593,8 @@ a.summary-item:hover { border-color: #93b4e0; box-shadow: 0 4px 14px rgba(16, 35
     .table-cards td[data-label]::before { content: attr(data-label); display: block; color: var(--muted); font-size: var(--fs-xs); }
 }
 @media (min-width: 641px) {
-    .history-list-table th:nth-child(1) { width: 18%; }
-    .history-list-table th:nth-child(2) { width: 26%; }
-    .history-list-table th:nth-child(3) { width: 20%; }
+    .history-list-table th:nth-child(1) { width: 20%; }
+    .history-list-table th:nth-child(2) { width: 22%; }
+    .history-list-table th:nth-child(3) { width: 22%; }
     .history-list-table th:nth-child(4) { width: 14%; }
 }
