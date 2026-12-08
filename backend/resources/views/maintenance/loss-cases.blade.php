@@ -3,18 +3,12 @@
 @section('content')
 <div class="heading">
     <h1>Theo dõi thiết bị thất lạc</h1>
-    <a class="button" href="{{ route('maintenance.index') }}">@include('partials.icon', ['name' => 'arrow-left'])<span>Quay lại bảo trì</span></a>
+    <a class="button" href="{{ route('maintenance.index') }}">Quay lại bảo trì</a>
 </div>
 
-<div class="summary-grid" aria-label="Thống kê hồ sơ thất lạc">
-    <div class="summary-card">
-        <div class="summary-value">{{ $totalCount }}</div>
-        <div class="summary-label">Tổng hồ sơ</div>
-    </div>
-    <div class="summary-card">
-        <div class="summary-value">{{ $openCount }}</div>
-        <div class="summary-label">Đang xử lý</div>
-    </div>
+<div class="summary-strip" style="--kpi-cols: 2" aria-label="Thống kê hồ sơ thất lạc">
+    <div class="summary-item"><strong>{{ $totalCount }}</strong><span>Tổng hồ sơ</span></div>
+    <div class="summary-item"><strong>{{ $openCount }}</strong><span>Đang xử lý</span></div>
 </div>
 
 <section class="panel">
@@ -30,8 +24,8 @@
             </select>
         </label>
         <div class="filter-actions">
-            <button class="primary" type="submit">@include('partials.icon', ['name' => 'search'])<span>Lọc</span></button>
-            <a class="button" href="{{ route('maintenance.loss-cases.index') }}">@include('partials.icon', ['name' => 'arrow-counterclockwise'])<span>Đặt lại</span></a>
+            <button class="primary" type="submit">Lọc</button>
+            <a class="button" href="{{ route('maintenance.loss-cases.index') }}">Đặt lại</a>
         </div>
     </form>
 
@@ -58,7 +52,7 @@
                         <td>
                             <span class="metric-inline"><span class="metric-pair">Thu hồi <strong>{{ $case->recovered_quantity }}</strong></span><span class="metric-pair">Ghi giảm <strong>{{ $case->written_off_quantity }}</strong></span><span class="metric-pair">Còn <strong>{{ $case->quantity - $case->recovered_quantity - $case->written_off_quantity }}</strong></span></span>
                         </td>
-                        <td><span class="tag status-tag">{{ $case->status === 'closed' ? 'Đã xử lý' : 'Đang xử lý' }}</span></td>
+                        <td><span @class(['tag', 'status-tag', 'tag-pending' => $case->status !== 'closed'])>{{ $case->status === 'closed' ? 'Đã xử lý' : 'Đang xử lý' }}</span></td>
                         <td><a class="button" href="{{ route('maintenance.loss-cases.show', $case->id) }}">{{ $case->status === 'closed' ? 'Xem hồ sơ' : 'Xử lý hồ sơ' }}</a></td>
                     </tr>
                 @empty

@@ -5,11 +5,13 @@
     $stockState = fn ($condition, $use) => (['good' => 'Tốt', 'damaged' => 'Hỏng', 'unknown' => 'Chưa rõ'][$condition] ?? 'Không rõ').', '.(['ready' => 'sẵn sàng', 'blocked' => 'chờ xử lý', 'maintenance' => 'đang bảo trì', 'retired' => 'thanh lý'][$use] ?? 'không rõ');
 @endphp
 <div class="heading">
-    <div>
+    <div class="heading-title">
         <h1>Hồ sơ thất lạc #{{ $lossCase->id }}</h1>
-        <span class="tag status-tag">{{ $lossCase->status === 'closed' ? 'Đã xử lý' : 'Đang xử lý' }}</span>
+        <span @class(['tag', 'status-tag', 'tag-pending' => $lossCase->status !== 'closed'])>{{ $lossCase->status === 'closed' ? 'Đã xử lý' : 'Đang xử lý' }}</span>
     </div>
-    <a class="button" href="{{ route('maintenance.loss-cases.index') }}">@include('partials.icon', ['name' => 'arrow-left'])<span>Quay lại danh sách</span></a>
+    <div class="heading-actions">
+        <a class="button" href="{{ route('maintenance.loss-cases.index') }}">Quay lại danh sách</a>
+    </div>
 </div>
 
 <section class="panel">
@@ -36,7 +38,7 @@
         @foreach($damageReports as $report)
             <article class="activity-entry">
                 <div class="activity-heading">
-                    <span class="meta-strip"><strong>Báo cáo #{{ $report->id }}</strong><span>{{ $report->quantity }} chiếc</span><span class="tag status-tag">{{ ['open' => 'Chờ tiếp nhận', 'in_progress' => 'Đang xử lý', 'closed' => 'Đã xử lý'][$report->status] ?? $report->status }}</span></span>
+                    <span class="meta-strip"><strong>Báo cáo #{{ $report->id }}</strong><span>{{ $report->quantity }} chiếc</span><span @class(['tag', 'status-tag', 'tag-pending' => in_array($report->status, ['open', 'in_progress'], true)])>{{ ['open' => 'Chờ tiếp nhận', 'in_progress' => 'Đang xử lý', 'closed' => 'Đã xử lý'][$report->status] ?? $report->status }}</span></span>
                     <span class="activity-meta"><span>{{ $report->reporter_name }}</span><span>{{ \Illuminate\Support\Carbon::parse($report->reported_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</span></span>
                 </div>
                 <p>{{ $report->description }}</p>
@@ -110,7 +112,7 @@
             <textarea id="damage-description" name="damage_description" maxlength="2000">{{ old('damage_description') }}</textarea>
             @error('damage_description')<span class="field-error" role="alert">{{ $message }}</span>@enderror
         </label>
-        <button class="primary" type="submit">@include('partials.icon', ['name' => 'check2-all'])<span>Lưu tiến độ hồ sơ</span></button>
+        <button class="primary" type="submit">Lưu tiến độ hồ sơ</button>
     </form>
 @endif
 

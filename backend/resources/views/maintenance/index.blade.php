@@ -10,37 +10,22 @@
     <h1>Báo hỏng &amp; Bảo trì</h1>
     <div class="heading-actions">
         @if($canManage)
-            <a class="button" href="{{ route('maintenance.jobs.index') }}">@include('partials.icon', ['name' => 'wrench-adjustable'])<span>Lịch công việc bảo trì</span></a>
-            <a class="button" href="{{ route('maintenance.loss-cases.index') }}">@include('partials.icon', ['name' => 'exclamation-triangle'])<span>Theo dõi thiết bị thất lạc</span></a>
+            <a class="button" href="{{ route('maintenance.jobs.index') }}">Lịch công việc bảo trì</a>
+            <a class="button" href="{{ route('maintenance.loss-cases.index') }}">Theo dõi thiết bị thất lạc</a>
         @endif
-        <a class="button primary" href="{{ route($maintenanceRoutePrefix . 'reports.create') }}">@include('partials.icon', ['name' => 'exclamation-triangle'])<span>Báo hỏng thiết bị</span></a>
+        <a class="button primary" href="{{ route($maintenanceRoutePrefix . 'reports.create') }}">Báo hỏng thiết bị</a>
     </div>
 </div>
 
-<div class="summary-grid" aria-label="Thống kê báo hỏng và bảo trì">
-    <div class="summary-card">
-        <div class="summary-value">{{ $reportCount }}</div>
-        <div class="summary-label">Tổng báo cáo sự cố</div>
-    </div>
-    <div class="summary-card">
-        <div class="summary-value">{{ $awaitingAcceptanceCount }}</div>
-        <div class="summary-label">Công việc chưa nghiệm thu</div>
-    </div>
-    <div class="summary-card">
-        <div class="summary-value">{{ $acceptedThisMonthCount }}</div>
-        <div class="summary-label">Công việc nghiệm thu trong tháng</div>
-    </div>
-    <div class="summary-card">
-        <div class="summary-value">{{ $retiredQuantity }}</div>
-        <div class="summary-label">Số lượng ghi nhận thanh lý</div>
-    </div>
+<div class="summary-strip" style="--kpi-cols: 4" aria-label="Thống kê báo hỏng và bảo trì">
+    <div class="summary-item"><strong>{{ $reportCount }}</strong><span>Tổng báo cáo</span></div>
+    <div class="summary-item"><strong>{{ $awaitingAcceptanceCount }}</strong><span>Chưa nghiệm thu</span></div>
+    <div class="summary-item"><strong>{{ $acceptedThisMonthCount }}</strong><span>Nghiệm thu tháng</span></div>
+    <div class="summary-item"><strong>{{ $retiredQuantity }}</strong><span>Thanh lý</span></div>
 </div>
 
 <section class="panel">
-    <div class="heading">
-        <h2>Danh sách báo hỏng &amp; công việc bảo trì</h2>
-        <span class="muted">{{ $jobCount }} công việc bảo trì</span>
-    </div>
+    <p class="muted">{{ $jobCount }} công việc bảo trì</p>
     <form class="filters" method="get" action="{{ route($maintenanceRoutePrefix . 'index') }}">
         <label>Tìm kiếm
             <input type="search" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Mã, tên thiết bị, người báo, mô tả">
@@ -54,8 +39,8 @@
             </select>
         </label>
         <div class="filter-actions">
-            <button class="primary" type="submit">@include('partials.icon', ['name' => 'search'])<span>Lọc</span></button>
-            <a class="button" href="{{ route($maintenanceRoutePrefix . 'index') }}">@include('partials.icon', ['name' => 'arrow-counterclockwise'])<span>Đặt lại</span></a>
+            <button class="primary" type="submit">Lọc</button>
+            <a class="button" href="{{ route($maintenanceRoutePrefix . 'index') }}">Đặt lại</a>
         </div>
     </form>
 
@@ -106,7 +91,7 @@
                                 Không có thông tin vị trí
                             @endif
                         </td>
-                        <td><span class="tag status-tag {{ in_array($report->status, ['open', 'in_progress'], true) ? 'tag-warn' : 'tag-ok' }}">{{ ['open' => 'Chờ tiếp nhận', 'in_progress' => 'Đang xử lý', 'closed' => 'Đã xử lý'][$report->status] ?? $report->status }}</span></td>
+                        <td><span @class(['tag', 'status-tag', 'tag-pending' => in_array($report->status, ['open', 'in_progress'], true)])>{{ ['open' => 'Chờ tiếp nhận', 'in_progress' => 'Đang xử lý', 'closed' => 'Đã xử lý'][$report->status] ?? $report->status }}</span></td>
                         <td>
                             @if($report->maintenance_job_id)
                                 @if($canManage)

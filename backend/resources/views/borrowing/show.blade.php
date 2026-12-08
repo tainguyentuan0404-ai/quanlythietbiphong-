@@ -8,25 +8,25 @@
 @section('content')
 @include('partials.print-header', ['title' => 'PHIẾU MƯỢN TRẢ THIẾT BỊ', 'code' => 'Phiếu #' . $borrowRequest->id])
 <div class="heading">
-    <div>
+    <div class="heading-title">
         <h1>Chi tiết phiếu mượn #{{ $borrowRequest->id }}</h1>
-        <span class="tag status-tag {{ $borrowRequest->is_overdue ? 'tag-warn' : '' }}">{{ $borrowRequest->status_label }}</span>
+        <span @class(['tag', 'status-tag', 'tag-warn' => $borrowRequest->is_overdue, 'tag-pending' => !$borrowRequest->is_overdue && ($borrowRequest->status === 'submitted' || $borrowRequest->return_requested_on_time)])>{{ $borrowRequest->status_label }}</span>
     </div>
     <div class="heading-actions no-print">
         @if($canEditRequest)
-            <a class="button" href="{{ route($borrowingRoutePrefix . 'edit', $borrowRequest->id) }}">@include('partials.icon', ['name' => 'pencil-square'])<span>Sửa phiếu</span></a>
+            <a class="button" href="{{ route($borrowingRoutePrefix . 'edit', $borrowRequest->id) }}">Sửa phiếu</a>
         @endif
         @if($canRepeatRequest)
-            <a class="button" href="{{ route($borrowingRoutePrefix . 'create', ['from_request_id' => $borrowRequest->id]) }}">@include('partials.icon', ['name' => 'arrow-repeat'])<span>Mượn lại từ phiếu này</span></a>
+            <a class="button" href="{{ route($borrowingRoutePrefix . 'create', ['from_request_id' => $borrowRequest->id]) }}">Mượn lại từ phiếu này</a>
         @endif
         <button type="button" data-print-report>@include('partials.icon', ['name' => 'printer'])<span>In phiếu</span></button>
-        <a class="button" href="{{ route($borrowingRoutePrefix . 'index') }}">@include('partials.icon', ['name' => 'arrow-left'])<span>Quay lại danh sách</span></a>
+        <a class="button" href="{{ route($borrowingRoutePrefix . 'index') }}">Quay lại danh sách</a>
     </div>
 </div>
 @if($borrowRequest->is_overdue)
     <p class="meta-strip"><span class="tag tag-warn">Đã quá hạn {{ $borrowRequest->overdue_duration }}</span><span>Chưa có xác nhận trả.</span></p>
 @elseif($borrowRequest->return_requested_on_time)
-    <p class="meta-strip"><span class="tag tag-ok">Yêu cầu trả đã gửi đúng hạn</span><span>Đang chờ nhân viên tiếp nhận, chưa tính quá hạn.</span></p>
+    <p class="meta-strip"><span class="tag tag-pending">Yêu cầu trả đã gửi đúng hạn</span><span>Đang chờ nhân viên tiếp nhận, chưa tính quá hạn.</span></p>
 @endif
 
 @php
@@ -40,30 +40,30 @@
             @if($canRequestReturn || $canReportBorrowingDamage || $canConfirmReturn || $canHandover || $canReview)
                 <div class="request-action-primary">
                     @if($canRequestReturn)
-                        <a class="button primary" href="{{ route($borrowingRoutePrefix . 'return.create', $borrowRequest->id) }}">@include('partials.icon', ['name' => 'send'])<span>Yêu cầu trả thiết bị</span></a>
+                        <a class="button primary" href="{{ route($borrowingRoutePrefix . 'return.create', $borrowRequest->id) }}">Yêu cầu trả thiết bị</a>
                     @endif
                     @if($canReportBorrowingDamage)
-                        <a class="button" href="{{ route($maintenanceRoutePrefix . 'reports.create') }}">@include('partials.icon', ['name' => 'exclamation-triangle'])<span>Báo hỏng thiết bị</span></a>
+                        <a class="button" href="{{ route($maintenanceRoutePrefix . 'reports.create') }}">Báo hỏng thiết bị</a>
                     @endif
                     @if($canConfirmReturn)
-                        <a class="button primary" href="{{ route('borrowing.return.receive.create', $borrowRequest->id) }}">@include('partials.icon', ['name' => 'check2-all'])<span>Tiếp nhận và xác nhận trả</span></a>
+                        <a class="button primary" href="{{ route('borrowing.return.receive.create', $borrowRequest->id) }}">Tiếp nhận và xác nhận trả</a>
                     @endif
                     @if($canHandover)
-                        <a class="button primary" href="{{ route('borrowing.handover.create', $borrowRequest->id) }}">@include('partials.icon', ['name' => 'check2-all'])<span>Xác nhận bàn giao</span></a>
+                        <a class="button primary" href="{{ route('borrowing.handover.create', $borrowRequest->id) }}">Xác nhận bàn giao</a>
                     @endif
                     @if($canReview)
                         <form class="inline-action-form" method="post" action="{{ route('borrowing.approve', $borrowRequest->id) }}" onsubmit="return confirm('Bạn có chắc muốn duyệt phiếu này?')">
                             @csrf
-                            <button class="primary" type="submit">@include('partials.icon', ['name' => 'clipboard-check'])<span>Duyệt phiếu</span></button>
+                            <button class="primary" type="submit">Duyệt phiếu</button>
                         </form>
-                        <button type="button" class="button-reject-trigger" data-reject-toggle aria-expanded="{{ $rejectPanelOpen ? 'true' : 'false' }}" aria-controls="reject-request-panel">@include('partials.icon', ['name' => 'slash-circle-fill'])<span>Từ chối…</span></button>
+                        <button type="button" class="button-reject-trigger" data-reject-toggle aria-expanded="{{ $rejectPanelOpen ? 'true' : 'false' }}" aria-controls="reject-request-panel">Từ chối…</button>
                     @endif
                 </div>
             @endif
             @if($canCancel)
                 <form class="inline-action-form" method="post" action="{{ route($borrowingRoutePrefix . 'cancel', $borrowRequest->id) }}" onsubmit="return confirm('Bạn có chắc muốn hủy phiếu này?')">
                     @csrf
-                    <button class="button-cancel" type="submit">@include('partials.icon', ['name' => 'x-circle-fill'])<span>Hủy phiếu</span></button>
+                    <button class="button-cancel" type="submit">Hủy phiếu</button>
                 </form>
             @endif
         </div>
@@ -77,7 +77,7 @@
                         <p id="rejection-reason-error" class="field-error" role="alert" data-reject-error @if(!$errors->has('rejection_reason')) hidden @endif>{{ $errors->first('rejection_reason') }}</p>
                     </div>
                     <div class="reject-form-actions">
-                        <button class="button-danger" type="submit">@include('partials.icon', ['name' => 'slash-circle-fill'])<span>Xác nhận từ chối</span></button>
+                        <button class="button-danger" type="submit">Xác nhận từ chối</button>
                         <button type="button" data-reject-close>Đóng</button>
                     </div>
                 </form>
@@ -87,7 +87,8 @@
 @endif
 
 <section class="panel">
-    <h2>Thông tin phiếu mượn</h2>
+    <h2>Thông tin phiếu</h2>
+    <div class="detail-section">
     <div class="detail-grid">
         <div><span class="detail-label">Mã phiếu</span><strong>#{{ $borrowRequest->id }}</strong></div>
         <div><span class="detail-label">Ngày đăng ký</span><strong>{{ \Illuminate\Support\Carbon::parse($borrowRequest->submitted_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</strong></div>
@@ -98,18 +99,16 @@
         <div><span class="detail-label">Mục đích sử dụng</span><strong>{{ ['teaching' => 'Dạy học', 'practice' => 'Thực hành'][$borrowRequest->purpose] ?? $borrowRequest->purpose }}</strong></div>
         <div><span class="detail-label">Xác nhận mục đích lúc</span><strong>{{ \Illuminate\Support\Carbon::parse($borrowRequest->purpose_confirmed_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</strong></div>
     </div>
-</section>
-
-<section class="panel">
-    <h2>Người mượn</h2>
+    </div>
+    <div class="detail-section">
+    <h3>Người mượn</h3>
     <div class="detail-grid">
         <div><span class="detail-label">Họ tên</span><strong @class(['borrower-name-staff' => ($borrowRequest->borrower_role_code ?? null) === 'staff'])>{{ $borrowRequest->borrower_name }}</strong></div>
         <div><span class="detail-label">Tài khoản</span><strong>{{ $borrowRequest->borrower_login }}</strong></div>
     </div>
-</section>
-
-<section class="panel">
-    <h2>Xét duyệt</h2>
+    </div>
+    <div class="detail-section">
+    <h3>Xét duyệt</h3>
     <div class="detail-grid">
         <div><span class="detail-label">Người xét duyệt</span><strong>{{ $borrowRequest->reviewer_name ?? 'Chưa xét duyệt' }}</strong></div>
         <div><span class="detail-label">Thời gian xét duyệt</span>
@@ -125,6 +124,7 @@
     @if($borrowRequest->rejection_reason)
         <p class="detail-reason"><strong>Lý do từ chối:</strong> {{ $borrowRequest->rejection_reason }}</p>
     @endif
+    </div>
 </section>
 
 <section class="panel">
@@ -220,7 +220,7 @@
                             </td>
                             <td>
                                 @forelse($item->damage_reports as $report)
-                                    <div class="meta-strip"><strong>#{{ $report->id }}</strong><span>{{ $report->quantity }} chiếc</span><span class="tag status-tag">{{ ['open' => 'Chờ tiếp nhận', 'in_progress' => 'Đang xử lý', 'closed' => 'Đã xử lý'][$report->status] ?? $report->status }}</span></div>
+                                    <div class="meta-strip"><strong>#{{ $report->id }}</strong><span>{{ $report->quantity }} chiếc</span><span @class(['tag', 'status-tag', 'tag-pending' => in_array($report->status, ['open', 'in_progress'], true)])>{{ ['open' => 'Chờ tiếp nhận', 'in_progress' => 'Đang xử lý', 'closed' => 'Đã xử lý'][$report->status] ?? $report->status }}</span></div>
                                     <div class="activity-meta"><span>Người báo: {{ $report->reporter_name }}</span><span>{{ \Illuminate\Support\Carbon::parse($report->reported_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</span></div>
                                     <small>{{ $report->description }}</small>
                                 @empty
@@ -264,7 +264,7 @@
 </div>
 
 <section class="panel no-print">
-    <h2 class="section-heading-with-icon">@include('partials.icon', ['name' => 'clock-history', 'size' => 18])<span>Lịch sử xử lý</span></h2>
+    <h2>Lịch sử xử lý</h2>
     @forelse($activityLogs as $activity)
         <article class="activity-entry">
             <div class="activity-heading">

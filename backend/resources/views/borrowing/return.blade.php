@@ -7,7 +7,7 @@
 @section('content')
 <div class="heading">
     <h1>Yêu cầu trả phiếu #{{ $borrowRequest->id }}</h1>
-    <a class="button" href="{{ route($borrowingRoutePrefix . 'show', $borrowRequest->id) }}">@include('partials.icon', ['name' => 'arrow-left'])<span>Quay lại phiếu</span></a>
+    <a class="button" href="{{ route($borrowingRoutePrefix . 'show', $borrowRequest->id) }}">Quay lại phiếu</a>
 </div>
 
 <section class="panel">
@@ -48,6 +48,6 @@
         <input type="checkbox" name="confirm_return" value="1" @checked(old('confirm_return')) required>
         <span>Tôi xác nhận đang yêu cầu tiếp nhận trả các thiết bị đã nhận.</span>
     </label>
-    <button class="primary return-submit-button" type="submit">@include('partials.icon', ['name' => 'send'])<span>Gửi yêu cầu trả</span></button>
+    <button class="primary return-submit-button" type="submit">Gửi yêu cầu trả</button>
 </form>
 @endsection

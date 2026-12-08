@@ -10,9 +10,9 @@
     <h1>{{ $canViewAll ? 'Mượn trả thiết bị' : 'Phiếu của tôi' }}</h1>
     <div class="heading-actions">
         @unless($canViewAll)
-            <a class="button" href="{{ route($maintenanceRoutePrefix . 'index') }}">@include('partials.icon', ['name' => 'exclamation-triangle'])<span>Báo hỏng thiết bị</span></a>
+            <a class="button" href="{{ route($maintenanceRoutePrefix . 'index') }}">Báo hỏng thiết bị</a>
         @endunless
-        <a class="button primary" href="{{ route($borrowingRoutePrefix . 'create') }}">@include('partials.icon', ['name' => 'journal-plus'])<span>Tạo phiếu mượn</span></a>
+        <a class="button primary" href="{{ route($borrowingRoutePrefix . 'create') }}">Tạo phiếu mượn</a>
     </div>
 </div>
 
@@ -26,9 +26,6 @@
 </div>
 
 <section class="panel">
-    <div class="heading">
-        <h2>Danh sách phiếu mượn thiết bị</h2>
-    </div>
     <form class="filters" method="get" action="{{ route($borrowingRoutePrefix . 'index') }}">
         <label>Tìm kiếm
             <input type="search" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Mã phiếu, người mượn, thiết bị">
@@ -56,8 +53,8 @@
             <input type="date" name="to" value="{{ $filters['to'] ?? '' }}">
         </label>
         <div class="filter-actions">
-            <button class="primary" type="submit">@include('partials.icon', ['name' => 'search'])<span>Lọc</span></button>
-            <a class="button" href="{{ route($borrowingRoutePrefix . 'index') }}">@include('partials.icon', ['name' => 'arrow-counterclockwise'])<span>Đặt lại</span></a>
+            <button class="primary" type="submit">Lọc</button>
+            <a class="button" href="{{ route($borrowingRoutePrefix . 'index') }}">Đặt lại</a>
         </div>
     </form>
 
@@ -65,20 +62,20 @@
         <table class="borrowing-list-table">
             <thead>
                 <tr>
-                    <th>Mã phiếu</th>
+                    <th class="col-nowrap">Mã phiếu</th>
                     @if($canViewAll)<th>Người mượn</th>@endif
                     <th>Thiết bị</th>
                     <th>Thời gian nhận</th>
                     <th>Hạn trả</th>
-                    <th>Mục đích</th>
-                    <th>Trạng thái</th>
+                    <th class="col-nowrap">Mục đích</th>
+                    <th class="col-nowrap">Trạng thái</th>
                     <th>Thông tin bàn giao / nhận trả</th>
                 </tr>
             </thead>
             <tbody>
                 @forelse($requests as $borrowRequest)
                     <tr>
-                        <td><a class="code" href="{{ route($borrowingRoutePrefix . 'show', $borrowRequest->id) }}">#{{ $borrowRequest->id }}</a></td>
+                        <td class="col-nowrap"><a class="code" href="{{ route($borrowingRoutePrefix . 'show', $borrowRequest->id) }}">#{{ $borrowRequest->id }}</a></td>
                         @if($canViewAll)
                             <td @class(['borrower-name-staff' => ($borrowRequest->borrower_role_code ?? null) === 'staff'])>{{ $borrowRequest->borrower_name }}</td>
                         @endif
@@ -103,11 +100,11 @@
                             @if($borrowRequest->is_overdue)
                                 <small><span class="tag tag-warn">Quá hạn {{ $borrowRequest->overdue_duration }}</span></small>
                             @elseif($borrowRequest->return_requested_on_time)
-                                <small><span class="tag tag-ok">Đã yêu cầu đúng hạn (chờ tiếp nhận)</span></small>
+                                <small><span class="tag tag-pending">Đã yêu cầu đúng hạn (chờ tiếp nhận)</span></small>
                             @endif
                         </td>
-                        <td>{{ ['teaching' => 'Dạy học', 'practice' => 'Thực hành'][$borrowRequest->purpose] ?? $borrowRequest->purpose }}</td>
-                        <td><span class="tag status-tag {{ $borrowRequest->is_overdue ? 'tag-warn' : '' }}">{{ $borrowRequest->status_label }}</span></td>
+                        <td class="col-nowrap">{{ ['teaching' => 'Dạy học', 'practice' => 'Thực hành'][$borrowRequest->purpose] ?? $borrowRequest->purpose }}</td>
+                        <td class="col-nowrap"><span @class(['tag', 'status-tag', 'tag-warn' => $borrowRequest->is_overdue, 'tag-pending' => !$borrowRequest->is_overdue && ($borrowRequest->status === 'submitted' || $borrowRequest->return_status === 'requested')])>{{ $borrowRequest->status_label }}</span></td>
                         <td>
                             @if($borrowRequest->handed_at)
                                 Giao: {{ $borrowRequest->handed_by_name ?? '—' }}<br>
@@ -184,7 +181,7 @@
                             </td>
                             <td>{{ \Illuminate\Support\Carbon::parse($returnRequest->due_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</td>
                             <td>{{ \Illuminate\Support\Carbon::parse($returnRequest->requested_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</td>
-                            <td><a class="button" href="{{ route('borrowing.return.receive.create', $returnRequest->request_id) }}">@include('partials.icon', ['name' => 'check2-all'])<span>Tiếp nhận trả</span></a></td>
+                            <td><a class="button" href="{{ route('borrowing.return.receive.create', $returnRequest->request_id) }}">Tiếp nhận trả</a></td>
                         </tr>
                     @empty
                         <tr><td colspan="7"><span class="muted">Không có yêu cầu trả nào đang chờ tiếp nhận.</span></td></tr>

@@ -7,7 +7,7 @@
 @section('content')
 <div class="heading">
     <h1>Báo hỏng thiết bị</h1>
-    <a class="button" href="{{ route($maintenanceRoutePrefix . 'index') }}">@include('partials.icon', ['name' => 'arrow-left'])<span>Quay lại danh sách</span></a>
+    <a class="button" href="{{ route($maintenanceRoutePrefix . 'index') }}">Quay lại danh sách</a>
 </div>
 
 @php
@@ -98,7 +98,7 @@
     </div>
 
     <div class="borrowing-form-actions">
-        <button class="primary" type="submit" @disabled($hasNoSources)>@include('partials.icon', ['name' => 'send'])<span>Gửi báo hỏng</span></button>
+        <button class="primary" type="submit" @disabled($hasNoSources)>Gửi báo hỏng</button>
         <a class="button" href="{{ route($maintenanceRoutePrefix . 'index') }}">Hủy</a>
     </div>
 </form>

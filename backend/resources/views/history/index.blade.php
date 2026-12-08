@@ -6,29 +6,19 @@
     <a class="button" href="{{ route('history.export', request()->except('page')) }}">@include('partials.icon', ['name' => 'files'])<span>Xuất CSV theo bộ lọc</span></a>
 </div>
 
-<div class="summary-groups">
-    <section class="summary-group" aria-labelledby="history-summary-borrow">
-        <h2 id="history-summary-borrow">Mượn trả</h2>
-        <dl>
-            <div><dt>Phiếu mượn</dt><dd>{{ $stats['request_count'] }}</dd></div>
-            <div><dt>Đang mượn</dt><dd>{{ $stats['currently_borrowed'] }}</dd></div>
-            <div><dt>Đã trả</dt><dd>{{ $stats['returned'] }}</dd></div>
-            <div @class(['is-warn' => $stats['overdue'] > 0])><dt>Quá hạn</dt><dd>{{ $stats['overdue'] }}</dd></div>
-        </dl>
-    </section>
-    <section class="summary-group" aria-labelledby="history-summary-maintenance">
-        <h2 id="history-summary-maintenance">Hỏng &amp; Bảo trì</h2>
-        <dl>
-            <div><dt>Tồn hỏng hiện tại</dt><dd>{{ $stats['damaged'] }}</dd></div>
-            <div><dt>Đang bảo trì hiện tại</dt><dd>{{ $stats['maintenance'] }}</dd></div>
-            <div><dt>Đã sửa, nghiệm thu</dt><dd>{{ $stats['repaired'] }}</dd></div>
-            <div><dt>Chi phí đã nghiệm thu</dt><dd>{{ number_format($stats['maintenance_cost'], 0, ',', '.') }} đ</dd></div>
-        </dl>
-    </section>
+<div class="summary-strip" style="--kpi-cols: 4" aria-label="Thống kê lịch sử">
+    <div class="summary-item"><strong>{{ $stats['request_count'] }}</strong><span>Phiếu mượn</span></div>
+    <div class="summary-item"><strong>{{ $stats['currently_borrowed'] }}</strong><span>Đang mượn</span></div>
+    <div class="summary-item"><strong>{{ $stats['returned'] }}</strong><span>Đã trả</span></div>
+    <div @class(['summary-item', 'is-warn' => $stats['overdue'] > 0])><strong>{{ $stats['overdue'] }}</strong><span>Quá hạn</span></div>
+    <div class="summary-item"><strong>{{ $stats['damaged'] }}</strong><span>Tồn hỏng</span></div>
+    <div class="summary-item"><strong>{{ $stats['maintenance'] }}</strong><span>Đang bảo trì</span></div>
+    <div class="summary-item"><strong>{{ $stats['repaired'] }}</strong><span>Đã sửa</span></div>
+    <div class="summary-item"><strong>{{ number_format($stats['maintenance_cost'], 0, ',', '.') }} đ</strong><span>Chi phí sửa</span></div>
 </div>
 
 <section class="panel">
-    <form class="filters" method="get" action="{{ route('history.index') }}">
+    <form class="filters filters-grid" method="get" action="{{ route('history.index') }}">
         <label>Tìm kiếm
             <input type="search" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Mã phiếu, thiết bị, người dùng, nội dung">
         </label>
@@ -77,8 +67,8 @@
             <input type="date" name="to" value="{{ $filters['to'] ?? '' }}">
         </label>
         <div class="filter-actions">
-            <button class="primary" type="submit">@include('partials.icon', ['name' => 'search'])<span>Lọc</span></button>
-            <a class="button" href="{{ route('history.index') }}">@include('partials.icon', ['name' => 'arrow-counterclockwise'])<span>Đặt lại</span></a>
+            <button class="primary" type="submit">Lọc</button>
+            <a class="button" href="{{ route('history.index') }}">Đặt lại</a>
         </div>
     </form>
 
@@ -120,7 +110,7 @@
                             </div>
                         </td>
                         <td>
-                            <span class="tag status-tag">{{ $event->status_label }}</span>
+                            <span @class(['tag', 'status-tag', 'tag-warn' => $event->status === 'overdue', 'tag-pending' => in_array($event->status, ['submitted', 'requested', 'open', 'in_progress'], true)])>{{ $event->status_label }}</span>
                             @if($event->condition_items !== [])
                                 <span class="metric-inline">@foreach($event->condition_items as [$label, $value])<span class="metric-pair">{{ $label }}: <strong>{{ $value }}</strong></span>@endforeach</span>
                             @elseif($event->condition_summary)
