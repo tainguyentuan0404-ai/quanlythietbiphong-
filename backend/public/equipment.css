@@ -403,13 +403,11 @@ a.summary-item:hover { border-color: #93b4e0; box-shadow: 0 4px 14px rgba(16, 35
     .summary-item strong { font-size: var(--fs-lg); }
     header .account-profile-link { justify-content: center; width: 40px; padding: 0; }
     header .account-profile-link span { display: none; }
-    main .heading-actions, main .request-action-bar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+    main .heading-actions, main .request-action-bar { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; }
     .heading-actions > *, .request-action-bar > *, .heading-actions > form > button, .request-action-bar > form > button { width: 100%; }
     .filters.filters-grid { grid-template-columns: minmax(0, 1fr); }
-    .request-action-primary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-column: 1 / -1; }
+    .request-action-primary { display: grid; grid-template-columns: minmax(0, 1fr); grid-column: 1 / -1; }
     .request-action-primary > *, .request-action-primary > form > button { width: 100%; }
-    .request-action-primary > .primary, .request-action-primary > form:has(> .primary) { grid-column: 1 / -1; }
-    .heading-actions > .primary, .request-action-bar > .primary, .heading-actions > form:has(> .primary), .request-action-bar > form:has(> .primary) { grid-column: 1 / -1; }
     .summary-group dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .scroll .accounts-table { min-width: 520px; }
     .accounts-table .code, .accounts-table .tag { white-space: nowrap; }
