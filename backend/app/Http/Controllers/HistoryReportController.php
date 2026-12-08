@@ -11,6 +11,25 @@ use Illuminate\Validation\ValidationException;
 
 class HistoryReportController
 {
+    private const STATUS_LABELS = [
+        'submitted' => 'Chờ duyệt',
+        'approved' => 'Đã duyệt',
+        'rejected' => 'Từ chối',
+        'cancelled' => 'Đã hủy',
+        'handed_over' => 'Đang mượn',
+        'overdue' => 'Quá hạn',
+        'returned' => 'Đã trả',
+        'requested' => 'Chờ tiếp nhận trả',
+        'confirmed' => 'Đã xác nhận trả',
+        'open' => 'Chờ tiếp nhận',
+        'in_progress' => 'Đang xử lý',
+        'loss_open' => 'Đang xử lý',
+        'repairing' => 'Đang bảo trì',
+        'closed' => 'Đã xử lý',
+        'scheduled' => 'Đã lập lịch',
+        'accepted' => 'Đã nghiệm thu',
+    ];
+
     public function index(Request $request)
     {
         $user = $request->user();
@@ -38,6 +57,7 @@ class HistoryReportController
             ->distinct()
             ->orderBy('history.status')
             ->pluck('history.status')
+            ->map(fn ($status) => $status === 'loss_open' ? 'in_progress' : $status)
             ->push('overdue')
             ->unique()
             ->sort()
@@ -47,6 +67,7 @@ class HistoryReportController
             'events' => $events,
             'filters' => $filters,
             'statuses' => $statuses,
+            'statusLabels' => self::STATUS_LABELS,
             'equipmentTypes' => DB::table('equipment_types')->orderBy('name')->get(['id', 'code', 'name']),
             'users' => $user->canManageEquipment()
                 ? DB::table('users')->orderBy('full_name')->get(['id', 'full_name'])
@@ -113,7 +134,7 @@ class HistoryReportController
             });
         }
         if (!empty($filters['status'])) {
-            $events->where('history.status', $filters['status']);
+            $events->whereIn('history.status', $filters['status'] === 'in_progress' ? ['in_progress', 'loss_open'] : [$filters['status']]);
         }
         if (!empty($filters['from'])) {
             $from = Carbon::createFromFormat('Y-m-d', $filters['from'], $this->localTimezone())
@@ -441,7 +462,7 @@ class HistoryReportController
                 DB::raw('NULL AS recipient_name'),
                 'dr.reporter_id',
                 'mj.technician_id',
-                DB::raw("CASE a.action WHEN 'schedule' THEN 'scheduled' WHEN 'accept' THEN 'accepted' ELSE 'in_progress' END AS status"),
+                DB::raw("CASE a.action WHEN 'schedule' THEN 'scheduled' WHEN 'accept' THEN 'accepted' ELSE 'repairing' END AS status"),
                 DB::raw('NULL AS condition_summary'),
                 DB::raw('CAST(a.details_json AS CHAR) AS detail'),
                 DB::raw('NULL AS location_name'),
@@ -478,7 +499,7 @@ class HistoryReportController
                 DB::raw('NULL AS recipient_name'),
                 DB::raw('NULL AS reporter_id'),
                 DB::raw('NULL AS technician_id'),
-                DB::raw("CASE a.action WHEN 'open' THEN 'open' WHEN 'close' THEN 'closed' ELSE lc.status END AS status"),
+                DB::raw("CASE WHEN a.action = 'close' THEN 'closed' WHEN a.action = 'open' OR lc.status = 'open' THEN 'loss_open' ELSE lc.status END AS status"),
                 DB::raw('NULL AS condition_summary'),
                 DB::raw('CAST(a.details_json AS CHAR) AS detail'),
                 'l.name as location_name',
@@ -712,8 +733,9 @@ class HistoryReportController
             });
         }
         if (!empty($filters['status'])) {
-            if (in_array($filters['status'], ['scheduled', 'in_progress', 'accepted'], true)) {
-                $jobs->where('mj.status', $filters['status']);
+            $jobStatuses = ['scheduled' => 'scheduled', 'repairing' => 'in_progress', 'accepted' => 'accepted'];
+            if (isset($jobStatuses[$filters['status']])) {
+                $jobs->where('mj.status', $jobStatuses[$filters['status']]);
             } else {
                 $jobs->whereRaw('1 = 0');
             }
@@ -821,28 +843,8 @@ class HistoryReportController
             'loss_case_write_off' => 'Ghi giảm thiết bị thất lạc',
             'loss_case_close' => 'Đóng hồ sơ thất lạc',
         ];
-        $statuses = [
-            'submitted' => 'Chờ duyệt',
-            'approved' => 'Đã duyệt',
-            'rejected' => 'Từ chối',
-            'cancelled' => 'Đã hủy',
-            'handed_over' => 'Đang mượn',
-            'overdue' => 'Quá hạn',
-            'returned' => 'Đã trả',
-            'requested' => 'Chờ tiếp nhận trả',
-            'confirmed' => 'Đã xác nhận trả',
-            'open' => 'Chờ tiếp nhận',
-            'in_progress' => 'Đang xử lý',
-            'closed' => 'Đã xử lý',
-            'scheduled' => 'Đã lập lịch',
-            'accepted' => 'Đã nghiệm thu',
-        ];
         $event->event_label = $eventLabels[$event->event_type] ?? $event->event_type;
-        $event->status_label = match (true) {
-            str_starts_with($event->event_type, 'loss_case_') && $event->status === 'open' => 'Đang xử lý',
-            str_starts_with($event->event_type, 'maintenance_') && $event->status === 'in_progress' => 'Đang bảo trì',
-            default => $statuses[$event->status] ?? $event->status,
-        };
+        $event->status_label = self::STATUS_LABELS[$event->status] ?? $event->status;
         $event->detail_items = [];
         $event->condition_items = $event->event_type === 'return_confirmed' && $event->condition_summary
             ? array_map(fn ($part) => explode(': ', $part, 2) + [1 => ''], explode(', ', $event->condition_summary))

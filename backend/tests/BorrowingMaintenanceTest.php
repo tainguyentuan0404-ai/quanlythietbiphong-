@@ -3575,4 +3575,32 @@ class BorrowingMaintenanceTest extends TestCase
             ->assertDontSee('panel borrowing-item-row', false);
         $this->get(route('borrowing.create'))->assertOk()->assertDontSee('panel borrowing-item-row', false);
     }
+
+    public function test_history_status_filter_matches_row_labels(): void
+    {
+        $this->createConfirmedMissingReturn(1);
+        $jobId = $this->createMaintenanceJobForProgress(2, $this->staff->id);
+        $this->actingAs($this->staff)->post(route('maintenance.jobs.progress', $jobId), [
+            'repaired_quantity' => 1, 'damaged_quantity' => 0, 'retired_quantity' => 0,
+        ])->assertSessionHasNoErrors();
+
+        foreach (['in_progress' => 'Đang xử lý', 'repairing' => 'Đang bảo trì'] as $value => $label) {
+            $this->get(route('history.index', ['status' => $value]))->assertOk()
+                ->assertViewHas('events', fn ($events) => $events->total() > 0
+                    && collect($events->items())->every(fn ($event) => $event->status_label === $label));
+        }
+        $this->get(route('history.index', ['status' => 'open']))->assertOk()
+            ->assertViewHas('events', fn ($events) => collect($events->items())
+                ->every(fn ($event) => $event->status_label === 'Chờ tiếp nhận'));
+        $this->get(route('history.index'))->assertOk()
+            ->assertViewHas('statuses', fn ($statuses) => !$statuses->contains('loss_open') && $statuses->contains('in_progress'));
+        $csv = $this->get(route('history.export', ['status' => 'in_progress']))->assertOk()->streamedContent();
+        $rows = array_map('str_getcsv', array_slice(array_filter(explode("
+", trim(preg_replace('/^ï»¿/', '', $csv)))), 1));
+        $statusIndex = array_search('Trạng thái', str_getcsv(explode("
+", preg_replace('/^ï»¿/', '', $csv))[0]), true);
+        self::assertNotFalse($statusIndex);
+        self::assertNotEmpty($rows);
+        self::assertSame(['Đang xử lý'], array_values(array_unique(array_column($rows, $statusIndex))));
+    }
 }
