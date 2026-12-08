@@ -59,7 +59,7 @@
     </form>
 
     <div class="scroll">
-        <table class="borrowing-list-table">
+        <table class="borrowing-list-table table-cards">
             <thead>
                 <tr>
                     <th class="col-nowrap">Mã phiếu</th>
@@ -75,12 +75,12 @@
             <tbody>
                 @forelse($requests as $borrowRequest)
                     <tr>
-                        <td class="col-nowrap"><a class="code" href="{{ route($borrowingRoutePrefix . 'show', $borrowRequest->id) }}">#{{ $borrowRequest->id }}</a></td>
-                        <td class="col-nowrap"><span @class(['tag', 'status-tag', 'tag-warn' => $borrowRequest->is_overdue, 'tag-pending' => !$borrowRequest->is_overdue && ($borrowRequest->status === 'submitted' || $borrowRequest->return_status === 'requested')])>{{ $borrowRequest->status_label }}</span></td>
+                        <td data-label="Mã phiếu" class="col-nowrap"><a class="code" href="{{ route($borrowingRoutePrefix . 'show', $borrowRequest->id) }}">#{{ $borrowRequest->id }}</a></td>
+                        <td data-label="Trạng thái" class="col-nowrap"><span @class(['tag', 'status-tag', 'tag-warn' => $borrowRequest->is_overdue, 'tag-pending' => !$borrowRequest->is_overdue && ($borrowRequest->status === 'submitted' || $borrowRequest->return_status === 'requested')])>{{ $borrowRequest->status_label }}</span></td>
                         @if($canViewAll)
-                            <td @class(['borrower-name-staff' => ($borrowRequest->borrower_role_code ?? null) === 'staff'])>{{ $borrowRequest->borrower_name }}</td>
+                            <td data-label="Người mượn" @class(['borrower-name-staff' => ($borrowRequest->borrower_role_code ?? null) === 'staff'])>{{ $borrowRequest->borrower_name }}</td>
                         @endif
-                        <td>
+                        <td data-label="Thiết bị">
                             @forelse($borrowRequest->items as $item)
                                 <div class="entity-stack">
                                     <span>{{ $item->name }}</span>
@@ -90,13 +90,13 @@
                                 <span class="muted">Chưa có dòng thiết bị</span>
                             @endforelse
                         </td>
-                        <td>
+                        <td data-label="Thời gian nhận">
                             Dự kiến: {{ \Illuminate\Support\Carbon::parse($borrowRequest->pickup_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}
                             @if($borrowRequest->handed_at)
                                 <small>Đã nhận: {{ \Illuminate\Support\Carbon::parse($borrowRequest->handed_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</small>
                             @endif
                         </td>
-                        <td>
+                        <td data-label="Hạn trả">
                             {{ \Illuminate\Support\Carbon::parse($borrowRequest->due_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}
                             @if($borrowRequest->is_overdue)
                                 <small><span class="tag tag-warn">Quá hạn {{ $borrowRequest->overdue_duration }}</span></small>
@@ -104,8 +104,8 @@
                                 <small><span class="tag tag-pending">Đã yêu cầu đúng hạn (chờ tiếp nhận)</span></small>
                             @endif
                         </td>
-                        <td class="col-nowrap">{{ ['teaching' => 'Dạy học', 'practice' => 'Thực hành'][$borrowRequest->purpose] ?? $borrowRequest->purpose }}</td>
-                        <td>
+                        <td data-label="Mục đích" class="col-nowrap">{{ ['teaching' => 'Dạy học', 'practice' => 'Thực hành'][$borrowRequest->purpose] ?? $borrowRequest->purpose }}</td>
+                        <td data-label="Thông tin bàn giao / nhận trả">
                             @if($borrowRequest->handed_at)
                                 Giao: {{ $borrowRequest->handed_by_name ?? '—' }}<br>
                                 <small>{{ \Illuminate\Support\Carbon::parse($borrowRequest->handed_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</small>
@@ -148,7 +148,7 @@
             <span class="muted">{{ $pendingReturns->total() }} yêu cầu</span>
         </div>
         <div class="scroll">
-            <table class="borrowing-list-table">
+            <table class="borrowing-list-table table-cards">
                 <thead>
                     <tr>
                         <th>Mã phiếu</th>
@@ -163,13 +163,13 @@
                 <tbody>
                     @forelse($pendingReturns as $returnRequest)
                         <tr>
-                            <td>
+                            <td data-label="Mã phiếu">
                                 <a class="code" href="{{ route('borrowing.show', $returnRequest->request_id) }}">#{{ $returnRequest->request_id }}</a>
                                 <small>Phiếu trả #{{ $returnRequest->id }}</small>
                             </td>
-                            <td @class(['borrower-name-staff' => ($returnRequest->borrower_role_code ?? null) === 'staff'])>{{ $returnRequest->borrower_name }}</td>
-                            <td>{{ $returnRequest->requester_name }}</td>
-                            <td>
+                            <td data-label="Người mượn" @class(['borrower-name-staff' => ($returnRequest->borrower_role_code ?? null) === 'staff'])>{{ $returnRequest->borrower_name }}</td>
+                            <td data-label="Người gửi yêu cầu">{{ $returnRequest->requester_name }}</td>
+                            <td data-label="Thiết bị đã nhận">
                                 @forelse($returnRequest->items as $item)
                                     <div class="entity-stack">
                                         <span>{{ $item->equipment_name }}</span>
@@ -179,8 +179,8 @@
                                     <span class="muted">Không có chi tiết thiết bị</span>
                                 @endforelse
                             </td>
-                            <td>{{ \Illuminate\Support\Carbon::parse($returnRequest->due_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</td>
-                            <td>{{ \Illuminate\Support\Carbon::parse($returnRequest->requested_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</td>
+                            <td data-label="Hạn trả">{{ \Illuminate\Support\Carbon::parse($returnRequest->due_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</td>
+                            <td data-label="Yêu cầu lúc">{{ \Illuminate\Support\Carbon::parse($returnRequest->requested_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</td>
                             <td><a class="button" href="{{ route('borrowing.return.receive.create', $returnRequest->request_id) }}">Tiếp nhận trả</a></td>
                         </tr>
                     @empty

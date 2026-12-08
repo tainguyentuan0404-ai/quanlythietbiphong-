@@ -3368,10 +3368,11 @@ class BorrowingMaintenanceTest extends TestCase
         $html = $this->actingAs($this->staff)
             ->get(route('borrowing.index'))
             ->assertOk()
-            ->assertSee('class="borrowing-list-table"', false)
+            ->assertSee('class="borrowing-list-table table-cards"', false)
+            ->assertSee('<td data-label="Trạng thái" class="col-nowrap">', false)
             ->assertSee('Nhận trả: Nhân Viên Nhận Trả')
             ->getContent();
-        preg_match('#<table class="borrowing-list-table">\s*<thead>(.*?)</thead>#su', $html, $head);
+        preg_match('#<table class="borrowing-list-table table-cards">\s*<thead>(.*?)</thead>#su', $html, $head);
         self::assertMatchesRegularExpression('#Mã phiếu</th>\s*<th class="col-nowrap">Trạng thái</th>.*?Người mượn</th>#su', $head[1] ?? '');
 
         $this->get(route('borrowing.index', ['q' => '#'.$requestId]))
@@ -3595,12 +3596,38 @@ class BorrowingMaintenanceTest extends TestCase
         $this->get(route('history.index'))->assertOk()
             ->assertViewHas('statuses', fn ($statuses) => !$statuses->contains('loss_open') && $statuses->contains('in_progress'));
         $csv = $this->get(route('history.export', ['status' => 'in_progress']))->assertOk()->streamedContent();
-        $rows = array_map('str_getcsv', array_slice(array_filter(explode("
-", trim(preg_replace('/^ï»¿/', '', $csv)))), 1));
-        $statusIndex = array_search('Trạng thái', str_getcsv(explode("
-", preg_replace('/^ï»¿/', '', $csv))[0]), true);
+        $lines = preg_split('/\r?\n/', trim(preg_replace('/^\xEF\xBB\xBF/', '', $csv)));
+        $statusIndex = array_search('Trạng thái', str_getcsv($lines[0]), true);
+        $rows = array_map('str_getcsv', array_slice($lines, 1));
         self::assertNotFalse($statusIndex);
         self::assertNotEmpty($rows);
         self::assertSame(['Đang xử lý'], array_values(array_unique(array_column($rows, $statusIndex))));
+    }
+
+    public function test_maintenance_and_history_search_accept_hash_ids(): void
+    {
+        $lossCaseId = $this->createConfirmedMissingReturn(1)['loss_case_id'];
+        $lossRequestId = (int) DB::table('loss_cases as lc')
+            ->join('return_items as ri', 'ri.id', '=', 'lc.return_item_id')
+            ->join('return_records as rr', 'rr.id', '=', 'ri.return_record_id')
+            ->join('handovers as h', 'h.id', '=', 'rr.handover_id')
+            ->where('lc.id', $lossCaseId)
+            ->value('h.request_id');
+        $jobId = $this->createMaintenanceJobForProgress(2, $this->staff->id);
+        $reportId = (int) DB::table('maintenance_jobs')->where('id', $jobId)->value('damage_report_id');
+
+        $this->actingAs($this->staff)->get(route('maintenance.index', ['q' => '#'.$reportId]))->assertOk()
+            ->assertViewHas('reports', fn ($rows) => in_array($reportId, collect($rows->items())->pluck('id')->map(fn ($id) => (int) $id)->all(), true));
+        $this->get(route('maintenance.jobs.index', ['q' => '#'.$jobId]))->assertOk()
+            ->assertViewHas('jobs', fn ($rows) => in_array($jobId, collect($rows->items())->pluck('id')->map(fn ($id) => (int) $id)->all(), true));
+        $this->get(route('maintenance.loss-cases.index', ['q' => '#'.$lossCaseId]))->assertOk()
+            ->assertViewHas('lossCases', fn ($rows) => in_array($lossCaseId, collect($rows->items())->pluck('id')->map(fn ($id) => (int) $id)->all(), true));
+        $this->get(route('history.index', ['q' => '#'.$lossRequestId]))->assertOk()
+            ->assertViewHas('events', fn ($events) => in_array($lossRequestId, collect($events->items())->pluck('request_id')->map(fn ($id) => (int) $id)->all(), true));
+    }
+
+    public function test_maintenance_activity_request_id_has_no_zero_padding(): void
+    {
+        self::assertSame(['Phiếu mượn: #7'], \App\Support\MaintenanceActivityFormatter::items(['request_id' => 7]));
     }
 }

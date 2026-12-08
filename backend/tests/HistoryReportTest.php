@@ -130,7 +130,7 @@ class HistoryReportTest extends TestCase
             ->assertDontSee('summary-groups', false)
             ->assertDontSee('·')
             ->getContent();
-        self::assertMatchesRegularExpression('#<table class="history-list-table">\s*<thead>\s*<tr>(\s*<th>[^<]*</th>){5}\s*</tr>#u', $html);
+        self::assertMatchesRegularExpression('#<table class="history-list-table table-cards">\s*<thead>\s*<tr>(\s*<th>[^<]*</th>){5}\s*</tr>#u', $html);
         self::assertStringContainsString('<th>Thời điểm &amp; Sự kiện</th>', $html);
     }
 

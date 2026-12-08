@@ -152,7 +152,7 @@ class HistoryReportController
             $events->where('history.occurred_at', '<', $to);
         }
         if (!empty($filters['q'])) {
-            $keyword = '%'.$filters['q'].'%';
+            $keyword = '%'.ltrim(trim($filters['q']), '#').'%';
             $events->where(function ($search) use ($keyword) {
                 $search->whereLike('history.event_type', $keyword)
                     ->orWhereLike('history.equipment_code', $keyword)
@@ -637,7 +637,7 @@ class HistoryReportController
             $requests->where('br.submitted_at', '<', $to);
         }
         if (!empty($filters['q'])) {
-            $keyword = '%'.$filters['q'].'%';
+            $keyword = '%'.ltrim(trim($filters['q']), '#').'%';
             $requests->where(function ($search) use ($keyword) {
                 $search->whereRaw('CAST(br.id AS CHAR) LIKE ?', [$keyword])
                     ->orWhereExists(function ($borrower) use ($keyword) {
@@ -723,7 +723,7 @@ class HistoryReportController
             $jobs->where('mj.accepted_at', '<', $to);
         }
         if (!empty($filters['q'])) {
-            $keyword = '%'.$filters['q'].'%';
+            $keyword = '%'.ltrim(trim($filters['q']), '#').'%';
             $jobs->where(function ($search) use ($keyword) {
                 $search->whereLike('e.code', $keyword)
                     ->orWhereLike('e.name', $keyword)
