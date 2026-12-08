@@ -3,7 +3,7 @@
 @section('content')
 <div class="heading">
     <h1>Tiếp nhận trả phiếu #{{ $returnRequest->id }}</h1>
-    <a class="button" href="{{ route('borrowing.show', $returnRequest->id) }}">@include('partials.icon', ['name' => 'arrow-left'])<span>Quay lại phiếu</span></a>
+    <a class="button" href="{{ route('borrowing.show', $returnRequest->id) }}">Quay lại phiếu</a>
 </div>
 
 <section class="panel">
@@ -20,7 +20,7 @@
     @csrf
     <h2>Kiểm tra thiết bị đã bàn giao</h2>
     @foreach($items as $index => $item)
-        <section class="panel borrowing-item-row">
+        <div class="borrowing-item-row">
             <input type="hidden" name="items[{{ $index }}][handover_item_id]" value="{{ $item->handover_item_id }}">
             <div class="detail-grid">
                 <div><span class="detail-label">Thiết bị</span><span class="entity-stack"><strong>{{ $item->equipment_name }}</strong><span class="code">{{ $item->code }}</span></span></div>
@@ -52,8 +52,8 @@
             <label for="damage-description-{{ $index }}">Mô tả hư hỏng <span class="muted">(bắt buộc nếu số lượng hỏng lớn hơn 0)</span>
                 <textarea id="damage-description-{{ $index }}" name="items[{{ $index }}][damage_description]" maxlength="2000">{{ old('items.'.$index.'.damage_description') }}</textarea>
             </label>
-        </section>
+        </div>
     @endforeach
-    <button class="primary" type="submit">@include('partials.icon', ['name' => 'check2-all'])<span>Xác nhận trả và cập nhật tồn kho</span></button>
+    <button class="primary" type="submit">Xác nhận trả và cập nhật tồn kho</button>
 </form>
 @endsection

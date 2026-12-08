@@ -3514,4 +3514,39 @@ class BorrowingMaintenanceTest extends TestCase
         $this->get(route('maintenance.loss-cases.index'))->assertOk()->assertDontSee('Dòng trả #');
         $this->get(route('maintenance.loss-cases.show', $lossCaseId))->assertOk()->assertDontSee('Dòng bàn giao');
     }
+
+    public function test_tier_three_lists_use_strip_pending_tags_and_no_nested_panels(): void
+    {
+        $jobId = $this->createMaintenanceJobForProgress(2, $this->staff->id);
+        $reportId = (int) DB::table('maintenance_jobs')->where('id', $jobId)->value('damage_report_id');
+
+        $this->actingAs($this->staff)->get(route('borrowing.index'))->assertOk()
+            ->assertSee('class="summary-strip"', false)
+            ->assertDontSee('Danh sách phiếu mượn thiết bị')
+            ->assertSee('<th class="col-nowrap">Trạng thái</th>', false);
+        $this->get(route('maintenance.index'))->assertOk()
+            ->assertSee('class="summary-strip" style="--kpi-cols: 4"', false)
+            ->assertDontSee('Danh sách báo hỏng &amp; công việc bảo trì', false)
+            ->assertSee('<span class="tag status-tag tag-pending">Đang xử lý</span>', false)
+            ->assertDontSee('tag-warn', false);
+        $this->get(route('maintenance.reports.show', $reportId))->assertOk()
+            ->assertSee('<div class="heading-title">', false)
+            ->assertSee('class="tag tag-pending"', false);
+
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over', quantity: 2);
+        $handoverId = $this->createHandover($requestId, $this->borrower->id);
+        $this->createHandoverItem($handoverId, $requestId, quantity: 2);
+        $this->createReturnRequest($handoverId);
+        $show = $this->get(route('borrowing.show', $requestId))->assertOk()
+            ->assertSee('<h2>Thông tin phiếu</h2>', false)
+            ->assertSee('<h3>Người mượn</h3>', false)
+            ->assertSee('<h3>Xét duyệt</h3>', false)
+            ->assertDontSee('<h2>Người mượn</h2>', false)
+            ->getContent();
+        self::assertStringContainsString('<div class="heading-title">', $show);
+        $this->get(route('borrowing.return.receive.create', $requestId))->assertOk()
+            ->assertSee('<div class="borrowing-item-row">', false)
+            ->assertDontSee('panel borrowing-item-row', false);
+        $this->get(route('borrowing.create'))->assertOk()->assertDontSee('panel borrowing-item-row', false);
+    }
 }

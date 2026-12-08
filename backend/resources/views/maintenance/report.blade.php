@@ -7,17 +7,17 @@
 @section('title', 'Chi tiết báo hỏng')
 @section('content')
 <div class="heading">
-    <div>
+    <div class="heading-title">
         <h1>Báo cáo hư hỏng #{{ $report->id }}</h1>
-        <span class="tag {{ in_array($report->status, ['open', 'in_progress'], true) ? 'tag-warn' : 'tag-ok' }}">
+        <span @class(['tag', 'tag-pending' => in_array($report->status, ['open', 'in_progress'], true)])>
             {{ ['open' => 'Chờ tiếp nhận', 'in_progress' => 'Đang xử lý', 'closed' => 'Đã xử lý'][$report->status] ?? $report->status }}
         </span>
     </div>
     <div class="heading-actions">
         @if($canManage && $remainingQuantity > 0 && in_array($report->status, ['open', 'in_progress'], true))
-            <a class="button primary" href="{{ route('maintenance.jobs.create', $report->id) }}">@include('partials.icon', ['name' => 'wrench-adjustable'])<span>Lập lịch bảo trì (còn {{ $remainingQuantity }})</span></a>
+            <a class="button primary" href="{{ route('maintenance.jobs.create', $report->id) }}">Lập lịch bảo trì (còn {{ $remainingQuantity }})</a>
         @endif
-        <a class="button" href="{{ route($maintenanceRoutePrefix . 'index') }}">@include('partials.icon', ['name' => 'arrow-left'])<span>Quay lại danh sách</span></a>
+        <a class="button" href="{{ route($maintenanceRoutePrefix . 'index') }}">Quay lại danh sách</a>
     </div>
 </div>
 
@@ -64,7 +64,7 @@
                     @else
                         Công việc #{{ $job->id }}
                     @endif
-                    <span class="tag status-tag">{{ ['scheduled' => 'Đã lập lịch', 'in_progress' => 'Đang bảo trì', 'accepted' => 'Đã nghiệm thu'][$job->status] ?? $job->status }}</span>
+                    <span @class(['tag', 'status-tag', 'tag-pending' => $job->status === 'in_progress'])>{{ ['scheduled' => 'Đã lập lịch', 'in_progress' => 'Đang bảo trì', 'accepted' => 'Đã nghiệm thu'][$job->status] ?? $job->status }}</span>
                 </strong>
                 <span class="muted">Kỹ thuật viên: {{ $job->technician_name ?? 'Chưa phân công' }}</span>
             </div>

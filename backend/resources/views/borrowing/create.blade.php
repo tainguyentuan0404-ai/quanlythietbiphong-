@@ -13,7 +13,7 @@
     <div>
         <h1>{{ $editing ? 'Sửa phiếu mượn #'.$editing->id : 'Đăng ký mượn thiết bị' }}</h1>
     </div>
-    <a class="button" href="{{ $backUrl }}">@include('partials.icon', ['name' => 'arrow-left'])<span>{{ $editing ? 'Quay lại phiếu' : 'Quay lại danh sách' }}</span></a>
+    <a class="button" href="{{ $backUrl }}">{{ $editing ? 'Quay lại phiếu' : 'Quay lại danh sách' }}</a>
 </div>
 @if($repeatWarning ?? null)
     <p class="hint" role="status">{{ $repeatWarning }}</p>
@@ -66,12 +66,12 @@
 
     <div class="heading borrowing-items-heading">
         <h2>Thiết bị cần mượn</h2>
-        <button class="button" type="button" id="add-borrow-item">@include('partials.icon', ['name' => 'plus-lg'])<span>Thêm thiết bị</span></button>
+        <button class="button" type="button" id="add-borrow-item">Thêm thiết bị</button>
     </div>
 
     <div class="borrowing-item-list" id="borrow-item-list"></div>
     <template id="borrow-item-template">
-        <div class="panel borrowing-item-row">
+        <div class="borrowing-item-row">
             <label class="borrowing-field-equipment">Loại thiết bị
                 <select class="equipment-choice" name="items[__INDEX__][equipment_type_id]">
                     <option value="">Chọn thiết bị</option>
@@ -115,7 +115,7 @@
     @endif
 
     <div class="borrowing-form-actions">
-        <button class="primary" id="borrowing-submit" type="submit">@include('partials.icon', ['name' => $editing ? 'check2-all' : 'send'])<span>{{ $editing ? 'Lưu thay đổi' : 'Gửi phiếu đăng ký' }}</span></button>
+        <button class="primary" id="borrowing-submit" type="submit">{{ $editing ? 'Lưu thay đổi' : 'Gửi phiếu đăng ký' }}</button>
         <a class="button" href="{{ $backUrl }}">Hủy</a>
     </div>
     <p id="borrowing-submit-status" class="muted" role="status" aria-live="polite" hidden>{{ $editing ? 'Đang lưu thay đổi, vui lòng chờ...' : 'Đang gửi phiếu, vui lòng chờ...' }}</p>

@@ -3,7 +3,7 @@
 @section('content')
 <div class="heading">
     <h1>Lập lịch bảo trì cho báo cáo #{{ $report->id }}</h1>
-    <a class="button" href="{{ route('maintenance.reports.show', $report->id) }}">@include('partials.icon', ['name' => 'arrow-left'])<span>Quay lại báo cáo</span></a>
+    <a class="button" href="{{ route('maintenance.reports.show', $report->id) }}">Quay lại báo cáo</a>
 </div>
 
 <section class="panel">
@@ -66,7 +66,7 @@
         <p class="empty-state">Không còn số lượng phù hợp để lập lịch từ báo cáo này tại thời điểm hiện tại.</p>
     @endif
     <div class="borrowing-form-actions">
-        <button class="primary" type="submit" @disabled($maxSchedulable < 1 || $technicians->isEmpty())>@include('partials.icon', ['name' => 'wrench-adjustable'])<span>Tiếp nhận và lập lịch</span></button>
+        <button class="primary" type="submit" @disabled($maxSchedulable < 1 || $technicians->isEmpty())>Tiếp nhận và lập lịch</button>
         <a class="button" href="{{ route('maintenance.reports.show', $report->id) }}">Hủy</a>
     </div>
 </form>

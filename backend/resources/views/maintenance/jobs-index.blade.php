@@ -3,22 +3,13 @@
 @section('content')
 <div class="heading">
     <h1>Lịch công việc bảo trì</h1>
-    <a class="button" href="{{ route('maintenance.index') }}">@include('partials.icon', ['name' => 'arrow-left'])<span>Quay lại báo cáo hư hỏng</span></a>
+    <a class="button" href="{{ route('maintenance.index') }}">Quay lại báo cáo hư hỏng</a>
 </div>
 
-<div class="summary-grid" aria-label="Thống kê công việc bảo trì">
-    <div class="summary-card">
-        <div class="summary-value">{{ $scheduledCount }}</div>
-        <div class="summary-label">Đã lập lịch</div>
-    </div>
-    <div class="summary-card">
-        <div class="summary-value">{{ $inProgressCount }}</div>
-        <div class="summary-label">Đang bảo trì</div>
-    </div>
-    <div class="summary-card">
-        <div class="summary-value">{{ $completedCount }}</div>
-        <div class="summary-label">Đã nghiệm thu</div>
-    </div>
+<div class="summary-strip is-odd-count" style="--kpi-cols: 3" aria-label="Thống kê công việc bảo trì">
+    <div class="summary-item"><strong>{{ $scheduledCount }}</strong><span>Đã lập lịch</span></div>
+    <div class="summary-item"><strong>{{ $inProgressCount }}</strong><span>Đang bảo trì</span></div>
+    <div class="summary-item"><strong>{{ $completedCount }}</strong><span>Đã nghiệm thu</span></div>
 </div>
 
 <section class="panel">
@@ -35,8 +26,8 @@
             </select>
         </label>
         <div class="filter-actions">
-            <button class="primary" type="submit">@include('partials.icon', ['name' => 'search'])<span>Lọc</span></button>
-            <a class="button" href="{{ route('maintenance.jobs.index') }}">@include('partials.icon', ['name' => 'arrow-counterclockwise'])<span>Đặt lại</span></a>
+            <button class="primary" type="submit">Lọc</button>
+            <a class="button" href="{{ route('maintenance.jobs.index') }}">Đặt lại</a>
         </div>
     </form>
 
@@ -82,7 +73,7 @@
                                 <span class="muted">Chờ thiết bị được trả về</span>
                             @endif
                         </td>
-                        <td><span class="tag status-tag">{{ ['scheduled' => 'Đã lập lịch', 'in_progress' => 'Đang bảo trì', 'accepted' => 'Đã nghiệm thu'][$job->status] ?? $job->status }}</span></td>
+                        <td><span @class(['tag', 'status-tag', 'tag-pending' => $job->status === 'in_progress'])>{{ ['scheduled' => 'Đã lập lịch', 'in_progress' => 'Đang bảo trì', 'accepted' => 'Đã nghiệm thu'][$job->status] ?? $job->status }}</span></td>
                     </tr>
                 @empty
                     <tr>

@@ -110,8 +110,8 @@ class HistoryReportTest extends TestCase
         $this->actingAs($staff)
             ->get(route('history.index'))
             ->assertOk()
-            ->assertSee('Tồn hỏng hiện tại')
-            ->assertSee('Đang bảo trì hiện tại')
+            ->assertSee('<span>Tồn hỏng</span>', false)
+            ->assertSee('<span>Đang bảo trì</span>', false)
             ->assertDontSee('Hỏng, chưa xử lý tại kho');
     }
 
@@ -126,11 +126,22 @@ class HistoryReportTest extends TestCase
         $html = $this->actingAs($this->user('staff', 'Nhân Viên Bảng Lịch Sử'))
             ->get(route('history.index'))
             ->assertOk()
-            ->assertSee('class="summary-groups"', false)
-            ->assertSee('Hỏng &amp; Bảo trì', false)
+            ->assertSee('class="summary-strip" style="--kpi-cols: 4"', false)
+            ->assertDontSee('summary-groups', false)
             ->assertDontSee('·')
             ->getContent();
         self::assertMatchesRegularExpression('#<table class="history-list-table">\s*<thead>\s*<tr>(\s*<th>[^<]*</th>){5}\s*</tr>#u', $html);
         self::assertStringContainsString('<th>Thời điểm &amp; Sự kiện</th>', $html);
+    }
+
+    public function test_history_uses_short_strip_labels_and_three_tag_levels(): void
+    {
+        $html = $this->actingAs($this->user('staff', 'Nhân Viên Ba Cấp'))->get(route('history.index'))->assertOk()->getContent();
+        preg_match('#<div class="summary-strip"[^>]*>(.*?)\n</div>#s', $html, $strip);
+        preg_match_all('#<span>([^<]+)</span></div>#u', $strip[1] ?? '', $labels);
+        self::assertSame(['Phiếu mượn', 'Đang mượn', 'Đã trả', 'Quá hạn', 'Tồn hỏng', 'Đang bảo trì', 'Đã sửa', 'Chi phí sửa'], $labels[1]);
+        self::assertStringContainsString('class="filters filters-grid"', $html);
+        self::assertStringNotContainsString('tag-ok', $html);
+        self::assertStringNotContainsString('·', $html);
     }
 }
