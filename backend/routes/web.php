@@ -8,6 +8,7 @@ use App\Http\Controllers\EquipmentController;
 use App\Http\Controllers\HistoryReportController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\MaintenanceController;
+use App\Http\Controllers\OtpFlowController;
 use App\Http\Controllers\RegistrationController;
 use App\Http\Controllers\ScheduleController;
 use App\Http\Controllers\SessionController;
@@ -21,6 +22,14 @@ Route::get('/register', [RegistrationController::class, 'create'])->middleware('
 Route::post('/register', [RegistrationController::class, 'store'])->middleware(['guest', 'throttle:10,1']);
 Route::post('/login', [SessionController::class, 'store'])->middleware('throttle:10,1');
 Route::post('/logout', [SessionController::class, 'destroy'])->middleware('auth');
+Route::middleware('otp.enabled')->group(function () {
+    Route::post('/otp/forgot/mo', [OtpFlowController::class, 'openForgot'])->middleware(['guest', 'throttle:10,1'])->name('otp.forgot.open');
+    Route::post('/otp/forgot/gui', [OtpFlowController::class, 'sendForgot'])->middleware(['guest', 'throttle:5,1'])->name('otp.forgot.send');
+    Route::post('/otp/password/gui', [OtpFlowController::class, 'sendPassword'])->middleware(['auth', ActiveAccount::class, 'throttle:5,1'])->name('otp.password.send');
+    Route::post('/otp/{purpose}/gui-lai', [OtpFlowController::class, 'resend'])->whereIn('purpose', ['register', 'forgot', 'password'])->middleware(['otp.purpose', 'throttle:5,1'])->name('otp.resend');
+    Route::post('/otp/{purpose}/ma', [OtpFlowController::class, 'verify'])->whereIn('purpose', ['register', 'forgot', 'password'])->middleware(['otp.purpose', 'throttle:10,1'])->name('otp.verify');
+    Route::post('/otp/{purpose}/huy', [OtpFlowController::class, 'cancel'])->whereIn('purpose', ['register', 'forgot', 'password'])->middleware(['otp.purpose', 'throttle:10,1'])->name('otp.cancel');
+});
 Route::middleware(['auth', ActiveAccount::class])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/muon-thiet-bi', [BorrowerPortalController::class, 'index'])->name('borrower.home');
