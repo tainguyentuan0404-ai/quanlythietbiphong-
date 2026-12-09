@@ -2,7 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\Otp\OtpMailer;
+use App\Support\Otp\OtpService;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -18,7 +22,7 @@ class RegistrationController
         return view('register');
     }
 
-    public function store(Request $request)
+    public function store(Request $request, OtpService $otp): RedirectResponse
     {
         if (is_string($request->input('email'))) {
             $request->merge(['email' => strtolower(trim($request->input('email')))]);
@@ -45,29 +49,132 @@ class RegistrationController
             'password' => 'mật khẩu', 'password_confirmation' => 'lại mật khẩu',
         ]);
 
-        $hash = Hash::make($data['password']);
+        $pending = [
+            'full_name' => $data['full_name'],
+            'login' => $data['login'],
+            'email' => $data['email'],
+            'password_hash' => Hash::make($data['password']),
+        ];
+
+        if (!config('otp.required', true)) {
+            $errors = $this->createAccount($pending);
+            if ($errors !== null) {
+                throw ValidationException::withMessages($errors);
+            }
+
+            return redirect()->route('login')
+                ->with('status', 'Đã tạo tài khoản. Bạn có thể đăng nhập bằng tên hoặc email.')
+                ->withInput(['login' => $data['login']]);
+        }
+
+        $eligibilityError = $this->checkInvitationEligibility($data['email']);
+        if ($eligibilityError !== null) {
+            throw ValidationException::withMessages(['email' => $eligibilityError]);
+        }
+
+        $code = $otp->issue($data['email'], 'register');
+        if ($code === null) {
+            $nextResend = $otp->nextResendAt($data['email'], 'register');
+            if ($nextResend !== null && $nextResend->greaterThan(CarbonImmutable::now('UTC'))) {
+                $this->storePendingSession($request, $pending);
+
+                return redirect()->route('register')->with('otp_status', 'Mã xác nhận trước đó vẫn còn hiệu lực.');
+            }
+
+            return redirect()->route('register')
+                ->withErrors(['email' => 'Bạn đã vượt quá số lần gửi mã trong giờ.'])
+                ->withInput($request->except(['password', 'password_confirmation']));
+        }
+
+        $this->storePendingSession($request, $pending);
+        OtpMailer::dispatchAfterResponse($data['email'], $code, 'register');
+
+        return redirect()->route('register');
+    }
+
+    public function complete(Request $request, int $ticketId, string $email): RedirectResponse
+    {
+        $pending = $request->session()->get('registration.pending');
+        if (!is_array($pending) || ($pending['email'] ?? null) !== $email) {
+            $request->session()->forget(['otp_flow', 'registration.pending']);
+
+            return redirect()->route('register')->withErrors(['email' => 'Phiên đăng ký không hợp lệ hoặc đã hết hạn.']);
+        }
+
+        $otp = app(OtpService::class);
+        $errors = DB::transaction(function () use ($otp, $ticketId, $email, $pending): ?array {
+            if (!$otp->consume($ticketId, $email, 'register')) {
+                return ['otp_code' => 'Mã xác nhận không đúng hoặc đã hết hạn.'];
+            }
+
+            return $this->createAccount($pending);
+        });
+
+        $request->session()->forget(['otp_flow', 'registration.pending']);
+
+        if ($errors !== null) {
+            return redirect()->route('register')->withErrors($errors);
+        }
+
+        return redirect()->route('login')
+            ->with('status', 'Đã tạo tài khoản. Bạn có thể đăng nhập bằng tên hoặc email.')
+            ->withInput(['login' => $pending['login']]);
+    }
+
+    private function checkInvitationEligibility(string $email): ?string
+    {
+        $invitation = DB::table('registration_invitations')->where('email', $email)->first();
+        if (!$invitation) {
+            return self::NOT_INVITED;
+        }
+        if (
+            $invitation->user_id !== null
+            || DB::table('users')->where('login', $invitation->email)->orWhere('email', $invitation->email)->exists()
+        ) {
+            return self::ALREADY_USED;
+        }
+
+        return null;
+    }
+
+    private function storePendingSession(Request $request, array $pending): void
+    {
+        $request->session()->put('registration.pending', $pending);
+        $request->session()->put('otp_flow', [
+            'purpose' => 'register',
+            'email' => $pending['email'],
+            'step' => 'code',
+            'ticket' => null,
+        ]);
+    }
+
+    private function createAccount(array $pending): ?array
+    {
         try {
-            $error = DB::transaction(function () use ($data, $hash) {
+            return DB::transaction(function () use ($pending): ?array {
                 $invitation = DB::table('registration_invitations')
-                    ->where('email', $data['email'])
+                    ->where('email', $pending['email'])
                     ->lockForUpdate()
                     ->first();
                 if (!$invitation) {
-                    return self::NOT_INVITED;
+                    return ['email' => self::NOT_INVITED];
                 }
                 if (
                     $invitation->user_id !== null
                     || DB::table('users')->where('login', $invitation->email)->orWhere('email', $invitation->email)->exists()
                 ) {
-                    return self::ALREADY_USED;
+                    return ['email' => self::ALREADY_USED];
+                }
+                if (DB::table('users')->where('login', $pending['login'])->exists()) {
+                    return ['login' => 'Tên đăng nhập đã được sử dụng.'];
                 }
 
                 DB::table('roles')->insertOrIgnore(['code' => 'borrower', 'name' => 'Người mượn']);
                 $userId = DB::table('users')->insertGetId([
-                    'full_name' => $data['full_name'],
-                    'login' => $data['login'],
+                    'full_name' => $pending['full_name'],
+                    'login' => $pending['login'],
                     'email' => $invitation->email,
-                    'password_hash' => $hash,
+                    'password_hash' => $pending['password_hash'],
                     'role_id' => DB::table('roles')->where('code', 'borrower')->value('id'),
                     'is_active' => true,
                 ]);
@@ -77,17 +184,12 @@ class RegistrationController
 
                 return null;
             });
-        } catch (UniqueConstraintViolationException $exception) {
-            if (DB::table('users')->where('login', $data['login'])->exists()) {
-                throw ValidationException::withMessages(['login' => 'Tên đăng nhập đã được sử dụng.']);
+        } catch (UniqueConstraintViolationException) {
+            if (DB::table('users')->where('login', $pending['login'])->exists()) {
+                return ['login' => 'Tên đăng nhập đã được sử dụng.'];
             }
-            throw ValidationException::withMessages(['email' => self::ALREADY_USED]);
-        }
 
-        if ($error !== null) {
-            throw ValidationException::withMessages(['email' => $error]);
+            return ['email' => self::ALREADY_USED];
         }
-
-        return redirect()->route('login')->with('status', 'Đã tạo tài khoản. Bạn có thể đăng nhập bằng tên hoặc email.')->withInput(['login' => $data['login']]);
     }
 }

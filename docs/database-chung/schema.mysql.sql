@@ -286,3 +286,27 @@ CREATE TABLE stock_movements (
     CHECK (from_balance_id IS NOT NULL OR to_balance_id IS NOT NULL),
     CHECK (from_balance_id IS NULL OR to_balance_id IS NULL OR from_balance_id <> to_balance_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS email_otps (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    email VARCHAR(254) NOT NULL,
+    purpose VARCHAR(32) NOT NULL,
+    code_hash CHAR(64) NOT NULL,
+    expires_at DATETIME NOT NULL,
+    attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    verified_at DATETIME NULL,
+    used_at DATETIME NULL,
+    created_at DATETIME NOT NULL,
+    INDEX idx_email_otps_lookup (email, purpose, created_at),
+    CONSTRAINT chk_email_otps_purpose CHECK (purpose IN ('register', 'password_reset', 'password_change'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS otp_sandbox_messages (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    email VARCHAR(254) NOT NULL,
+    purpose VARCHAR(32) NOT NULL,
+    code VARCHAR(6) NOT NULL,
+    created_at DATETIME NOT NULL,
+    INDEX idx_otp_sandbox_created_at (created_at),
+    CONSTRAINT chk_otp_sandbox_purpose CHECK (purpose IN ('register', 'password_reset', 'password_change'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

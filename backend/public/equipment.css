@@ -600,3 +600,35 @@ a.summary-item:hover { border-color: #93b4e0; box-shadow: 0 4px 14px rgba(16, 35
     .history-list-table th:nth-child(3) { width: 22%; }
     .history-list-table th:nth-child(4) { width: 14%; }
 }
+.otp-dialog { width: min(400px, calc(100vw - 24px)); max-width: min(400px, calc(100vw - 24px)); }
+.otp-dialog .equipment-modal-card { width: 100%; display: grid; gap: 12px; box-sizing: border-box; }
+.otp-dialog .equipment-modal-head { margin-bottom: 0; }
+.otp-target { margin: 0; font-size: var(--fs-sm); color: var(--muted); overflow-wrap: anywhere; }
+.otp-target strong { color: var(--text); font-weight: 600; }
+.otp-status { margin: 0; padding: 10px 12px; border: 1px solid #bfd7ea; border-radius: var(--r-sm); background: #eff6fc; color: #103a62; font-size: var(--fs-sm); }
+.otp-dialog .login-field .otp-input { height: 44px; min-height: 44px; padding: 0 12px; box-sizing: border-box; text-align: center; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 1.25rem; font-weight: 600; letter-spacing: 0.42em; text-indent: 0.42em; font-variant-numeric: tabular-nums; }
+.otp-action-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 6px; }
+.otp-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 0; }
+.otp-resend-btn { min-height: 36px; padding: 0; border: 0; background: transparent; color: var(--brand); font-size: var(--fs-sm); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.otp-resend-btn:hover:not(:disabled) { color: var(--brand-hover); background: transparent; }
+.otp-resend-btn:disabled { color: var(--muted); text-decoration: none; cursor: default; opacity: 1; }
+.login-page .otp-dialog::backdrop { background: rgba(8, 18, 38, 0.56); }
+.login-page .otp-dialog .equipment-modal-card { background: rgba(11, 26, 54, 0.84); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid rgba(255, 255, 255, 0.12); color: #ffffff; box-shadow: 0 20px 44px rgba(5, 13, 28, 0.45); }
+.login-page .otp-dialog .equipment-modal-head h2 { color: #ffffff; }
+.login-page .otp-dialog .otp-target { color: #dce6f5; }
+.login-page .otp-dialog .otp-target strong { color: #ffffff; }
+.login-page .otp-dialog .otp-status { background: rgba(29, 95, 208, 0.22); border-color: rgba(156, 194, 255, 0.35); color: #eef3fb; }
+.login-page .otp-dialog .login-field label { color: #eef3fb; }
+.login-page .otp-dialog .login-field small { color: #c9d6ea; }
+.login-page .otp-dialog .login-field input { background: rgba(8, 20, 44, 0.62); border: 1px solid rgba(214, 228, 250, 0.5); color: #ffffff; caret-color: #ffffff; }
+.login-page .otp-dialog .login-field input:focus { outline: 2px solid #9cc2ff; outline-offset: 1px; border-color: #9cc2ff; }
+.login-page .otp-dialog .login-field input[aria-invalid="true"] { border-color: #ff9d92; }
+.login-page .otp-dialog .field-error { color: #ffc2bb; }
+.login-page .otp-dialog .primary { background: #1d5fd0; border-color: #1d5fd0; color: #ffffff; }
+.login-page .otp-dialog .primary:hover { background: #174fb0; border-color: #174fb0; }
+.login-page .otp-dialog .primary:focus-visible { outline: 2px solid #9cc2ff; outline-offset: 2px; }
+.login-page .otp-dialog .otp-cancel-btn { background: transparent; border-color: rgba(255, 255, 255, 0.24); color: #eef3fb; }
+.login-page .otp-dialog .otp-cancel-btn:hover { background: rgba(255, 255, 255, 0.12); color: #ffffff; }
+.login-page .otp-dialog .otp-resend-btn { color: #9cc2ff; }
+.login-page .otp-dialog .otp-resend-btn:hover:not(:disabled) { color: #ffffff; background: transparent; }
+.login-page .otp-dialog .otp-resend-btn:disabled { color: rgba(220, 230, 245, 0.65); }

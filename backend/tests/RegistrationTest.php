@@ -2,13 +2,17 @@
 
 namespace Tests;
 
+use App\Mail\OtpCodeMail;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\TestCase;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 class RegistrationTest extends TestCase
@@ -31,6 +35,7 @@ class RegistrationTest extends TestCase
 
     protected function tearDown(): void
     {
+        CarbonImmutable::setTestNow();
         if ($this->transactionStarted) {
             DB::rollBack();
         }
@@ -84,6 +89,20 @@ class RegistrationTest extends TestCase
         ];
     }
 
+    private function registerAndVerify(array $fields): TestResponse
+    {
+        Mail::fake();
+        $step1 = $this->from('/register')->post('/register', $fields + ['role_id' => 1, 'role' => 'staff', 'is_active' => 0]);
+        $step1->assertRedirect('/register')->assertSessionHasNoErrors();
+
+        $normalized = strtolower(trim((string) $fields['email']));
+        $sent = Mail::sent(OtpCodeMail::class, fn (OtpCodeMail $mail): bool => $mail->hasTo($normalized));
+        self::assertNotEmpty($sent);
+        $code = $sent->last()->code;
+
+        return $this->from('/register')->post('/otp/register/ma', ['code' => $code]);
+    }
+
     private function tempPath(string $name): string
     {
         $path = sys_get_temp_dir().DIRECTORY_SEPARATOR.'lvtn-'.bin2hex(random_bytes(6)).'-'.$name;
@@ -120,7 +139,7 @@ class RegistrationTest extends TestCase
 
         $usersBefore = DB::table('users')->count();
         $fields = $this->fields('  '.strtoupper($email).' ');
-        $this->post('/register', $fields + ['role_id' => 1, 'role' => 'staff', 'is_active' => 0])
+        $this->registerAndVerify($fields)
             ->assertRedirect('/login')
             ->assertSessionHasNoErrors()
             ->assertSessionHas('status');
@@ -157,6 +176,7 @@ class RegistrationTest extends TestCase
 
     public function test_gmail_outside_list_and_invalid_form_create_no_account(): void
     {
+        Mail::fake();
         $this->invite('DHSV90000003@gmail.com', 'DHSV90000003');
         $usersBefore = DB::table('users')->count();
 
@@ -164,22 +184,27 @@ class RegistrationTest extends TestCase
             ->post('/register', [])
             ->assertRedirect('/register')
             ->assertSessionHasErrors(['full_name', 'login', 'email', 'password', 'password_confirmation'])
-            ->assertSessionDoesntHaveErrors(['activation_code']);
+            ->assertSessionDoesntHaveErrors(['activation_code'])
+            ->assertSessionMissing('otp_flow');
 
         $response = $this->from('/register')->post('/register', $this->fields('DHSV90000099@gmail.com', 'sv.ngoai.danh.sach'));
-        $response->assertRedirect('/register')->assertSessionHasErrors(['email' => self::NOT_INVITED]);
+        $response->assertRedirect('/register')
+            ->assertSessionHasErrors(['email' => self::NOT_INVITED])
+            ->assertSessionMissing('otp_flow');
         self::assertSame('sv.ngoai.danh.sach', session()->getOldInput('login'));
         $this->followRedirects($response)
             ->assertSee('sv.ngoai.danh.sach')
             ->assertSee(self::NOT_INVITED)
             ->assertDontSee('mat-khau-dung-cho-test');
 
+        Mail::assertNothingSent();
         self::assertSame($usersBefore, DB::table('users')->count());
         self::assertNull(DB::table('registration_invitations')->where('email', 'dhsv90000003@gmail.com')->value('user_id'));
     }
 
     public function test_concurrent_registration_of_same_gmail_creates_single_account(): void
     {
+        Mail::fake();
         config(['database.connections.mysql_race' => config('database.connections.mysql')]);
         $email = 'dhsv90000005@gmail.com';
         $raceLogin = 'race.sv90000005';
@@ -192,9 +217,19 @@ class RegistrationTest extends TestCase
             'account_type' => 'student',
         ]);
 
+        $this->from('/register')
+            ->post('/register', $this->fields($email, 'race.sv.thu.hai'))
+            ->assertRedirect('/register')
+            ->assertSessionHasNoErrors();
+
+        self::assertFalse($race->table('users')->where('email', $email)->exists());
+        $sent = Mail::sent(OtpCodeMail::class, fn (OtpCodeMail $mail): bool => $mail->hasTo($email));
+        self::assertNotEmpty($sent);
+        $code = $sent->last()->code;
+
         $fired = false;
         DB::listen(function (QueryExecuted $query) use (&$fired, $race, $email, $raceLogin): void {
-            if ($fired || !str_contains(strtolower($query->sql), 'from `users` where `login`')) {
+            if ($fired || !str_contains(strtolower($query->sql), 'update `email_otps` set `verified_at`')) {
                 return;
             }
             $fired = true;
@@ -213,7 +248,7 @@ class RegistrationTest extends TestCase
         });
 
         $this->from('/register')
-            ->post('/register', $this->fields($email, 'race.sv.thu.hai'))
+            ->post('/otp/register/ma', ['code' => $code])
             ->assertRedirect('/register')
             ->assertSessionHasErrors(['email' => self::ALREADY_USED]);
         self::assertTrue($fired);
@@ -242,7 +277,7 @@ class RegistrationTest extends TestCase
         self::assertSame(10, DB::table('registration_invitations')->where('school_code', 'like', 'DHSV9100%')->where('account_type', 'student')->whereNull('activation_hash')->count());
         self::assertSame(5, DB::table('registration_invitations')->where('school_code', 'like', 'DHGV910%')->where('account_type', 'lecturer')->whereNull('activation_hash')->count());
 
-        $this->post('/register', $this->fields('giangvien1.thu@gmail.com', 'gv.tu.lenh'))->assertRedirect('/login')->assertSessionHasNoErrors();
+        $this->registerAndVerify($this->fields('giangvien1.thu@gmail.com', 'gv.tu.lenh'))->assertRedirect('/login')->assertSessionHasNoErrors();
         $used = DB::table('registration_invitations')->where('school_code', 'DHGV9100001')->first();
         self::assertNotNull($used->user_id);
 
@@ -286,7 +321,7 @@ class RegistrationTest extends TestCase
     {
         $this->invite('DHSV90000007@gmail.com', 'DHSV90000007');
         $borrowerFields = $this->fields('DHSV90000007@gmail.com', 'sv90000007');
-        $this->post('/register', $borrowerFields)->assertRedirect('/login');
+        $this->registerAndVerify($borrowerFields)->assertRedirect('/login');
         User::where('login', $borrowerFields['login'])->update(['is_active' => false]);
 
         foreach ([$borrowerFields['login'], $borrowerFields['email']] as $identifier) {
@@ -339,7 +374,7 @@ class RegistrationTest extends TestCase
         $email = 'dhsv93000001@gmail.com';
         $this->invite($email, 'DHSV93000001');
         $intruder = $this->fields($email, 'nguoi.dang.ky.nham');
-        $this->post('/register', $intruder)->assertRedirect('/login');
+        $this->registerAndVerify($intruder)->assertRedirect('/login');
         $intruderId = (int) User::where('login', 'nguoi.dang.ky.nham')->value('id');
         $this->post('/login', ['login' => $intruder['login'], 'password' => $intruder['password']])->assertRedirect('/muon-thiet-bi');
 
@@ -360,7 +395,8 @@ class RegistrationTest extends TestCase
         $this->get('/muon-thiet-bi')->assertRedirect('/login');
         $this->assertGuest();
 
-        $this->post('/register', $this->fields($email, 'chu.gmail.that'))->assertRedirect('/login')->assertSessionHasNoErrors();
+        CarbonImmutable::setTestNow(CarbonImmutable::now('UTC')->addSeconds(61));
+        $this->registerAndVerify($this->fields($email, 'chu.gmail.that'))->assertRedirect('/login')->assertSessionHasNoErrors();
         self::assertSame((int) User::where('login', 'chu.gmail.that')->value('id'), (int) DB::table('registration_invitations')->where('email', $email)->value('user_id'));
         self::assertSame(1, Artisan::call('registration:revoke', ['email' => 'chua-cap@gmail.com', '--staff' => 'staff.thuhoi', '--yes' => true]));
     }
@@ -371,7 +407,7 @@ class RegistrationTest extends TestCase
         $email = 'dhsv93000002@gmail.com';
         $this->invite($email, 'DHSV93000002');
         $intruder = $this->fields($email, 'nguoi.co.phieu');
-        $this->post('/register', $intruder)->assertRedirect('/login');
+        $this->registerAndVerify($intruder)->assertRedirect('/login');
         $intruderId = (int) User::where('login', 'nguoi.co.phieu')->value('id');
         $requestId = DB::table('borrow_requests')->insertGetId([
             'borrower_id' => $intruderId,
@@ -404,13 +440,93 @@ class RegistrationTest extends TestCase
         $this->assertGuest();
         $this->from('/login')->post('/login', ['login' => $intruder['login'], 'password' => $intruder['password']])->assertSessionHasErrors(['login']);
 
+        CarbonImmutable::setTestNow(CarbonImmutable::now('UTC')->addSeconds(61));
         $owner = $this->fields($email, 'chu.gmail.co.phieu');
-        $this->post('/register', $owner)->assertRedirect('/login')->assertSessionHasNoErrors();
+        $this->registerAndVerify($owner)->assertRedirect('/login')->assertSessionHasNoErrors();
         $ownerId = (int) User::where('login', 'chu.gmail.co.phieu')->value('id');
         self::assertNotSame($intruderId, $ownerId);
         self::assertSame($ownerId, (int) DB::table('registration_invitations')->where('email', $email)->value('user_id'));
         self::assertSame(0, DB::table('borrow_requests')->where('borrower_id', $ownerId)->count());
         $this->post('/login', ['login' => $email, 'password' => $owner['password']])->assertRedirect('/muon-thiet-bi');
         $this->assertAuthenticatedAs(User::findOrFail($ownerId));
+    }
+
+    public function test_registration_defers_account_creation_until_otp_verified_and_hashes_password(): void
+    {
+        Mail::fake();
+        $email = 'dhsv94000001@gmail.com';
+        $this->invite($email, 'DHSV94000001');
+        $fields = $this->fields($email, 'sv94000001');
+
+        $this->from('/register')
+            ->post('/register', $fields)
+            ->assertRedirect('/register')
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseMissing('users', ['email' => $email]);
+        $pending = session('registration.pending');
+        self::assertIsArray($pending);
+        self::assertArrayNotHasKey('password', $pending);
+        self::assertTrue(Hash::check($fields['password'], $pending['password_hash']));
+        self::assertSame('register', session('otp_flow.purpose'));
+        self::assertSame('code', session('otp_flow.step'));
+
+        $this->get('/register')
+            ->assertOk()
+            ->assertSee('id="otp-dialog"', false)
+            ->assertSee('Đã gửi tới', false)
+            ->assertSee('d****@gmail.com')
+            ->assertSee('aria-label="Mã xác nhận"', false)
+            ->assertDontSee('equipment-modal-close', false)
+            ->assertDontSee('có hiệu lực')
+            ->assertDontSee('>Mã OTP<', false);
+
+        $sent = Mail::sent(OtpCodeMail::class, fn (OtpCodeMail $mail): bool => $mail->hasTo($email));
+        self::assertCount(1, $sent);
+
+        $this->from('/register')
+            ->post('/otp/register/ma', ['code' => $sent->first()->code])
+            ->assertRedirect('/login')
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('users', ['email' => $email, 'login' => 'sv94000001']);
+    }
+
+    public function test_canceling_otp_dialog_allows_restarting_registration_cleanly(): void
+    {
+        Mail::fake();
+        $email = 'dhsv94000002@gmail.com';
+        $this->invite($email, 'DHSV94000002');
+        $fields = $this->fields($email, 'sv94000002');
+
+        $this->from('/register')->post('/register', $fields)->assertRedirect('/register');
+        $this->post('/otp/register/huy')
+            ->assertRedirect('/register')
+            ->assertSessionMissing('otp_flow')
+            ->assertSessionMissing('registration.pending');
+
+        $this->assertDatabaseMissing('users', ['email' => $email]);
+
+        CarbonImmutable::setTestNow(CarbonImmutable::now('UTC')->addSeconds(61));
+        $this->registerAndVerify($fields)->assertRedirect('/login')->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('users', ['email' => $email, 'login' => 'sv94000002']);
+    }
+
+    public function test_registration_creates_account_immediately_when_otp_not_required(): void
+    {
+        Mail::fake();
+        config(['otp.required' => false]);
+        $email = 'dhsv94000003@gmail.com';
+        $this->invite($email, 'DHSV94000003');
+        $fields = $this->fields($email, 'sv94000003');
+
+        $this->from('/register')
+            ->post('/register', $fields)
+            ->assertRedirect('/login')
+            ->assertSessionHasNoErrors();
+
+        Mail::assertNothingSent();
+        $this->assertDatabaseHas('users', ['email' => $email, 'login' => 'sv94000003']);
+        $this->get('/register')->assertOk()->assertDontSee('otp-dialog.js', false);
     }
 }

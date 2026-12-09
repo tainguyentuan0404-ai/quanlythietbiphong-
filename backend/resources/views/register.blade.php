@@ -55,5 +55,9 @@
         <p class="auth-switch">Đã có tài khoản? <a href="{{ route('login') }}">Đăng nhập</a></p>
     </section>
 </div>
+@if(config('otp.required', true))
+    @include('partials.otp-dialog', ['purpose' => 'register'])
+    <script src="/otp-dialog.js?v={{ filemtime(public_path('otp-dialog.js')) }}" defer></script>
+@endif
 <script src="/login.js?v={{ filemtime(public_path('login.js')) }}" defer></script>
 @endsection
