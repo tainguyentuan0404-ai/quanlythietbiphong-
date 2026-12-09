@@ -10,6 +10,7 @@ use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\MaintenanceController;
 use App\Http\Controllers\OtpFlowController;
 use App\Http\Controllers\PasswordResetController;
+use App\Http\Controllers\SandboxInboxController;
 use App\Http\Controllers\RegistrationController;
 use App\Http\Controllers\ScheduleController;
 use App\Http\Controllers\SessionController;
@@ -38,6 +39,7 @@ Route::middleware(['auth', ActiveAccount::class])->group(function () {
     Route::get('/muon-thiet-bi/thiet-bi/{id}', [BorrowerPortalController::class, 'showEquipment'])->whereNumber('id')->name('borrower.equipment.show');
     Route::get('/tai-khoan', [AccountController::class, 'profile'])->name('account.show');
     Route::post('/tai-khoan/mat-khau', [AccountController::class, 'updatePassword'])->middleware('throttle:10,1')->name('account.password');
+    Route::get('/hop-thu-thu-nghiem', [SandboxInboxController::class, 'index'])->name('sandbox.inbox');
     Route::get('/accounts', [AccountController::class, 'index'])->name('accounts.index');
     Route::get('/accounts/{id}', [AccountController::class, 'show'])->whereNumber('id')->name('accounts.show');
     Route::post('/accounts/{id}/revoke', [AccountController::class, 'revoke'])->whereNumber('id')->name('accounts.revoke');
