@@ -1,6 +1,7 @@
 body.borrower-portal {
+    --bg-tint: #eaf0f8;
     display: block;
-    background: var(--bg);
+    background: var(--bg-tint);
     color: var(--ink);
 }
 .bp-header {
@@ -415,19 +416,69 @@ body.borrower-portal {
 #doi-mat-khau {
     scroll-margin-top: 80px;
 }
-.bp-page-head {
+.bp-banner {
+    position: relative;
     display: flex;
     align-items: center;
-    justify-content: space-between;
     flex-wrap: wrap;
-    gap: 12px;
-    margin: 0 0 18px;
+    gap: 16px 32px;
+    min-height: 120px;
+    margin: 0 0 20px;
+    padding: 24px 32px;
+    border-radius: var(--r-md);
+    background: var(--ink) url('/images/lab-bg.jpg') center 40% / cover no-repeat;
+    color: #ffffff;
+    overflow: hidden;
 }
-.bp-page-head h1 {
+.bp-banner::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: rgba(16, 35, 68, 0.78);
+}
+.bp-banner > * {
+    position: relative;
+}
+.bp-banner h1 {
     margin: 0;
+    margin-right: auto;
     font-size: var(--fs-xl);
     line-height: 1.2;
+    color: #ffffff;
+}
+.bp-banner-stats {
+    display: flex;
+    gap: 32px;
+    margin: 0;
+}
+.bp-banner-stats dt {
+    font-size: var(--fs-sm);
+    color: #dce6f5;
+}
+.bp-banner-stats dd {
+    margin: 0;
+    font-size: var(--fs-xl);
+    font-weight: 600;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+}
+.bp-banner .bp-cta {
+    background: #ffffff;
+    border-color: #ffffff;
     color: var(--ink);
+}
+.bp-banner .bp-cta:hover {
+    background: var(--brand-soft);
+    border-color: var(--brand-soft);
+}
+@media (max-width: 640px) {
+    .bp-banner {
+        padding: 18px 16px;
+        gap: 14px 20px;
+    }
+    .bp-banner .bp-cta {
+        width: 100%;
+    }
 }
 .bp-cta {
     display: inline-flex;
