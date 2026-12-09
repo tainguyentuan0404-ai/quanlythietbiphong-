@@ -581,7 +581,8 @@ class BorrowingMaintenanceTest extends TestCase
 
     public function test_borrowing_form_issues_token_and_validation_retry_keeps_it(): void
     {
-        $form = $this->actingAs($this->borrower)->get('/borrowing/create')->assertOk();
+        $this->actingAs($this->staff)->get('/borrowing/create')->assertOk()->assertSee('class="page-narrow"', false);
+        $form = $this->actingAs($this->borrower)->get('/borrowing/create')->assertOk()->assertSee('class="page-narrow"', false);
         $token = $form->viewData('token');
         self::assertTrue(Str::isUlid($token));
         $nextForm = $this->get('/borrowing/create')->assertOk();
@@ -3245,6 +3246,7 @@ class BorrowingMaintenanceTest extends TestCase
         $this->get($url)
             ->assertOk()
             ->assertSee('<html', false)
+            ->assertSee('class="page-narrow"', false)
             ->assertSee('Dải đo 0–20 V')
             ->assertSee('Phòng thử nghiệm / Tủ thử nghiệm')
             ->assertDontSee('Tủ đã khóa')
@@ -3252,6 +3254,7 @@ class BorrowingMaintenanceTest extends TestCase
         $this->get($url, ['X-Requested-With' => 'XMLHttpRequest'])
             ->assertOk()
             ->assertDontSee('<html', false)
+            ->assertDontSee('page-narrow')
             ->assertSee('Dải đo 0–20 V');
 
         DB::table('equipment_types')->where('id', $this->equipmentTypeId)->update(['is_active' => false]);

@@ -9,6 +9,7 @@
 @extends($useBorrowerLayout ? 'layouts.borrower' : 'layout')
 @section('title', $editing ? 'Sửa phiếu mượn' : 'Đăng ký mượn thiết bị')
 @section('content')
+<div class="page-narrow">
 <div class="heading">
     <div>
         <h1>{{ $editing ? 'Sửa phiếu mượn #'.$editing->id : 'Đăng ký mượn thiết bị' }}</h1>
@@ -120,6 +121,7 @@
     </div>
     <p id="borrowing-submit-status" class="muted" role="status" aria-live="polite" hidden>{{ $editing ? 'Đang lưu thay đổi, vui lòng chờ...' : 'Đang gửi phiếu, vui lòng chờ...' }}</p>
 </form>
+</div>
 
 <script>
 (() => {
