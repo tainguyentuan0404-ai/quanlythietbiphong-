@@ -75,7 +75,7 @@
                         <td data-label="Thời điểm &amp; Sự kiện">
                             <div class="entity-stack">
                                 <strong>{{ $event->event_label }}</strong>
-                                <span class="meta-strip">@if($event->request_id)<a href="{{ route('borrowing.show', $event->request_id) }}">#{{ $event->request_id }}</a>@endif<span>{{ \Illuminate\Support\Carbon::parse($event->occurred_at, 'UTC')->tz($displayTimezone)->format('d/m/Y H:i') }}</span></span>
+                                <span class="meta-strip">@if($event->request_id)<a href="{{ route('borrowing.show', $event->request_id) }}">#{{ $event->request_id }}</a>@endif<span>{{ \App\Support\LocalTime::format($event->occurred_at) }}</span></span>
                             </div>
                         </td>
                         <td data-label="Thiết bị">

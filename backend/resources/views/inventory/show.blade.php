@@ -128,7 +128,7 @@
                         <td>
                             <a href="/equipment/{{ $item->equipment_type_id }}">{{ $item->name }}</a>
                             @if($item->counted_at)
-                                <small>Đếm bởi {{ $item->counter_name ?? 'Hệ thống' }} lúc {{ \Illuminate\Support\Carbon::parse($item->counted_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</small>
+                                <small>Đếm bởi {{ $item->counter_name ?? 'Hệ thống' }} lúc {{ \App\Support\LocalTime::format($item->counted_at) }}</small>
                             @endif
                         </td>
                         <td>{{ $conditionLabels[$item->physical_condition] ?? $item->physical_condition }}</td>

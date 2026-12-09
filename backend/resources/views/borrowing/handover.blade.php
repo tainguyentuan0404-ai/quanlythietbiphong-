@@ -5,7 +5,7 @@
     <h1>Xác nhận bàn giao phiếu #{{ $borrowRequest->id }}</h1>
     <div class="handover-meta">
         <span>Người nhận: <strong @class(['borrower-name-staff' => ($borrowRequest->borrower_role_code ?? null) === 'staff'])>{{ $borrowRequest->borrower_name }}</strong></span>
-        <span>Giờ hẹn: <strong>{{ \Illuminate\Support\Carbon::parse($borrowRequest->pickup_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</strong></span>
+        <span>Giờ hẹn: <strong>{{ \App\Support\LocalTime::format($borrowRequest->pickup_at) }}</strong></span>
     </div>
 </div>
 

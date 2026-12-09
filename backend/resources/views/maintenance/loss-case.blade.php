@@ -27,7 +27,7 @@
         <div><span class="detail-label">Còn phải xử lý</span><strong>{{ $lossCase->quantity - $lossCase->recovered_quantity - $lossCase->written_off_quantity }}</strong></div>
         @if($lossCase->status === 'closed')
             <div><span class="detail-label">Người đóng hồ sơ</span><strong>{{ $lossCase->resolver_name ?? '—' }}</strong></div>
-            <div><span class="detail-label">Thời điểm đóng</span><strong>{{ $lossCase->resolved_at ? \Illuminate\Support\Carbon::parse($lossCase->resolved_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') : '—' }}</strong></div>
+            <div><span class="detail-label">Thời điểm đóng</span><strong>{{ $lossCase->resolved_at ? \App\Support\LocalTime::format($lossCase->resolved_at) : '—' }}</strong></div>
         @endif
     </div>
 </section>
@@ -39,7 +39,7 @@
             <article class="activity-entry">
                 <div class="activity-heading">
                     <span class="meta-strip"><strong>Báo cáo #{{ $report->id }}</strong><span>{{ $report->quantity }} chiếc</span><span @class(['tag', 'status-tag', 'tag-pending' => in_array($report->status, ['open', 'in_progress'], true)])>{{ ['open' => 'Chờ tiếp nhận', 'in_progress' => 'Đang xử lý', 'closed' => 'Đã xử lý'][$report->status] ?? $report->status }}</span></span>
-                    <span class="activity-meta"><span>{{ $report->reporter_name }}</span><span>{{ \Illuminate\Support\Carbon::parse($report->reported_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</span></span>
+                    <span class="activity-meta"><span>{{ $report->reporter_name }}</span><span>{{ \App\Support\LocalTime::format($report->reported_at) }}</span></span>
                 </div>
                 <p>{{ $report->description }}</p>
             </article>
@@ -58,7 +58,7 @@
                 <tbody>
                     @foreach($recoveries as $recovery)
                         <tr>
-                            <td>{{ \Illuminate\Support\Carbon::parse($recovery->happened_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</td>
+                            <td>{{ \App\Support\LocalTime::format($recovery->happened_at) }}</td>
                             <td class="num">{{ $recovery->quantity }}</td>
                             <td>{{ $stockState($recovery->physical_condition, $recovery->use_state) }}</td>
                             <td>{{ $recovery->room_name }} / {{ $recovery->location_name }}</td>
@@ -122,7 +122,7 @@
         <article class="activity-entry">
             <div class="activity-heading">
                 <strong>{{ $activity->action_label }}</strong>
-                <span class="activity-meta"><span>{{ $activity->actor_name ?? 'Hệ thống' }}</span><span>{{ \Illuminate\Support\Carbon::parse($activity->happened_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</span></span>
+                <span class="activity-meta"><span>{{ $activity->actor_name ?? 'Hệ thống' }}</span><span>{{ \App\Support\LocalTime::format($activity->happened_at) }}</span></span>
             </div>
             @if($activity->summary_items)
                 <ul class="activity-kv-list">

@@ -27,7 +27,7 @@
         <div><span class="detail-label">Thiết bị</span><span class="entity-stack"><strong>{{ $report->equipment_name }}</strong><span class="code">{{ $report->equipment_code }}</span></span></div>
         <div><span class="detail-label">Số lượng hỏng được báo</span><strong>{{ $report->quantity }}</strong></div>
         <div><span class="detail-label">Người báo</span><strong>{{ $report->reporter_name }}</strong></div>
-        <div><span class="detail-label">Thời điểm báo</span><strong>{{ \Illuminate\Support\Carbon::parse($report->reported_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</strong></div>
+        <div><span class="detail-label">Thời điểm báo</span><strong>{{ \App\Support\LocalTime::format($report->reported_at) }}</strong></div>
         @if($report->source_balance_id)
             <div>
                 <span class="detail-label">Vị trí / nguồn tồn kho</span>
@@ -45,7 +45,7 @@
             <div><span class="detail-label">Nguồn báo hỏng</span><strong>Ghi nhận khi nhận trả</strong></div>
             <div><span class="detail-label">Tình trạng xác nhận khi trả</span><strong>{{ $report->returned_damaged_quantity ?? 0 }} chiếc hỏng</strong></div>
             @if($report->return_received_at)
-                <div><span class="detail-label">Thời điểm xác nhận trả</span><strong>{{ \Illuminate\Support\Carbon::parse($report->return_received_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</strong></div>
+                <div><span class="detail-label">Thời điểm xác nhận trả</span><strong>{{ \App\Support\LocalTime::format($report->return_received_at) }}</strong></div>
             @endif
         @endif
     </div>
@@ -73,13 +73,13 @@
                 <small>Vị trí đang phân công: {{ $job->room_name ?? '—' }} / {{ $job->location_name ?? '—' }}</small>
             @endif
             @if($job->planned_at)
-                <small>Dự kiến: {{ \Illuminate\Support\Carbon::parse($job->planned_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</small>
+                <small>Dự kiến: {{ \App\Support\LocalTime::format($job->planned_at) }}</small>
             @endif
             @if($job->started_at)
-                <small>Bắt đầu: {{ \Illuminate\Support\Carbon::parse($job->started_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</small>
+                <small>Bắt đầu: {{ \App\Support\LocalTime::format($job->started_at) }}</small>
             @endif
             @if($job->accepted_at)
-                <small>Nghiệm thu: {{ \Illuminate\Support\Carbon::parse($job->accepted_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</small>
+                <small>Nghiệm thu: {{ \App\Support\LocalTime::format($job->accepted_at) }}</small>
             @endif
         </article>
     @empty
@@ -93,7 +93,7 @@
         <article class="activity-entry">
             <div class="activity-heading">
                 <strong>{{ $activity->action_label }}</strong>
-                <span class="activity-meta"><span>{{ $activity->actor_name ?? 'Hệ thống' }}</span><span>{{ \Illuminate\Support\Carbon::parse($activity->happened_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</span></span>
+                <span class="activity-meta"><span>{{ $activity->actor_name ?? 'Hệ thống' }}</span><span>{{ \App\Support\LocalTime::format($activity->happened_at) }}</span></span>
             </div>
             @if($activity->summary_items)
                 <ul class="activity-kv-list">

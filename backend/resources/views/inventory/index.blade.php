@@ -64,7 +64,7 @@
                         <td class="code">#{{ $session->id }}</td>
                         <td>{{ $session->room }}<small>{{ $session->location }}</small></td>
                         <td>{{ $session->creator ?? 'Hệ thống' }}</td>
-                        <td>{{ \Illuminate\Support\Carbon::parse($session->started_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</td>
+                        <td>{{ \App\Support\LocalTime::format($session->started_at) }}</td>
                         <td>
                             <span class="tag {{ $session->status === 'closed' ? 'tag-closed' : 'tag-draft' }}">
                                 {{ $session->status === 'closed' ? 'Đã hoàn tất' : 'Đang kiểm kê' }}

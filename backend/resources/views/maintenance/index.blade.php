@@ -68,7 +68,7 @@
                         </td>
                         <td data-label="Người báo / thời điểm">
                             {{ $report->reporter_name }}
-                            <small>{{ \Illuminate\Support\Carbon::parse($report->reported_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</small>
+                            <small>{{ \App\Support\LocalTime::format($report->reported_at) }}</small>
                         </td>
                         <td data-label="Nguồn / vị trí">
                             @if($report->handover_item_id)
@@ -100,10 +100,10 @@
                                 @endif
                                 <small>Kỹ thuật viên: {{ $report->technician_name ?? 'Chưa phân công' }}</small>
                                 @if($report->started_at)
-                                    <small>Bắt đầu: {{ \Illuminate\Support\Carbon::parse($report->started_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</small>
+                                    <small>Bắt đầu: {{ \App\Support\LocalTime::format($report->started_at) }}</small>
                                 @endif
                                 @if($report->accepted_at)
-                                    <small>Nghiệm thu: {{ \Illuminate\Support\Carbon::parse($report->accepted_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</small>
+                                    <small>Nghiệm thu: {{ \App\Support\LocalTime::format($report->accepted_at) }}</small>
                                 @endif
                             @else
                                 <span class="muted">Chưa có công việc bảo trì</span>

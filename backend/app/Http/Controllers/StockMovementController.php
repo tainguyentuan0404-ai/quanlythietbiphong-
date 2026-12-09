@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\StockLedger;
+use App\Support\ActivityLog;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -103,8 +105,7 @@ class StockMovementController
                     ]);
                 }
 
-                DB::table('stock_movements')->insert([
-                    'from_balance_id' => null,
+                StockLedger::record([
                     'to_balance_id' => $toBalanceId,
                     'quantity' => $qty,
                     'event_kind' => 'receipt',
@@ -113,19 +114,19 @@ class StockMovementController
                     'happened_at' => $now,
                 ]);
 
-                DB::table('activity_logs')->insert([
-                    'actor_id' => $request->user()->id,
-                    'subject_type' => 'equipment_type',
-                    'subject_id' => $id,
-                    'action' => 'receipt',
-                    'details_json' => json_encode([
+                ActivityLog::record(
+                    $request->user()->id,
+                    'equipment_type',
+                    $id,
+                    'receipt',
+                    [
                         'token' => $token,
                         'location_id' => $locationId,
                         'quantity' => $qty,
                         'reason' => $reason,
-                    ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-                    'happened_at' => $now,
-                ]);
+                    ],
+                    $now
+                );
 
                 return [
                     'state' => 'recorded',
@@ -263,7 +264,7 @@ class StockMovementController
                     ]);
                 }
 
-                DB::table('stock_movements')->insert([
+                StockLedger::record([
                     'from_balance_id' => $fromBalance->id,
                     'to_balance_id' => $toBalanceId,
                     'quantity' => $qty,
@@ -273,20 +274,20 @@ class StockMovementController
                     'happened_at' => $now,
                 ]);
 
-                DB::table('activity_logs')->insert([
-                    'actor_id' => $request->user()->id,
-                    'subject_type' => 'equipment_type',
-                    'subject_id' => $id,
-                    'action' => 'transfer',
-                    'details_json' => json_encode([
+                ActivityLog::record(
+                    $request->user()->id,
+                    'equipment_type',
+                    $id,
+                    'transfer',
+                    [
                         'token' => $token,
                         'from_location_id' => $fromId,
                         'to_location_id' => $toId,
                         'quantity' => $qty,
                         'reason' => $reason,
-                    ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-                    'happened_at' => $now,
-                ]);
+                    ],
+                    $now
+                );
 
                 return [
                     'state' => 'recorded',

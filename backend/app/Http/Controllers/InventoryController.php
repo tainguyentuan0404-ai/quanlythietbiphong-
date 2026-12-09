@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\ActivityLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -138,19 +139,19 @@ class InventoryController
             }
             DB::table('inventory_items')->insert($items);
 
-            DB::table('activity_logs')->insert([
-                'actor_id' => $request->user()->id,
-                'subject_type' => 'inventory_session',
-                'subject_id' => $sessionId,
-                'action' => 'create',
-                'details_json' => json_encode([
+            ActivityLog::record(
+                $request->user()->id,
+                'inventory_session',
+                $sessionId,
+                'create',
+                [
                     'token' => $token,
                     'location_id' => $location->id,
                     'item_count' => count($items),
                     'total_expected' => $totalExpected,
-                ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-                'happened_at' => $now,
-            ]);
+                ],
+                $now
+            );
 
             return [$sessionId, false, null];
         });
@@ -335,18 +336,18 @@ class InventoryController
                 'closed_at' => $now,
             ]);
 
-            DB::table('activity_logs')->insert([
-                'actor_id' => $request->user()->id,
-                'subject_type' => 'inventory_session',
-                'subject_id' => $id,
-                'action' => 'close',
-                'details_json' => json_encode([
+            ActivityLog::record(
+                $request->user()->id,
+                'inventory_session',
+                $id,
+                'close',
+                [
                     'location_id' => $session->location_id,
                     'total_items' => $items->count(),
                     'discrepancy_items' => $discrepancies,
-                ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-                'happened_at' => $now,
-            ]);
+                ],
+                $now
+            );
 
             return false;
         });
