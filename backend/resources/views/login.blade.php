@@ -2,6 +2,8 @@
 @section('title', 'Đăng nhập')
 @section('content')
 @php
+    $otpEnabled = (bool) config('otp.required', true);
+    $forgotOpen = $otpEnabled && session('otp_flow.purpose') === 'forgot';
     $isGeneralLoginError = session('login_error_scope') === 'general';
     $generalErrors = [];
     if ($isGeneralLoginError && $errors->has('login')) {
@@ -14,6 +16,11 @@
     }
     $loginFieldError = $isGeneralLoginError ? null : $errors->first('login');
     $passwordFieldError = $errors->first('password');
+    if ($forgotOpen) {
+        $generalErrors = [];
+        $loginFieldError = null;
+        $passwordFieldError = null;
+    }
 @endphp
 <div class="login-backdrop login-backdrop-solo" aria-hidden="true">
     <div class="login-backdrop-photo"></div>
@@ -43,7 +50,10 @@
                 @if($loginFieldError)<p id="login-error" class="field-error" role="alert">{{ $loginFieldError }}</p>@endif
             </div>
             <div class="login-field">
-                <label for="login-password">Mật khẩu</label>
+                <div class="login-label-row">
+                    <label for="login-password">Mật khẩu</label>
+                    @if($otpEnabled)<button type="submit" form="otp-forgot-open-form" class="login-forgot" formnovalidate>Quên mật khẩu?</button>@endif
+                </div>
                 <div class="password-field">
                     <input id="login-password" type="password" name="password" autocomplete="current-password" required @if($passwordFieldError) aria-invalid="true" aria-describedby="password-error"@endif>
                     <button type="button" class="password-toggle" data-password-toggle aria-controls="login-password" aria-pressed="false" aria-label="Hiện mật khẩu">
@@ -55,8 +65,15 @@
             </div>
             <button class="primary login-submit" type="submit">Đăng nhập</button>
         </form>
+        @if($otpEnabled)
+            <form id="otp-forgot-open-form" method="post" action="{{ route('otp.forgot.open') }}">@csrf</form>
+        @endif
         <p class="auth-switch">Chưa có tài khoản? <a href="{{ route('register') }}">Tạo tài khoản</a></p>
     </section>
 </div>
+@if($otpEnabled)
+    @include('partials.otp-dialog', ['purpose' => 'forgot'])
+    <script src="/otp-dialog.js?v={{ filemtime(public_path('otp-dialog.js')) }}" defer></script>
+@endif
 <script src="/login.js?v={{ filemtime(public_path('login.js')) }}" defer></script>
 @endsection

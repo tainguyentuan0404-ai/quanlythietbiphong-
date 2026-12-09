@@ -9,6 +9,7 @@ use App\Http\Controllers\HistoryReportController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\MaintenanceController;
 use App\Http\Controllers\OtpFlowController;
+use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\RegistrationController;
 use App\Http\Controllers\ScheduleController;
 use App\Http\Controllers\SessionController;
@@ -28,6 +29,7 @@ Route::middleware('otp.enabled')->group(function () {
     Route::post('/otp/password/gui', [OtpFlowController::class, 'sendPassword'])->middleware(['auth', ActiveAccount::class, 'throttle:5,1'])->name('otp.password.send');
     Route::post('/otp/{purpose}/gui-lai', [OtpFlowController::class, 'resend'])->whereIn('purpose', ['register', 'forgot', 'password'])->middleware(['otp.purpose', 'throttle:5,1'])->name('otp.resend');
     Route::post('/otp/{purpose}/ma', [OtpFlowController::class, 'verify'])->whereIn('purpose', ['register', 'forgot', 'password'])->middleware(['otp.purpose', 'throttle:10,1'])->name('otp.verify');
+    Route::post('/quen-mat-khau/dat-lai', [PasswordResetController::class, 'reset'])->middleware(['guest', 'throttle:10,1'])->name('password.reset.update');
     Route::post('/otp/{purpose}/huy', [OtpFlowController::class, 'cancel'])->whereIn('purpose', ['register', 'forgot', 'password'])->middleware(['otp.purpose', 'throttle:10,1'])->name('otp.cancel');
 });
 Route::middleware(['auth', ActiveAccount::class])->group(function () {
