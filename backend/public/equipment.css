@@ -127,6 +127,8 @@ h1, h2 { margin: 0 0 14px; }
 .stock-list-table td.col-ready { color: var(--ink); font-weight: 600; }
 .panel { padding: 22px; margin-bottom: 18px; background: #ffffff; border: 1px solid var(--border); border-radius: var(--r-md); }
 .narrow { max-width: 610px; margin: 28px auto; }
+.page-narrow { max-width: 720px; margin: 0 auto; }
+@media (min-width: 641px) { .page-narrow .borrowing-schedule { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .fields { display: grid; gap: 16px; }
 label { display: grid; gap: 4px; font-weight: 500; }
 input, select, textarea, button, .button { font: inherit; border: 1px solid var(--border-ctrl); padding: 7px 12px; background: #ffffff; color: var(--text); border-radius: var(--r-sm); }
