@@ -6,6 +6,7 @@
 @section('content')
 @php
     $codeLabels = ['student' => 'MSSV', 'lecturer' => 'Mã giảng viên'];
+    $otpPassword = config('otp.required', true) && filled(auth()->user()->email);
     $passwordFields = [
         ['id' => 'current-password', 'name' => 'current_password', 'label' => 'Mật khẩu hiện tại', 'autocomplete' => 'current-password'],
         ['id' => 'new-password', 'name' => 'password', 'label' => 'Mật khẩu mới', 'autocomplete' => 'new-password', 'help' => 'Ít nhất 12 ký tự.'],
@@ -82,6 +83,14 @@
 
         <section class="bp-profile-card bp-password-card" id="doi-mat-khau" data-password-panel aria-labelledby="password-heading">
             <h2 id="password-heading">Đổi mật khẩu</h2>
+            @if($otpPassword)
+            @if(session('otp_error'))<p class="field-error" role="alert">{{ session('otp_error') }}</p>@endif
+            @if(!is_array(session('otp_flow')))@error('otp_code')<p class="field-error" role="alert">{{ $message }}</p>@enderror @endif
+            <form method="post" action="{{ route('otp.password.send') }}" data-single-submit>
+                @csrf
+                <button class="primary" type="submit">Đổi mật khẩu</button>
+            </form>
+            @else
             <form method="post" action="{{ route('account.password') }}" class="fields bp-password-form" data-single-submit>
                 @csrf
                 @foreach($passwordFields as $field)
@@ -104,9 +113,14 @@
                 @endforeach
                 <button class="primary" type="submit">Lưu mật khẩu</button>
             </form>
+            @endif
         </section>
     </div>
 </div>
 <script src="/login.js?v={{ filemtime(public_path('login.js')) }}" defer></script>
 <script src="/account-profile.js?v={{ filemtime(public_path('account-profile.js')) }}" defer></script>
+@if($otpPassword)
+    @include('partials.otp-dialog', ['purpose' => 'password'])
+    <script src="/otp-dialog.js?v={{ filemtime(public_path('otp-dialog.js')) }}" defer></script>
+@endif
 @endsection

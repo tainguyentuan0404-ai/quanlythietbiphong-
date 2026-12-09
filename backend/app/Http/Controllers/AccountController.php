@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Support\BorrowRequestStatus;
 use App\Support\InvitationIssuer;
+use App\Support\Otp\OtpService;
 use App\Support\RegistrationRevocation;
 use Illuminate\Http\Request;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -150,8 +151,13 @@ class AccountController
         ]);
     }
 
-    public function updatePassword(Request $request)
+    public function updatePassword(Request $request, OtpService $otp)
     {
+        $user = $request->user();
+        if (config('otp.required', true) && filled($user->email)) {
+            return $this->updatePasswordWithOtp($request, $otp);
+        }
+
         $data = $request->validate([
             'current_password' => ['required', 'string', 'max:255'],
             'password' => ['bail', 'required', 'string', 'min:12', 'regex:/\A[^\x00]{1,72}\z/', 'confirmed', 'different:current_password'],
@@ -166,7 +172,6 @@ class AccountController
             'current_password' => 'mật khẩu hiện tại', 'password' => 'mật khẩu mới', 'password_confirmation' => 'lại mật khẩu mới',
         ]);
 
-        $user = $request->user();
         if (!Hash::check($data['current_password'], $user->password_hash)) {
             throw ValidationException::withMessages(['current_password' => 'Mật khẩu hiện tại chưa đúng.']);
         }
@@ -174,6 +179,59 @@ class AccountController
         $request->session()->regenerate();
 
         return redirect()->to(route('account.show').'#doi-mat-khau')->with('status', 'Đã đổi mật khẩu.');
+    }
+
+    private function updatePasswordWithOtp(Request $request, OtpService $otp)
+    {
+        $user = $request->user();
+        $email = strtolower(trim((string) $user->email));
+        $flow = $request->session()->get('otp_flow');
+        $ticket = is_array($flow) && ($flow['purpose'] ?? null) === 'password' && ($flow['step'] ?? null) === 'password' && ($flow['email'] ?? null) === $email
+            ? (int) ($flow['ticket'] ?? 0)
+            : 0;
+        if ($ticket === 0) {
+            return $this->invalidPasswordFlow($request);
+        }
+
+        $data = $request->validate([
+            'password' => ['bail', 'required', 'string', 'min:12', 'regex:/\A[^ ]{1,72}\z/', 'confirmed'],
+            'password_confirmation' => ['required', 'string'],
+        ], [
+            'required' => 'Vui lòng nhập :attribute.',
+            'password.min' => 'Mật khẩu mới cần ít nhất 12 ký tự.',
+            'password.regex' => 'Mật khẩu mới không hợp lệ hoặc vượt quá 72 byte.',
+            'password.confirmed' => 'Hai lần nhập mật khẩu mới chưa khớp.',
+        ], [
+            'password' => 'mật khẩu mới', 'password_confirmation' => 'lại mật khẩu mới',
+        ]);
+        if (Hash::check($data['password'], $user->password_hash)) {
+            throw ValidationException::withMessages(['password' => 'Mật khẩu mới cần khác mật khẩu hiện tại.']);
+        }
+
+        $updated = DB::transaction(function () use ($otp, $ticket, $email, $user, $data): bool {
+            if (!$otp->consume($ticket, $email, 'password_change')) {
+                return false;
+            }
+            DB::table('users')->where('id', $user->id)->update(['password_hash' => Hash::make($data['password'])]);
+
+            return true;
+        });
+        if (!$updated) {
+            return $this->invalidPasswordFlow($request);
+        }
+
+        $request->session()->forget('otp_flow');
+        $request->session()->regenerate();
+
+        return redirect()->to(route('account.show').'#doi-mat-khau')->with('status', 'Đã đổi mật khẩu.');
+    }
+
+    private function invalidPasswordFlow(Request $request)
+    {
+        $request->session()->forget('otp_flow');
+
+        return redirect()->to(route('account.show').'#doi-mat-khau')
+            ->withErrors(['otp_code' => 'Phiên xác nhận không hợp lệ hoặc đã hết hạn.']);
     }
 
     public function storeInvitation(Request $request)
