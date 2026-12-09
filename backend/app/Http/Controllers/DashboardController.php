@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\BorrowRequestScopes;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -26,7 +27,7 @@ class DashboardController
         $openDamageCount = DB::table('damage_reports')
             ->where('status', 'open')
             ->count('id');
-        $overdueCount = BorrowingController::applyOverdueCriteria(DB::table('borrow_requests as br'), Carbon::now('UTC'))
+        $overdueCount = BorrowRequestScopes::overdue(DB::table('borrow_requests as br'), Carbon::now('UTC'))
             ->count('br.id');
 
         $cards = [

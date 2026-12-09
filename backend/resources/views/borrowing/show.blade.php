@@ -91,13 +91,13 @@
     <div class="detail-section">
     <div class="detail-grid">
         <div><span class="detail-label">Mã phiếu</span><strong>#{{ $borrowRequest->id }}</strong></div>
-        <div><span class="detail-label">Ngày đăng ký</span><strong>{{ \Illuminate\Support\Carbon::parse($borrowRequest->submitted_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</strong></div>
-        <div><span class="detail-label">Thời gian nhận dự kiến</span><strong>{{ \Illuminate\Support\Carbon::parse($borrowRequest->pickup_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</strong></div>
-        <div><span class="detail-label">Hạn trả</span><strong>{{ \Illuminate\Support\Carbon::parse($borrowRequest->due_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</strong></div>
+        <div><span class="detail-label">Ngày đăng ký</span><strong>{{ \App\Support\LocalTime::format($borrowRequest->submitted_at) }}</strong></div>
+        <div><span class="detail-label">Thời gian nhận dự kiến</span><strong>{{ \App\Support\LocalTime::format($borrowRequest->pickup_at) }}</strong></div>
+        <div><span class="detail-label">Hạn trả</span><strong>{{ \App\Support\LocalTime::format($borrowRequest->due_at) }}</strong></div>
         <div><span class="detail-label">Phòng sử dụng</span><strong>{{ $borrowRequest->usage_room_name ?? 'Chưa ghi' }}</strong></div>
-        <div><span class="detail-label">Giờ tiết</span><strong>@if($borrowRequest->session_start_at){{ \Illuminate\Support\Carbon::parse($borrowRequest->session_start_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }} – {{ \Illuminate\Support\Carbon::parse($borrowRequest->session_end_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}@else Chưa ghi @endif</strong></div>
+        <div><span class="detail-label">Giờ tiết</span><strong>@if($borrowRequest->session_start_at){{ \App\Support\LocalTime::format($borrowRequest->session_start_at) }} – {{ \App\Support\LocalTime::format($borrowRequest->session_end_at) }}@else Chưa ghi @endif</strong></div>
         <div><span class="detail-label">Mục đích sử dụng</span><strong>{{ ['teaching' => 'Dạy học', 'practice' => 'Thực hành'][$borrowRequest->purpose] ?? $borrowRequest->purpose }}</strong></div>
-        <div><span class="detail-label">Xác nhận mục đích lúc</span><strong>{{ \Illuminate\Support\Carbon::parse($borrowRequest->purpose_confirmed_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</strong></div>
+        <div><span class="detail-label">Xác nhận mục đích lúc</span><strong>{{ \App\Support\LocalTime::format($borrowRequest->purpose_confirmed_at) }}</strong></div>
     </div>
     </div>
     <div class="detail-section">
@@ -114,7 +114,7 @@
         <div><span class="detail-label">Thời gian xét duyệt</span>
             <strong>
                 @if($borrowRequest->reviewed_at)
-                    {{ \Illuminate\Support\Carbon::parse($borrowRequest->reviewed_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}
+                    {{ \App\Support\LocalTime::format($borrowRequest->reviewed_at) }}
                 @else
                     —
                 @endif
@@ -155,7 +155,7 @@
         <h2>Bàn giao thiết bị</h2>
         <div class="detail-grid">
             <div><span class="detail-label">Trạng thái bàn giao</span><strong>{{ $borrowRequest->handover_status === 'handed_over' ? 'Đã bàn giao' : $borrowRequest->handover_status }}</strong></div>
-            <div><span class="detail-label">Thời gian bàn giao</span><strong>{{ \Illuminate\Support\Carbon::parse($borrowRequest->handed_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</strong></div>
+            <div><span class="detail-label">Thời gian bàn giao</span><strong>{{ \App\Support\LocalTime::format($borrowRequest->handed_at) }}</strong></div>
             <div><span class="detail-label">Người giao</span><strong>{{ $borrowRequest->handed_by_name ?? '—' }}</strong></div>
             <div><span class="detail-label">Người nhận</span><strong>{{ $borrowRequest->handover_received_by_name ?? '—' }}</strong></div>
         </div>
@@ -187,12 +187,12 @@
         <div class="detail-grid">
             <div><span class="detail-label">Trạng thái trả</span><strong>{{ $borrowRequest->return_status === 'confirmed' ? 'Đã xác nhận trả' : 'Chờ tiếp nhận trả thiết bị' }}</strong></div>
             <div><span class="detail-label">Người yêu cầu trả</span><strong>{{ $borrowRequest->return_requested_by_name ?? '—' }}</strong></div>
-            <div><span class="detail-label">Thời gian yêu cầu</span><strong>{{ \Illuminate\Support\Carbon::parse($borrowRequest->return_requested_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</strong></div>
+            <div><span class="detail-label">Thời gian yêu cầu</span><strong>{{ \App\Support\LocalTime::format($borrowRequest->return_requested_at) }}</strong></div>
             <div><span class="detail-label">Người nhận trả</span><strong>{{ $borrowRequest->return_received_by_name ?? 'Chưa xác nhận' }}</strong></div>
             <div><span class="detail-label">Thời gian nhận trả</span>
                 <strong>
                     @if($borrowRequest->return_received_at)
-                        {{ \Illuminate\Support\Carbon::parse($borrowRequest->return_received_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}
+                        {{ \App\Support\LocalTime::format($borrowRequest->return_received_at) }}
                     @else
                         —
                     @endif
@@ -221,7 +221,7 @@
                             <td>
                                 @forelse($item->damage_reports as $report)
                                     <div class="meta-strip"><strong>#{{ $report->id }}</strong><span>{{ $report->quantity }} chiếc</span><span @class(['tag', 'status-tag', 'tag-pending' => in_array($report->status, ['open', 'in_progress'], true)])>{{ ['open' => 'Chờ tiếp nhận', 'in_progress' => 'Đang xử lý', 'closed' => 'Đã xử lý'][$report->status] ?? $report->status }}</span></div>
-                                    <div class="activity-meta"><span>Người báo: {{ $report->reporter_name }}</span><span>{{ \Illuminate\Support\Carbon::parse($report->reported_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</span></div>
+                                    <div class="activity-meta"><span>Người báo: {{ $report->reporter_name }}</span><span>{{ \App\Support\LocalTime::format($report->reported_at) }}</span></div>
                                     <small>{{ $report->description }}</small>
                                 @empty
                                     <span class="muted">{{ (int) $item->damaged_quantity > 0 ? 'Chưa có báo cáo hỏng' : '—' }}</span>
@@ -269,7 +269,7 @@
         <article class="activity-entry">
             <div class="activity-heading">
                 <strong>{{ $activity->action_label }}</strong>
-                <span class="activity-meta"><span>{{ $activity->actor_name ?? 'Hệ thống' }}</span><span>{{ \Illuminate\Support\Carbon::parse($activity->happened_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</span></span>
+                <span class="activity-meta"><span>{{ $activity->actor_name ?? 'Hệ thống' }}</span><span>{{ \App\Support\LocalTime::format($activity->happened_at) }}</span></span>
             </div>
             @foreach($activity->summary_items as $parts)
                 <ul class="activity-kv-list">

@@ -13,16 +13,21 @@ class User extends Authenticatable
 
     protected $hidden = ['password_hash'];
 
+    private array $roleCodes = [];
+
     public function canManageEquipment(): bool
     {
-        return $this->is_active && DB::table('roles')
-            ->where('id', $this->role_id)->where('code', 'staff')->exists();
+        return $this->is_active && $this->roleCode() === 'staff';
     }
 
     public function canAccessBorrowing(): bool
     {
-        return $this->is_active && DB::table('roles')
-            ->where('id', $this->role_id)->whereIn('code', ['staff', 'borrower'])->exists();
+        return $this->is_active && in_array($this->roleCode(), ['staff', 'borrower'], true);
+    }
+
+    private function roleCode(): ?string
+    {
+        return $this->roleCodes[$this->role_id] ??= DB::table('roles')->where('id', $this->role_id)->value('code');
     }
 
     public function initials(): string

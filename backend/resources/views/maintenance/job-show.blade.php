@@ -27,9 +27,9 @@
         <div><span class="detail-label">Thiết bị</span><span class="entity-stack"><strong>{{ $job->equipment_name }}</strong><span class="code">{{ $job->equipment_code }}</span></span></div>
         <div><span class="detail-label">Số lượng công việc</span><strong>{{ $job->quantity }} / {{ $job->report_quantity }} chiếc được báo hỏng</strong></div>
         <div><span class="detail-label">Người phụ trách</span><strong>{{ $job->technician_name ?? 'Chưa phân công' }}</strong></div>
-        <div><span class="detail-label">Thời gian dự kiến</span><strong>{{ $job->planned_at ? \Illuminate\Support\Carbon::parse($job->planned_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') : 'Chưa đặt lịch' }}</strong></div>
-        <div><span class="detail-label">Thời điểm bắt đầu</span><strong>{{ $job->started_at ? \Illuminate\Support\Carbon::parse($job->started_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') : 'Chưa bắt đầu' }}</strong></div>
-        <div><span class="detail-label">Thời điểm nghiệm thu</span><strong>{{ $job->accepted_at ? \Illuminate\Support\Carbon::parse($job->accepted_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') : 'Chưa nghiệm thu' }}</strong></div>
+        <div><span class="detail-label">Thời gian dự kiến</span><strong>{{ $job->planned_at ? \App\Support\LocalTime::format($job->planned_at) : 'Chưa đặt lịch' }}</strong></div>
+        <div><span class="detail-label">Thời điểm bắt đầu</span><strong>{{ $job->started_at ? \App\Support\LocalTime::format($job->started_at) : 'Chưa bắt đầu' }}</strong></div>
+        <div><span class="detail-label">Thời điểm nghiệm thu</span><strong>{{ $job->accepted_at ? \App\Support\LocalTime::format($job->accepted_at) : 'Chưa nghiệm thu' }}</strong></div>
         <div><span class="detail-label">Thời lượng thực hiện</span><strong>{{ $executionDuration ?? 'Chưa bắt đầu' }}</strong></div>
         <div><span class="detail-label">Vị trí nguồn</span><strong>{{ $job->room_name ? $job->room_name.' / '.$job->location_name : 'Thiết bị chưa có trong kho' }}</strong></div>
         <div><span class="detail-label">Tiến độ kết quả</span><strong>{{ $job->repaired_quantity + $job->damaged_quantity + $job->retired_quantity }} / {{ $job->quantity }} thiết bị đã phân loại</strong></div>
@@ -93,7 +93,7 @@
         @foreach($movements as $movement)
             <article class="activity-entry">
                 <p>{{ $movement->quantity }} chiếc chuyển từ <strong>{{ $stockState($movement->source_condition, $movement->source_use_state) }}</strong> sang <strong>{{ $stockState($movement->physical_condition, $movement->use_state) }}</strong> tại {{ $movement->room_name }} / {{ $movement->location_name }}.</p>
-                <small>{{ \Illuminate\Support\Carbon::parse($movement->happened_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</small>
+                <small>{{ \App\Support\LocalTime::format($movement->happened_at) }}</small>
             </article>
         @endforeach
     @else
@@ -107,7 +107,7 @@
         <article class="activity-entry">
             <div class="activity-heading">
                 <strong>{{ $activity->action_label }}</strong>
-                <span class="activity-meta"><span>{{ $activity->actor_name ?? 'Hệ thống' }}</span><span>{{ \Illuminate\Support\Carbon::parse($activity->happened_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</span></span>
+                <span class="activity-meta"><span>{{ $activity->actor_name ?? 'Hệ thống' }}</span><span>{{ \App\Support\LocalTime::format($activity->happened_at) }}</span></span>
             </div>
             @if($activity->summary_items)
                 <ul class="activity-kv-list">

@@ -56,14 +56,14 @@
                         </td>
                         <td data-label="Số lượng" class="num">{{ $job->quantity }} / {{ $job->report_quantity }}</td>
                         <td data-label="Kỹ thuật viên">{{ $job->technician_name ?? 'Chưa phân công' }}</td>
-                        <td data-label="Dự kiến">{{ $job->planned_at ? \Illuminate\Support\Carbon::parse($job->planned_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') : 'Chưa đặt lịch' }}</td>
+                        <td data-label="Dự kiến">{{ $job->planned_at ? \App\Support\LocalTime::format($job->planned_at) : 'Chưa đặt lịch' }}</td>
                         <td data-label="Tiến độ / thực hiện">
                             <small>Đã phân loại: {{ $job->repaired_quantity + $job->damaged_quantity + $job->retired_quantity }} / {{ $job->quantity }}</small>
                             @if($job->started_at)
-                                <small>Bắt đầu: {{ \Illuminate\Support\Carbon::parse($job->started_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</small>
+                                <small>Bắt đầu: {{ \App\Support\LocalTime::format($job->started_at) }}</small>
                             @endif
                             @if($job->accepted_at)
-                                <small>Nghiệm thu: {{ \Illuminate\Support\Carbon::parse($job->accepted_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</small>
+                                <small>Nghiệm thu: {{ \App\Support\LocalTime::format($job->accepted_at) }}</small>
                             @endif
                         </td>
                         <td data-label="Vị trí / tồn kho">

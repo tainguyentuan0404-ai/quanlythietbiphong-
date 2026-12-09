@@ -91,13 +91,13 @@
                             @endforelse
                         </td>
                         <td data-label="Thời gian nhận">
-                            Dự kiến: {{ \Illuminate\Support\Carbon::parse($borrowRequest->pickup_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}
+                            Dự kiến: {{ \App\Support\LocalTime::format($borrowRequest->pickup_at) }}
                             @if($borrowRequest->handed_at)
-                                <small>Đã nhận: {{ \Illuminate\Support\Carbon::parse($borrowRequest->handed_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</small>
+                                <small>Đã nhận: {{ \App\Support\LocalTime::format($borrowRequest->handed_at) }}</small>
                             @endif
                         </td>
                         <td data-label="Hạn trả">
-                            {{ \Illuminate\Support\Carbon::parse($borrowRequest->due_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}
+                            {{ \App\Support\LocalTime::format($borrowRequest->due_at) }}
                             @if($borrowRequest->is_overdue)
                                 <small><span class="tag tag-warn">Quá hạn {{ $borrowRequest->overdue_duration }}</span></small>
                             @elseif($borrowRequest->return_requested_on_time)
@@ -108,10 +108,10 @@
                         <td data-label="Thông tin bàn giao / nhận trả">
                             @if($borrowRequest->handed_at)
                                 Giao: {{ $borrowRequest->handed_by_name ?? '—' }}<br>
-                                <small>{{ \Illuminate\Support\Carbon::parse($borrowRequest->handed_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</small>
+                                <small>{{ \App\Support\LocalTime::format($borrowRequest->handed_at) }}</small>
                                 @if($borrowRequest->return_status === 'confirmed')
                                     Nhận trả: {{ $borrowRequest->received_by_name ?? '—' }}
-                                    <small>{{ \Illuminate\Support\Carbon::parse($borrowRequest->received_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</small>
+                                    <small>{{ \App\Support\LocalTime::format($borrowRequest->received_at) }}</small>
                                 @elseif($borrowRequest->return_status === 'requested')
                                     <small>Chờ tiếp nhận trả thiết bị</small>
                                 @endif
@@ -179,8 +179,8 @@
                                     <span class="muted">Không có chi tiết thiết bị</span>
                                 @endforelse
                             </td>
-                            <td data-label="Hạn trả">{{ \Illuminate\Support\Carbon::parse($returnRequest->due_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</td>
-                            <td data-label="Yêu cầu lúc">{{ \Illuminate\Support\Carbon::parse($returnRequest->requested_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</td>
+                            <td data-label="Hạn trả">{{ \App\Support\LocalTime::format($returnRequest->due_at) }}</td>
+                            <td data-label="Yêu cầu lúc">{{ \App\Support\LocalTime::format($returnRequest->requested_at) }}</td>
                             <td><a class="button" href="{{ route('borrowing.return.receive.create', $returnRequest->request_id) }}">Tiếp nhận trả</a></td>
                         </tr>
                     @empty

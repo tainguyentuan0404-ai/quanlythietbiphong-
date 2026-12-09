@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\StockLedger;
+use App\Support\ActivityLog;
 use App\EquipmentStock;
 use App\Support\QrCodeSvg;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -95,9 +97,13 @@ class EquipmentController
                     'physical_condition' => 'good', 'use_state' => 'ready', 'quantity' => $data['quantity'],
                 ]);
                 if ($data['quantity'] > 0) {
-                    DB::table('stock_movements')->insert([
-                        'to_balance_id' => $balanceId, 'quantity' => $data['quantity'], 'event_kind' => 'opening',
-                        'actor_id' => $request->user()->id, 'idempotency_key' => 'opening-'.$code, 'happened_at' => now('UTC'),
+                    StockLedger::record([
+                        'to_balance_id' => $balanceId,
+                        'quantity' => $data['quantity'],
+                        'event_kind' => 'opening',
+                        'actor_id' => $request->user()->id,
+                        'idempotency_key' => 'opening-'.$code,
+                        'happened_at' => now('UTC'),
                     ]);
                 }
                 $this->log($id, $request->user()->id, 'create', ['location_id' => $location->id, 'quantity' => (int) $data['quantity']]);
@@ -420,10 +426,14 @@ class EquipmentController
 
     private function log(int $id, int $actorId, string $action, array $details): void
     {
-        DB::table('activity_logs')->insert([
-            'actor_id' => $actorId, 'subject_type' => 'equipment_type', 'subject_id' => $id,
-            'action' => $action, 'details_json' => json_encode($details, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE), 'happened_at' => now('UTC'),
-        ]);
+        ActivityLog::record(
+            $actorId,
+            'equipment_type',
+            $id,
+            $action,
+            $details,
+            now('UTC')
+        );
     }
 
     private function activeLocations()

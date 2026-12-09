@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\StockLedger;
+use App\Support\ActivityLog;
 use App\Support\MaintenanceActivityFormatter;
 use Illuminate\Http\Request;
 use Illuminate\Database\Query\Builder;
@@ -236,13 +238,8 @@ class MaintenanceController
                 }
 
                 $useState = $condition === 'good' ? 'ready' : 'blocked';
-                $balance = $this->lockOrCreateBalance(
-                    (int) $returnItem->equipment_type_id,
-                    $locationId,
-                    $condition,
-                    $useState
-                );
-                $this->increaseBalance($balance, $recoveredDelta);
+                $balance = StockLedger::lockOrCreate((int) $returnItem->equipment_type_id, $locationId, $condition, $useState);
+                StockLedger::increase($balance, $recoveredDelta, 'recovered_quantity', 'Số lượng tồn kho sau khi thu hồi vượt giới hạn dữ liệu.');
                 if ($condition === 'damaged') {
                     $damageReportId = DB::table('damage_reports')->insertGetId([
                         'equipment_type_id' => $returnItem->equipment_type_id,
@@ -255,19 +252,19 @@ class MaintenanceController
                         'status' => 'open',
                         'reported_at' => $now,
                     ]);
-                    DB::table('activity_logs')->insert([
-                        'actor_id' => $user->id,
-                        'subject_type' => 'damage_report',
-                        'subject_id' => $damageReportId,
-                        'action' => 'report',
-                        'details_json' => json_encode([
+                    ActivityLog::record(
+                        $user->id,
+                        'damage_report',
+                        $damageReportId,
+                        'report',
+                        [
                             'return_item_id' => (int) $returnItem->id,
                             'loss_case_id' => $id,
                             'quantity' => $recoveredDelta,
                             'source_balance_id' => (int) $balance->id,
-                        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-                        'happened_at' => $now,
-                    ]);
+                        ],
+                        $now
+                    );
                 }
                 $movementId = DB::table('stock_movements')->insertGetId([
                     'from_balance_id' => null,
@@ -302,50 +299,50 @@ class MaintenanceController
             }
 
             if ($recoveredDelta > 0) {
-                DB::table('activity_logs')->insert([
-                    'actor_id' => $user->id,
-                    'subject_type' => 'loss_case',
-                    'subject_id' => $id,
-                    'action' => 'recover',
-                    'details_json' => json_encode([
+                ActivityLog::record(
+                    $user->id,
+                    'loss_case',
+                    $id,
+                    'recover',
+                    [
                         'recovered_delta' => $recoveredDelta,
                         'recovered_total' => $newRecovered,
                         'destination_location_id' => $locationId,
                         'physical_condition' => $condition,
                         'stock_movement_id' => $movementId,
                         'damage_report_id' => $damageReportId,
-                    ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-                    'happened_at' => $now,
-                ]);
+                    ],
+                    $now
+                );
             }
             if ($writtenOffDelta > 0) {
-                DB::table('activity_logs')->insert([
-                    'actor_id' => $user->id,
-                    'subject_type' => 'loss_case',
-                    'subject_id' => $id,
-                    'action' => 'write_off',
-                    'details_json' => json_encode([
+                ActivityLog::record(
+                    $user->id,
+                    'loss_case',
+                    $id,
+                    'write_off',
+                    [
                         'written_off_delta' => $writtenOffDelta,
                         'written_off_total' => $newWrittenOff,
                         'recovered_total' => $newRecovered,
-                    ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-                    'happened_at' => $now,
-                ]);
+                    ],
+                    $now
+                );
             }
             if ($isClosed) {
-                DB::table('activity_logs')->insert([
-                    'actor_id' => $user->id,
-                    'subject_type' => 'loss_case',
-                    'subject_id' => $id,
-                    'action' => 'close',
-                    'details_json' => json_encode([
+                ActivityLog::record(
+                    $user->id,
+                    'loss_case',
+                    $id,
+                    'close',
+                    [
                         'quantity' => (int) $lossCase->quantity,
                         'recovered_quantity' => $newRecovered,
                         'written_off_quantity' => $newWrittenOff,
                         'resolved_by' => $user->id,
-                    ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-                    'happened_at' => $now,
-                ]);
+                    ],
+                    $now
+                );
             }
 
             return true;
@@ -723,34 +720,34 @@ class MaintenanceController
                         'report' => 'Trạng thái báo cáo đã thay đổi; lịch bảo trì chưa được lưu.',
                     ]);
                 }
-                DB::table('activity_logs')->insert([
-                    'actor_id' => $user->id,
-                    'subject_type' => 'damage_report',
-                    'subject_id' => $reportId,
-                    'action' => 'accept',
-                    'details_json' => json_encode([
+                ActivityLog::record(
+                    $user->id,
+                    'damage_report',
+                    $reportId,
+                    'accept',
+                    [
                         'maintenance_job_id' => $jobId,
                         'quantity' => $quantity,
-                    ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-                    'happened_at' => $now,
-                ]);
+                    ],
+                    $now
+                );
             }
 
-            DB::table('activity_logs')->insert([
-                'actor_id' => $user->id,
-                'subject_type' => 'maintenance_job',
-                'subject_id' => $jobId,
-                'action' => 'schedule',
-                'details_json' => json_encode([
+            ActivityLog::record(
+                $user->id,
+                'maintenance_job',
+                $jobId,
+                'schedule',
+                [
                     'damage_report_id' => $reportId,
                     'quantity' => $quantity,
                     'technician_id' => $technicianId,
                     'planned_at' => $plannedAt,
                     'source_balance_id' => $source['balance'] ? (int) $source['balance']->id : null,
                     'submission_token' => $data['submission_token'],
-                ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-                'happened_at' => $now,
-            ]);
+                ],
+                $now
+            );
 
             return [$jobId, false];
         });
@@ -893,12 +890,7 @@ class MaintenanceController
                 ]);
             }
 
-            $maintenanceBalance = $this->lockOrCreateBalance(
-                (int) $job->equipment_type_id,
-                (int) $balance->location_id,
-                'damaged',
-                'maintenance'
-            );
+            $maintenanceBalance = StockLedger::lockOrCreate((int) $job->equipment_type_id, (int) $balance->location_id, 'damaged', 'maintenance');
             if ((int) $maintenanceBalance->quantity > 4294967295 - (int) $job->quantity) {
                 throw ValidationException::withMessages([
                     'job' => 'Số lượng tồn kho bảo trì sau cập nhật vượt giới hạn dữ liệu.',
@@ -948,19 +940,19 @@ class MaintenanceController
                 'idempotency_key' => 'maintenance-start-'.$id,
                 'happened_at' => $now,
             ]);
-            DB::table('activity_logs')->insert([
-                'actor_id' => $user->id,
-                'subject_type' => 'maintenance_job',
-                'subject_id' => $id,
-                'action' => 'start',
-                'details_json' => json_encode([
+            ActivityLog::record(
+                $user->id,
+                'maintenance_job',
+                $id,
+                'start',
+                [
                     'quantity' => (int) $job->quantity,
                     'source_balance_id' => (int) $balance->id,
                     'maintenance_balance_id' => (int) $maintenanceBalance->id,
                     'stock_movement_id' => $movementId,
-                ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-                'happened_at' => $now,
-            ]);
+                ],
+                $now
+            );
         });
 
         return redirect()->route('maintenance.jobs.show', $id)
@@ -1034,12 +1026,12 @@ class MaintenanceController
                     'cost_amount' => $costAmount,
                 ]);
 
-            DB::table('activity_logs')->insert([
-                'actor_id' => $user->id,
-                'subject_type' => 'maintenance_job',
-                'subject_id' => $id,
-                'action' => 'progress',
-                'details_json' => json_encode([
+            ActivityLog::record(
+                $user->id,
+                'maintenance_job',
+                $id,
+                'progress',
+                [
                     'previous' => [
                         'repaired_quantity' => (int) $job->repaired_quantity,
                         'damaged_quantity' => (int) $job->damaged_quantity,
@@ -1052,9 +1044,9 @@ class MaintenanceController
                         'retired_quantity' => $retiredQuantity,
                         'cost_amount' => $costAmount,
                     ],
-                ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-                'happened_at' => $now,
-            ]);
+                ],
+                $now
+            );
         });
 
         return redirect()->route('maintenance.jobs.show', $id)
@@ -1146,12 +1138,7 @@ class MaintenanceController
                     if ($outcome['quantity'] === 0) {
                         continue;
                     }
-                    $destination = $this->lockOrCreateBalance(
-                        (int) $job->equipment_type_id,
-                        (int) $source->location_id,
-                        $outcome['physical_condition'],
-                        $outcome['use_state']
-                    );
+                    $destination = StockLedger::lockOrCreate((int) $job->equipment_type_id, (int) $source->location_id, $outcome['physical_condition'], $outcome['use_state']);
                     if ((int) $destination->quantity > 4294967295 - $outcome['quantity']) {
                         throw ValidationException::withMessages([
                             'job' => 'Số lượng tồn kho sau nghiệm thu vượt giới hạn dữ liệu.',
@@ -1232,35 +1219,35 @@ class MaintenanceController
                         ]);
                     }
 
-                    DB::table('activity_logs')->insert([
-                        'actor_id' => $user->id,
-                        'subject_type' => 'damage_report',
-                        'subject_id' => $report->id,
-                        'action' => 'close',
-                        'details_json' => json_encode([
+                    ActivityLog::record(
+                        $user->id,
+                        'damage_report',
+                        $report->id,
+                        'close',
+                        [
                             'maintenance_job_id' => $id,
                             'processed_quantity' => (int) $reportProgress->accepted_quantity,
                             'report_quantity' => (int) $report->quantity,
-                        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-                        'happened_at' => $now,
-                    ]);
+                        ],
+                        $now
+                    );
                 }
 
-                DB::table('activity_logs')->insert([
-                    'actor_id' => $user->id,
-                    'subject_type' => 'maintenance_job',
-                    'subject_id' => $id,
-                    'action' => 'accept',
-                    'details_json' => json_encode([
+                ActivityLog::record(
+                    $user->id,
+                    'maintenance_job',
+                    $id,
+                    'accept',
+                    [
                         'quantity' => (int) $job->quantity,
                         'repaired_quantity' => (int) $job->repaired_quantity,
                         'damaged_quantity' => (int) $job->damaged_quantity,
                         'retired_quantity' => (int) $job->retired_quantity,
                         'cost_amount' => $job->cost_amount,
                         'stock_movement_ids' => $movementIds,
-                    ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-                    'happened_at' => $now,
-                ]);
+                    ],
+                    $now
+                );
             });
         } catch (ValidationException $e) {
             return redirect()->route('maintenance.jobs.show', $id)
@@ -1716,12 +1703,7 @@ class MaintenanceController
                 ]);
         }
 
-        $damagedBalance = $this->lockOrCreateBalance(
-                (int) $source->equipment_type_id,
-                (int) $source->location_id,
-                'damaged',
-                'blocked'
-        );
+        $damagedBalance = StockLedger::lockOrCreate((int) $source->equipment_type_id, (int) $source->location_id, 'damaged', 'blocked');
         if ((int) $damagedBalance->quantity > 4294967295 - $quantity) {
                 throw ValidationException::withMessages([
                     'quantity' => 'Số lượng tồn kho hỏng sau cập nhật vượt giới hạn dữ liệu.',
@@ -2013,14 +1995,14 @@ class MaintenanceController
         $happenedAt
     ): void {
         $details['submission_token'] = $submissionToken;
-        DB::table('activity_logs')->insert([
-                'actor_id' => $actorId,
-                'subject_type' => 'damage_report',
-                'subject_id' => $reportId,
-                'action' => 'report',
-                'details_json' => json_encode($details, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-                'happened_at' => $happenedAt,
-        ]);
+        ActivityLog::record(
+            $actorId,
+            'damage_report',
+            $reportId,
+            'report',
+            $details,
+            $happenedAt
+        );
     }
 
     private function damageReportQuery(): Builder
@@ -2104,50 +2086,6 @@ class MaintenanceController
                 'r.name as return_room_name',
                 'resolver.full_name as resolver_name',
             ]);
-    }
-
-    private function lockOrCreateBalance(
-        int $equipmentTypeId,
-        int $locationId,
-        string $physicalCondition,
-        string $useState
-    ): object {
-        $bucket = DB::table('stock_balances')
-            ->where('equipment_type_id', $equipmentTypeId)
-            ->where('location_id', $locationId)
-            ->where('physical_condition', $physicalCondition)
-            ->where('use_state', $useState);
-        $balance = $bucket->lockForUpdate()->first(['id', 'quantity']);
-        if ($balance) {
-            return $balance;
-        }
-
-        DB::table('stock_balances')->insertOrIgnore([
-            'equipment_type_id' => $equipmentTypeId,
-            'location_id' => $locationId,
-            'physical_condition' => $physicalCondition,
-            'use_state' => $useState,
-            'quantity' => 0,
-        ]);
-        $balance = $bucket->lockForUpdate()->first(['id', 'quantity']);
-        if (!$balance) {
-            throw new \RuntimeException('Unable to create or lock an equipment stock bucket.');
-        }
-
-        return $balance;
-    }
-
-    private function increaseBalance(object $balance, int $quantity): void
-    {
-        if ((int) $balance->quantity > 4294967295 - $quantity) {
-            throw ValidationException::withMessages([
-                'recovered_quantity' => 'Số lượng tồn kho sau khi thu hồi vượt giới hạn dữ liệu.',
-            ]);
-        }
-
-        if (DB::table('stock_balances')->where('id', $balance->id)->increment('quantity', $quantity) !== 1) {
-            throw new \RuntimeException('Unable to increase recovered equipment stock.');
-        }
     }
 
     private function isPersonalContext(Request $request): bool

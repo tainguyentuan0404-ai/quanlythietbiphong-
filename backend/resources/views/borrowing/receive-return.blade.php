@@ -11,8 +11,8 @@
     <div class="detail-grid">
         <div><span class="detail-label">Người mượn</span><strong @class(['borrower-name-staff' => ($returnRequest->borrower_role_code ?? null) === 'staff'])>{{ $returnRequest->borrower_name }}</strong></div>
         <div><span class="detail-label">Người gửi yêu cầu</span><strong>{{ $returnRequest->requester_name }}</strong></div>
-        <div><span class="detail-label">Hạn trả</span><strong>{{ \Illuminate\Support\Carbon::parse($returnRequest->due_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</strong></div>
-        <div><span class="detail-label">Yêu cầu lúc</span><strong>{{ \Illuminate\Support\Carbon::parse($returnRequest->requested_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</strong></div>
+        <div><span class="detail-label">Hạn trả</span><strong>{{ \App\Support\LocalTime::format($returnRequest->due_at) }}</strong></div>
+        <div><span class="detail-label">Yêu cầu lúc</span><strong>{{ \App\Support\LocalTime::format($returnRequest->requested_at) }}</strong></div>
     </div>
 </section>
 

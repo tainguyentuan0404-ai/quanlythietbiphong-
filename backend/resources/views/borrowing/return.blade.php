@@ -15,7 +15,7 @@
     <div class="detail-grid">
         <div><span class="detail-label">Mã phiếu</span><strong>#{{ $borrowRequest->id }}</strong></div>
         <div><span class="detail-label">Người mượn</span><strong @class(['borrower-name-staff' => ($borrowRequest->borrower_role_code ?? null) === 'staff'])>{{ $borrowRequest->borrower_name }}</strong></div>
-        <div><span class="detail-label">Hạn trả</span><strong>{{ \Illuminate\Support\Carbon::parse($borrowRequest->due_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') }}</strong></div>
+        <div><span class="detail-label">Hạn trả</span><strong>{{ \App\Support\LocalTime::format($borrowRequest->due_at) }}</strong></div>
         <div><span class="detail-label">Trạng thái</span><strong>Đang mượn</strong></div>
     </div>
 </section>

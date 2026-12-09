@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\BorrowRequestScopes;
+use App\Support\StockLedger;
+use App\Support\ActivityLog;
 use App\Support\BorrowActivityFormatter;
 use App\Support\BorrowRequestStatus;
 use Illuminate\Database\Query\Builder;
@@ -242,17 +245,17 @@ class BorrowingController
             }
             DB::table('borrow_request_items')->insert($items);
 
-            DB::table('activity_logs')->insert([
-                'actor_id' => $user->id,
-                'subject_type' => 'borrow_request',
-                'subject_id' => $requestId,
-                'action' => 'submit',
-                'details_json' => json_encode([
+            ActivityLog::record(
+                $user->id,
+                'borrow_request',
+                $requestId,
+                'submit',
+                [
                     'token' => $token,
                     'payload_hash' => $payloadFingerprint,
-                ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-                'happened_at' => $now,
-            ]);
+                ],
+                $now
+            );
 
             return [$requestId, false, null];
         });
@@ -331,7 +334,7 @@ class BorrowingController
                 ->where('confirmed_record.status', 'confirmed');
         })->count('br.id');
         $activeCount = $openLoans()->where('br.due_at', '>=', $now)->count('br.id');
-        $overdueCount = $this->applyOverdueCriteria($scopedRequests(), $now)->count('br.id');
+        $overdueCount = BorrowRequestScopes::overdue($scopedRequests(), $now)->count('br.id');
 
         $pendingReturns = null;
         if ($canViewAll) {
@@ -379,8 +382,8 @@ class BorrowingController
         }
 
         $query = $scopedRequests()
-            ->join('users as borrower', 'borrower.id', '=', 'br.borrower_id')
-            ->join('roles as borrower_role', 'borrower_role.id', '=', 'borrower.role_id')
+            ->leftJoin('users as borrower', 'borrower.id', '=', 'br.borrower_id')
+            ->leftJoin('roles as borrower_role', 'borrower_role.id', '=', 'borrower.role_id')
             ->leftJoin('users as reviewer', 'reviewer.id', '=', 'br.reviewed_by')
             ->leftJoin('handovers as h', 'h.request_id', '=', 'br.id')
             ->leftJoin('users as handover_actor', 'handover_actor.id', '=', 'h.handed_by')
@@ -460,7 +463,7 @@ class BorrowingController
                         ->where('br.due_at', '>=', $now);
                     break;
                 case 'overdue':
-                    $this->applyOverdueCriteria($query, $now);
+                    BorrowRequestScopes::overdue($query, $now);
                     break;
                 case 'returned':
                     $query->where('rr.status', 'confirmed');
@@ -916,16 +919,11 @@ class BorrowingController
                     ]);
                 }
 
-                DB::table('stock_movements')->insert([
+                StockLedger::record([
                     'from_balance_id' => $balance->id,
-                    'to_balance_id' => null,
                     'quantity' => $quantity,
                     'event_kind' => 'handover',
                     'handover_item_id' => $handoverItemId,
-                    'return_item_id' => null,
-                    'damage_report_id' => null,
-                    'maintenance_job_id' => null,
-                    'inventory_item_id' => null,
                     'actor_id' => $user->id,
                     'idempotency_key' => 'handover-'.$handoverItemId,
                     'happened_at' => $now,
@@ -950,18 +948,18 @@ class BorrowingController
                 ]);
             }
 
-            DB::table('activity_logs')->insert([
-                'actor_id' => $user->id,
-                'subject_type' => 'handover',
-                'subject_id' => $handoverId,
-                'action' => 'handover',
-                'details_json' => json_encode([
+            ActivityLog::record(
+                $user->id,
+                'handover',
+                $handoverId,
+                'handover',
+                [
                     'request_id' => $id,
                     'received_by' => (int) $borrowRequest->borrower_id,
                     'items' => $movementDetails,
-                ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-                'happened_at' => $now,
-            ]);
+                ],
+                $now
+            );
         });
 
         return redirect()->route('borrowing.show', $id)->with('status', 'Đã bàn giao thiết bị và cập nhật tồn kho.');
@@ -1113,18 +1111,18 @@ class BorrowingController
                     'received_at' => null,
                     'status' => 'requested',
                 ]);
-                DB::table('activity_logs')->insert([
-                    'actor_id' => $user->id,
-                    'subject_type' => 'return_record',
-                    'subject_id' => $returnRecordId,
-                    'action' => 'return',
-                    'details_json' => json_encode([
+                ActivityLog::record(
+                    $user->id,
+                    'return_record',
+                    $returnRecordId,
+                    'return',
+                    [
                         'request_id' => $id,
                         'handover_id' => (int) $handover->id,
                         'status' => 'requested',
-                    ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-                    'happened_at' => $now,
-                ]);
+                    ],
+                    $now
+                );
             });
         } catch (ValidationException $e) {
             return redirect()->route($isPersonal ? 'personal.borrowing.show' : 'borrowing.show', $id)
@@ -1410,31 +1408,26 @@ class BorrowingController
                         ->whereIn('id', $handoverDamageReports->pluck('id'))
                         ->update(['return_item_id' => $returnItemId]);
                     foreach ($handoverDamageReports as $handoverDamageReport) {
-                        DB::table('activity_logs')->insert([
-                            'actor_id' => $user->id,
-                            'subject_type' => 'damage_report',
-                            'subject_id' => $handoverDamageReport->id,
-                            'action' => 'verify_return',
-                            'details_json' => json_encode([
+                        ActivityLog::record(
+                            $user->id,
+                            'damage_report',
+                            $handoverDamageReport->id,
+                            'verify_return',
+                            [
                                 'return_item_id' => $returnItemId,
                                 'reported_quantity' => (int) $handoverDamageReport->quantity,
                                 'reported_total' => $previouslyReportedQuantity,
                                 'confirmed_damaged_quantity' => $line['damaged_quantity'],
-                            ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-                            'happened_at' => $now,
-                        ]);
+                            ],
+                            $now
+                        );
                     }
                     $damageReportId = (int) $handoverDamageReports->first()->id;
                 }
 
                 if ($line['good_quantity'] > 0) {
-                    $balance = $this->lockOrCreateStockBucket(
-                        $line['equipment_type_id'],
-                        $line['destination_location_id'],
-                        'good',
-                        'ready'
-                    );
-                    $this->increaseReturnedStock($balance, $line['good_quantity']);
+                    $balance = StockLedger::lockOrCreate($line['equipment_type_id'], $line['destination_location_id'], 'good', 'ready');
+                    StockLedger::increase($balance, $line['good_quantity'], 'items', 'Số lượng tồn kho sau khi nhận trả vượt giới hạn dữ liệu. Giao dịch đã được hủy.');
                     $this->recordReturnStockMovement(
                         $returnItemId,
                         (int) $balance->id,
@@ -1446,13 +1439,8 @@ class BorrowingController
                 }
 
                 if ($line['damaged_quantity'] > 0) {
-                    $damageBalance = $this->lockOrCreateStockBucket(
-                        $line['equipment_type_id'],
-                        $line['destination_location_id'],
-                        'damaged',
-                        'blocked'
-                    );
-                    $this->increaseReturnedStock($damageBalance, $line['damaged_quantity']);
+                    $damageBalance = StockLedger::lockOrCreate($line['equipment_type_id'], $line['destination_location_id'], 'damaged', 'blocked');
+                    StockLedger::increase($damageBalance, $line['damaged_quantity'], 'items', 'Số lượng tồn kho sau khi nhận trả vượt giới hạn dữ liệu. Giao dịch đã được hủy.');
 
                     $additionalDamageQuantity = max(0, $line['damaged_quantity'] - $previouslyReportedQuantity);
                     if ($additionalDamageQuantity > 0) {
@@ -1467,19 +1455,19 @@ class BorrowingController
                             'status' => 'open',
                             'reported_at' => $now,
                         ]);
-                        DB::table('activity_logs')->insert([
-                            'actor_id' => $user->id,
-                            'subject_type' => 'damage_report',
-                            'subject_id' => $damageReportId,
-                            'action' => 'report',
-                            'details_json' => json_encode([
+                        ActivityLog::record(
+                            $user->id,
+                            'damage_report',
+                            $damageReportId,
+                            'report',
+                            [
                                 'return_item_id' => $returnItemId,
                                 'quantity' => $additionalDamageQuantity,
                                 'source_balance_id' => (int) $damageBalance->id,
                                 'previously_reported_quantity' => $previouslyReportedQuantity,
-                            ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-                            'happened_at' => $now,
-                        ]);
+                            ],
+                            $now
+                        );
                     }
                     $this->recordReturnStockMovement(
                         $returnItemId,
@@ -1512,17 +1500,17 @@ class BorrowingController
                         'resolved_by' => null,
                         'resolved_at' => null,
                     ]);
-                    DB::table('activity_logs')->insert([
-                        'actor_id' => $user->id,
-                        'subject_type' => 'loss_case',
-                        'subject_id' => $lossCaseId,
-                        'action' => 'open',
-                        'details_json' => json_encode([
+                    ActivityLog::record(
+                        $user->id,
+                        'loss_case',
+                        $lossCaseId,
+                        'open',
+                        [
                             'return_item_id' => $returnItemId,
                             'quantity' => $line['missing_quantity'],
-                        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-                        'happened_at' => $now,
-                    ]);
+                        ],
+                        $now
+                    );
                 }
 
                 $returnDetails[] = [
@@ -1551,18 +1539,18 @@ class BorrowingController
                 ]);
             }
 
-            DB::table('activity_logs')->insert([
-                'actor_id' => $user->id,
-                'subject_type' => 'return_record',
-                'subject_id' => $returnRecord->id,
-                'action' => 'return_confirm',
-                'details_json' => json_encode([
+            ActivityLog::record(
+                $user->id,
+                'return_record',
+                $returnRecord->id,
+                'return_confirm',
+                [
                     'request_id' => $id,
                     'handover_id' => (int) $handover->id,
                     'items' => $returnDetails,
-                ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-                'happened_at' => $now,
-            ]);
+                ],
+                $now
+            );
         });
 
         return redirect()->route('borrowing.show', $id)
@@ -2026,54 +2014,6 @@ class BorrowingController
         ]);
     }
 
-    private function lockOrCreateStockBucket(
-        int $equipmentTypeId,
-        int $locationId,
-        string $physicalCondition,
-        string $useState
-    ): object {
-        $bucket = DB::table('stock_balances')
-            ->where('equipment_type_id', $equipmentTypeId)
-            ->where('location_id', $locationId)
-            ->where('physical_condition', $physicalCondition)
-            ->where('use_state', $useState);
-
-        $balance = $bucket->lockForUpdate()->first(['id', 'quantity']);
-        if ($balance) {
-            return $balance;
-        }
-
-        DB::table('stock_balances')->insertOrIgnore([
-            'equipment_type_id' => $equipmentTypeId,
-            'location_id' => $locationId,
-            'physical_condition' => $physicalCondition,
-            'use_state' => $useState,
-            'quantity' => 0,
-        ]);
-        $balance = $bucket->lockForUpdate()->first(['id', 'quantity']);
-        if (!$balance) {
-            throw new \RuntimeException('Unable to create or lock the stock balance bucket for a confirmed return.');
-        }
-
-        return $balance;
-    }
-
-    private function increaseReturnedStock(object $balance, int $quantity): void
-    {
-        if ((int) $balance->quantity > 4294967295 - $quantity) {
-            throw ValidationException::withMessages([
-                'items' => 'Số lượng tồn kho sau khi nhận trả vượt giới hạn dữ liệu. Giao dịch đã được hủy.',
-            ]);
-        }
-
-        $updated = DB::table('stock_balances')
-            ->where('id', $balance->id)
-            ->increment('quantity', $quantity);
-        if ($updated !== 1) {
-            throw new \RuntimeException('Unable to increase the stock balance for a confirmed return.');
-        }
-    }
-
     private function recordReturnStockMovement(
         int $returnItemId,
         int $balanceId,
@@ -2083,16 +2023,12 @@ class BorrowingController
         Carbon $happenedAt,
         ?int $damageReportId = null
     ): void {
-        DB::table('stock_movements')->insert([
-            'from_balance_id' => null,
+        StockLedger::record([
             'to_balance_id' => $balanceId,
             'quantity' => $quantity,
             'event_kind' => 'return',
-            'handover_item_id' => null,
             'return_item_id' => $returnItemId,
             'damage_report_id' => $damageReportId,
-            'maintenance_job_id' => null,
-            'inventory_item_id' => null,
             'actor_id' => $actorId,
             'idempotency_key' => 'return-'.$returnItemId.'-'.$category,
             'happened_at' => $happenedAt,
@@ -2212,41 +2148,14 @@ class BorrowingController
 
     private function logBorrowingAction(int $actorId, int $requestId, string $action, array $details, Carbon $happenedAt): void
     {
-        DB::table('activity_logs')->insert([
-            'actor_id' => $actorId,
-            'subject_type' => 'borrow_request',
-            'subject_id' => $requestId,
-            'action' => $action,
-            'details_json' => json_encode($details, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
-            'happened_at' => $happenedAt,
-        ]);
-    }
-
-    public static function applyOverdueCriteria(Builder $query, Carbon $now): Builder
-    {
-        return $query
-            ->where('br.status', 'handed_over')
-            ->where('br.due_at', '<', $now)
-            ->whereExists(function ($handover) {
-                $handover->selectRaw('1')
-                    ->from('handovers as overdue_handover')
-                    ->whereColumn('overdue_handover.request_id', 'br.id');
-            })
-            ->whereNotExists(function ($confirmedReturn) {
-                $confirmedReturn->selectRaw('1')
-                    ->from('handovers as return_handover')
-                    ->join('return_records as confirmed_record', 'confirmed_record.handover_id', '=', 'return_handover.id')
-                    ->whereColumn('return_handover.request_id', 'br.id')
-                    ->where('confirmed_record.status', 'confirmed');
-            })
-            ->whereNotExists(function ($onTimeReturn) {
-                $onTimeReturn->selectRaw('1')
-                    ->from('handovers as timely_handover')
-                    ->join('return_records as timely_record', 'timely_record.handover_id', '=', 'timely_handover.id')
-                    ->whereColumn('timely_handover.request_id', 'br.id')
-                    ->where('timely_record.status', 'requested')
-                    ->whereColumn('timely_record.requested_at', '<=', 'br.due_at');
-            });
+        ActivityLog::record(
+            $actorId,
+            'borrow_request',
+            $requestId,
+            $action,
+            $details,
+            $happenedAt
+        );
     }
 
     private function isEmptyBorrowItem(mixed $line): bool
