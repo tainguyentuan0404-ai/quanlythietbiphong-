@@ -2,11 +2,13 @@
 
 namespace Tests;
 
+use App\Mail\OtpCodeMail;
 use App\Models\User;
 use Illuminate\Foundation\Testing\TestCase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 
 class AccountTest extends TestCase
 {
@@ -21,6 +23,17 @@ class AccountTest extends TestCase
         self::assertSame('lvtn_test', DB::selectOne('SELECT DATABASE() AS db')->db);
         DB::beginTransaction();
         $this->transactionStarted = true;
+        config(['otp.required' => true, 'otp.sandbox_enabled' => false]);
+    }
+
+    private function verifyPasswordOtp(User $user): void
+    {
+        Mail::fake();
+        $this->actingAs($user)->post('/otp/password/gui')->assertRedirect(route('account.show'));
+        $sent = Mail::sent(OtpCodeMail::class, fn (OtpCodeMail $mail): bool => $mail->hasTo($user->email));
+        self::assertNotEmpty($sent);
+        $this->post('/otp/password/ma', ['code' => $sent->last()->code])->assertRedirect(route('account.show'));
+        self::assertSame('password', session('otp_flow.step'));
     }
 
     protected function tearDown(): void
@@ -258,7 +271,8 @@ class AccountTest extends TestCase
             ->assertSee(route('borrowing.create'), false)
             ->assertSee('id="doi-mat-khau"', false)
             ->assertSee('data-password-panel', false)
-            ->assertSee('data-password-toggle', false)
+            ->assertSee(route('otp.password.send'), false)
+            ->assertDontSee('name="current_password"', false)
             ->assertSee('/login.js', false)
             ->assertDontSee('Máy đo hồ sơ cũ nhất')
             ->assertDontSee('Thiết bị người khác')
@@ -286,26 +300,32 @@ class AccountTest extends TestCase
         $other = $this->user('borrower', 'sv.doimk.khac', 'dhsv94000006@gmail.com');
         $this->post('/tai-khoan/mat-khau', [])->assertRedirect('/login');
 
-        $this->actingAs($student);
+        $this->actingAs($student)->from('/tai-khoan')->post('/tai-khoan/mat-khau', [
+            'password' => 'mat-khau-moi-123456',
+            'password_confirmation' => 'mat-khau-moi-123456',
+        ])->assertSessionHasErrors(['otp_code']);
+        self::assertTrue(Hash::check(self::PASSWORD, $student->fresh()->password_hash));
+
+        $this->verifyPasswordOtp($student);
         $cases = [
-            [['current_password' => 'sai-mat-khau-hien-tai', 'password' => 'mat-khau-moi-123456', 'password_confirmation' => 'mat-khau-moi-123456'], 'current_password'],
-            [['current_password' => self::PASSWORD, 'password' => 'mat-khau-moi-123456', 'password_confirmation' => 'khong-khop-123456'], 'password'],
-            [['current_password' => self::PASSWORD, 'password' => 'ngan', 'password_confirmation' => 'ngan'], 'password'],
-            [['current_password' => self::PASSWORD, 'password' => self::PASSWORD, 'password_confirmation' => self::PASSWORD], 'password'],
+            [['password' => 'mat-khau-moi-123456', 'password_confirmation' => 'khong-khop-123456'], 'password'],
+            [['password' => 'ngan', 'password_confirmation' => 'ngan'], 'password'],
+            [['password' => self::PASSWORD, 'password_confirmation' => self::PASSWORD], 'password'],
         ];
         foreach ($cases as [$fields, $errorKey]) {
             $this->from('/tai-khoan')->post('/tai-khoan/mat-khau', $fields)
                 ->assertRedirect('/tai-khoan')
                 ->assertSessionHasErrors([$errorKey]);
             self::assertTrue(Hash::check(self::PASSWORD, $student->fresh()->password_hash));
+            self::assertSame('password', session('otp_flow.step'));
         }
 
         $this->post('/tai-khoan/mat-khau', [
-            'current_password' => self::PASSWORD,
             'password' => 'mat-khau-moi-123456',
             'password_confirmation' => 'mat-khau-moi-123456',
             'user_id' => $other->id,
         ])->assertRedirect(route('account.show').'#doi-mat-khau')->assertSessionHas('status', 'Đã đổi mật khẩu.');
+        self::assertNull(session('otp_flow'));
         self::assertTrue(Hash::check('mat-khau-moi-123456', $student->fresh()->password_hash));
         self::assertTrue(Hash::check(self::PASSWORD, $other->fresh()->password_hash));
 
@@ -313,6 +333,40 @@ class AccountTest extends TestCase
         $this->from('/login')->post('/login', ['login' => 'sv.doimk', 'password' => self::PASSWORD])->assertSessionHasErrors(['login']);
         $this->post('/login', ['login' => 'dhsv94000005@gmail.com', 'password' => 'mat-khau-moi-123456'])->assertRedirect('/muon-thiet-bi');
         $this->assertAuthenticatedAs($student->fresh());
+    }
+
+    public function test_account_without_email_changes_password_with_current_password(): void
+    {
+        $staff = $this->user('staff', 'staff.doimk.khongmail');
+        $this->actingAs($staff)->get('/tai-khoan')->assertOk()
+            ->assertSee('name="current_password"', false)
+            ->assertDontSee(route('otp.password.send'), false);
+
+        $this->from('/tai-khoan')->post('/tai-khoan/mat-khau', [
+            'current_password' => 'sai-mat-khau-hien-tai',
+            'password' => 'mat-khau-moi-123456',
+            'password_confirmation' => 'mat-khau-moi-123456',
+        ])->assertSessionHasErrors(['current_password']);
+        $this->post('/tai-khoan/mat-khau', [
+            'current_password' => self::PASSWORD,
+            'password' => 'mat-khau-moi-123456',
+            'password_confirmation' => 'mat-khau-moi-123456',
+        ])->assertSessionHas('status', 'Đã đổi mật khẩu.');
+        self::assertTrue(Hash::check('mat-khau-moi-123456', $staff->fresh()->password_hash));
+    }
+
+    public function test_password_change_uses_current_password_when_otp_disabled(): void
+    {
+        config(['otp.required' => false]);
+        $student = $this->user('borrower', 'sv.doimk.tatotp', 'dhsv94000012@gmail.com');
+        $this->actingAs($student)->get('/tai-khoan')->assertOk()->assertSee('name="current_password"', false);
+        $this->post('/tai-khoan/mat-khau', [
+            'current_password' => self::PASSWORD,
+            'password' => 'mat-khau-moi-123456',
+            'password_confirmation' => 'mat-khau-moi-123456',
+        ])->assertSessionHas('status', 'Đã đổi mật khẩu.');
+        self::assertTrue(Hash::check('mat-khau-moi-123456', $student->fresh()->password_hash));
+        $this->post('/otp/password/gui')->assertNotFound();
     }
 
     public function test_revoke_from_dialog_returns_to_same_list_and_dates_use_local_time(): void
@@ -462,13 +516,21 @@ class AccountTest extends TestCase
 
     public function test_profile_password_error_is_shown_once(): void
     {
-        foreach ([$this->user('staff', 'staff.loimotlan'), $this->user('borrower', 'sv.loimotlan', 'dhsv94000098@gmail.com')] as $user) {
-            $html = $this->actingAs($user)->followingRedirects()->from('/tai-khoan')->post('/tai-khoan/mat-khau', [
-                'current_password' => 'sai-mat-khau-kiem-thu',
-                'password' => 'MatKhauMoiKiemThu12',
-                'password_confirmation' => 'MatKhauMoiKiemThu12',
-            ])->assertOk()->getContent();
-            self::assertSame(1, substr_count($html, 'Mật khẩu hiện tại chưa đúng.'));
-        }
+        $staff = $this->user('staff', 'staff.loimotlan');
+        $html = $this->actingAs($staff)->followingRedirects()->from('/tai-khoan')->post('/tai-khoan/mat-khau', [
+            'current_password' => 'sai-mat-khau-kiem-thu',
+            'password' => 'MatKhauMoiKiemThu12',
+            'password_confirmation' => 'MatKhauMoiKiemThu12',
+        ])->assertOk()->getContent();
+        self::assertSame(1, substr_count($html, 'Mật khẩu hiện tại chưa đúng.'));
+
+        $student = $this->user('borrower', 'sv.loimotlan', 'dhsv94000098@gmail.com');
+        $this->verifyPasswordOtp($student);
+        $html = $this->followingRedirects()->from('/tai-khoan')->post('/tai-khoan/mat-khau', [
+            'password' => 'ngan',
+            'password_confirmation' => 'ngan',
+        ])->assertOk()->getContent();
+        self::assertSame(1, substr_count($html, 'Mật khẩu mới cần ít nhất 12 ký tự.'));
+        self::assertStringContainsString('Đặt mật khẩu mới', $html);
     }
 }
