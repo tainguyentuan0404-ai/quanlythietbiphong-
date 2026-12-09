@@ -5,10 +5,14 @@
 @extends('layouts.borrower')
 @section('title', 'Mượn thiết bị')
 @section('content')
-<div class="bp-page-head">
-    <h1>Mượn thiết bị</h1>
+<section class="bp-banner" aria-labelledby="banner-title">
+    <h1 id="banner-title">Mượn thiết bị</h1>
+    <dl class="bp-banner-stats">
+        <div><dt>Loại thiết bị</dt><dd>{{ $catalogStats['types'] }}</dd></div>
+        <div><dt>Chiếc sẵn sàng</dt><dd>{{ $catalogStats['ready'] }}</dd></div>
+    </dl>
     <a class="bp-cta" href="{{ route($borrowingRoutePrefix . 'create') }}">Tạo phiếu mượn</a>
-</div>
+</section>
 @php $hasFilter = $q !== '' || $category !== '' || $onlyReady; @endphp
 <div class="bp-home-grid">
     <section class="bp-catalog-col" aria-labelledby="catalog-heading">

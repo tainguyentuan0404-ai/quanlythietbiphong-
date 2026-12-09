@@ -3189,6 +3189,24 @@ class BorrowingMaintenanceTest extends TestCase
         ]);
     }
 
+    public function test_borrower_portal_banner_stats_cover_the_whole_catalog(): void
+    {
+        $types = DB::table('equipment_types')->where('is_active', true)->count();
+        $ready = (int) DB::table('stock_balances as sb')
+            ->join('locations as l', 'l.id', '=', 'sb.location_id')
+            ->join('rooms as r', 'r.id', '=', 'l.room_id')
+            ->where('sb.physical_condition', 'good')->where('sb.use_state', 'ready')
+            ->where('l.is_active', true)->where('r.is_active', true)
+            ->sum('sb.quantity');
+
+        $expected = ['types' => $types, 'ready' => $ready];
+        $this->actingAs($this->borrower)->get(route('borrower.home'))->assertOk()
+            ->assertSee('class="bp-banner"', false)
+            ->assertViewHas('catalogStats', $expected);
+        $this->get(route('borrower.home', ['q' => 'khong-co-thiet-bi-nay']))->assertOk()
+            ->assertViewHas('catalogStats', $expected);
+    }
+
     public function test_borrower_portal_filters_category_and_ready_stock_and_shows_due_alerts(): void
     {
         DB::table('equipment_types')->where('id', $this->equipmentTypeId)->update(['category' => 'Máy đo']);
