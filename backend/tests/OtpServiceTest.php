@@ -8,7 +8,9 @@ use App\Support\Otp\OtpService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\TestCase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use RuntimeException;
 
@@ -240,6 +242,42 @@ class OtpServiceTest extends TestCase
         self::assertSame('dhsv01@gmail.com', $rows[0]->email);
         self::assertSame('654321', $rows[0]->code);
         self::assertSame('register', $rows[0]->purpose);
+    }
+
+    public function test_mailer_pushes_sandbox_code_to_inbox_url_when_configured(): void
+    {
+        Mail::fake();
+        Http::fake(['otp.example.test/*' => Http::response(null, 204)]);
+        config([
+            'otp.sandbox_enabled' => true,
+            'otp.push_url' => 'https://otp.example.test/api/push',
+            'otp.push_token' => 'token-thu',
+        ]);
+
+        OtpMailer::send('dhsv03@gmail.com', '246810', 'password_change');
+
+        Http::assertSent(function (HttpRequest $request): bool {
+            return $request->url() === 'https://otp.example.test/api/push'
+                && $request->hasHeader('Authorization', 'Bearer token-thu')
+                && $request->data() === ['email' => 'dhsv03@gmail.com', 'purpose' => 'password_change', 'code' => '246810'];
+        });
+        self::assertSame(1, DB::table('otp_sandbox_messages')->where('code', '246810')->count());
+    }
+
+    public function test_mailer_keeps_sandbox_code_when_push_fails_or_is_not_configured(): void
+    {
+        Mail::fake();
+        Http::fake(['*' => Http::response('', 500)]);
+        config(['otp.sandbox_enabled' => true, 'otp.push_url' => '']);
+
+        OtpMailer::send('dhsv04@gmail.com', '135790', 'register');
+        Http::assertNothingSent();
+
+        config(['otp.push_url' => 'https://otp.example.test/api/push', 'otp.push_token' => 'token-thu']);
+        OtpMailer::send('dhsv05@gmail.com', '975310', 'register');
+
+        Mail::assertNothingSent();
+        self::assertSame(2, DB::table('otp_sandbox_messages')->whereIn('code', ['135790', '975310'])->count());
     }
 
     public function test_mailer_sends_mail_even_for_pattern_email_when_sandbox_disabled(): void

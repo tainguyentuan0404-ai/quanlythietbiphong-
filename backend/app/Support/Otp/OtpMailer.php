@@ -5,7 +5,9 @@ namespace App\Support\Otp;
 use App\Mail\OtpCodeMail;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Throwable;
 
 class OtpMailer
 {
@@ -46,6 +48,17 @@ class OtpMailer
                 'code' => $code,
                 'created_at' => $now->format('Y-m-d H:i:s'),
             ]);
+
+            $pushUrl = (string) config('otp.push_url', '');
+            if ($pushUrl !== '') {
+                try {
+                    Http::timeout(3)->withToken((string) config('otp.push_token', ''))
+                        ->post($pushUrl, ['email' => $normalized, 'purpose' => $purpose, 'code' => $code])
+                        ->throw();
+                } catch (Throwable $e) {
+                    report($e);
+                }
+            }
 
             return;
         }
