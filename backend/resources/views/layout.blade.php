@@ -38,9 +38,6 @@
             <p class="nav-group-label">Hệ thống</p>
             @if(auth()->user()->canManageEquipment())
             <a class="{{ request()->is('accounts*') ? 'active' : '' }}" href="{{ route('accounts.index') }}">@include('partials.icon', ['name' => 'people'])<span>Quản lý tài khoản</span></a>
-            @if(config('otp.sandbox_enabled'))
-            <a class="{{ request()->routeIs('sandbox.inbox') ? 'active' : '' }}" href="{{ route('sandbox.inbox') }}">@include('partials.icon', ['name' => 'send'])<span>Hộp thư thử nghiệm</span></a>
-            @endif
             @endif
             <a class="{{ request()->routeIs('account.*') ? 'active' : '' }}" href="{{ route('account.show') }}">@include('partials.icon', ['name' => 'person-circle'])<span>Tài khoản của tôi</span></a>
         </nav>
