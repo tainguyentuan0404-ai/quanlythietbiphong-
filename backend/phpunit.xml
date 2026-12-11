@@ -8,5 +8,6 @@
         <env name="SESSION_DRIVER" value="array" force="true"/>
         <env name="CACHE_STORE" value="array" force="true"/>
         <env name="MAIL_MAILER" value="array" force="true"/>
+        <env name="NOTICE_ENABLED" value="false" force="true"/>
     </php>
 </phpunit>
