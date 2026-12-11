@@ -5,6 +5,7 @@ namespace Tests;
 use App\Mail\BorrowNoticeMail;
 use App\Models\User;
 use Illuminate\Foundation\Testing\TestCase;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
@@ -127,5 +128,58 @@ class BorrowNoticeTest extends TestCase
         $this->actingAs($this->staff)->post("/borrowing/{$id}/approve")->assertSessionHasNoErrors();
 
         Mail::assertNothingSent();
+    }
+
+    private function loan(User $borrower, int $dueInHours, bool $returnRequested = false): int
+    {
+        $id = $this->request($borrower, 'handed_over', $dueInHours);
+        $handoverId = DB::table('handovers')->insertGetId([
+            'request_id' => $id,
+            'handed_by' => $this->staff->id,
+            'received_by' => $borrower->id,
+            'handed_at' => now('UTC'),
+            'status' => 'handed_over',
+        ]);
+        if ($returnRequested) {
+            DB::table('return_records')->insert([
+                'handover_id' => $handoverId,
+                'requested_by' => $borrower->id,
+                'requested_at' => now('UTC'),
+                'status' => 'requested',
+            ]);
+        }
+
+        return $id;
+    }
+
+    public function test_reminds_each_open_loan_once_per_kind(): void
+    {
+        $borrower = $this->user('borrower', 'nguoi.muon@example.com');
+        $soon = $this->loan($borrower, 5);
+        $late = $this->loan($borrower, -5);
+        $this->loan($borrower, 72);
+        $this->loan($borrower, -5, true);
+
+        self::assertSame(0, Artisan::call('borrowing:remind'));
+        self::assertSame(0, Artisan::call('borrowing:remind'));
+
+        Mail::assertSent(BorrowNoticeMail::class, 2);
+        Mail::assertSent(BorrowNoticeMail::class, fn (BorrowNoticeMail $mail) => $mail->kind === 'due_soon' && $mail->borrowRequest->id === $soon);
+        Mail::assertSent(BorrowNoticeMail::class, fn (BorrowNoticeMail $mail) => $mail->kind === 'overdue' && $mail->borrowRequest->id === $late);
+    }
+
+    public function test_failed_reminder_is_retried_on_next_run(): void
+    {
+        $this->loan($this->user('borrower', 'nguoi.muon@example.com'), -5);
+        Mail::swap(new class {
+            public function to(string $email): never
+            {
+                throw new \RuntimeException('smtp');
+            }
+        });
+
+        self::assertSame(0, Artisan::call('borrowing:remind'));
+
+        self::assertSame(0, DB::table('borrow_reminders')->count());
     }
 }

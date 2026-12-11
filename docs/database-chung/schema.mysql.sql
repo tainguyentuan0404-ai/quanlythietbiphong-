@@ -310,3 +310,13 @@ CREATE TABLE IF NOT EXISTS otp_sandbox_messages (
     INDEX idx_otp_sandbox_created_at (created_at),
     CONSTRAINT chk_otp_sandbox_purpose CHECK (purpose IN ('register', 'password_reset', 'password_change'))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS borrow_reminders (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    request_id BIGINT UNSIGNED NOT NULL,
+    kind VARCHAR(16) NOT NULL,
+    sent_at DATETIME NOT NULL,
+    UNIQUE (request_id, kind),
+    FOREIGN KEY (request_id) REFERENCES borrow_requests (id),
+    CONSTRAINT chk_borrow_reminders_kind CHECK (kind IN ('due_soon','overdue'))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
