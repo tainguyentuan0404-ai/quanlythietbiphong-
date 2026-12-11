@@ -67,4 +67,22 @@ class AccountLockTest extends TestCase
         $this->actingAs($this->staff)->post("/accounts/{$invitation}/toggle")->assertSessionHasNoErrors();
         self::assertSame(1, (int) DB::table('users')->where('id', $borrower->id)->value('is_active'));
     }
+
+    public function test_actions_from_list_dialog_return_to_the_list(): void
+    {
+        $borrower = $this->user('borrower');
+        $invitation = DB::table('registration_invitations')->insertGetId([
+            'school_code' => 'DH96000002',
+            'email' => 'quay.lai@example.com',
+            'account_type' => 'student',
+            'user_id' => $borrower->id,
+            'used_at' => now('UTC'),
+        ]);
+        $back = ['return_tab' => 'student', 'return_q' => 'quay', 'return_status' => ''];
+        $list = route('accounts.index', ['tab' => 'student', 'q' => 'quay']);
+
+        $this->actingAs($this->staff)->post("/accounts/{$invitation}/rename", $back + ['full_name' => 'Tên khác'])->assertRedirect($list);
+        $this->post("/accounts/{$invitation}/toggle", $back)->assertRedirect($list);
+        $this->post("/accounts/{$invitation}/toggle")->assertRedirect(route('accounts.show', $invitation));
+    }
 }

@@ -347,9 +347,15 @@ class StockMovementController
                     ->lockForUpdate()
                     ->first();
                 $available = $source ? (int) $source->quantity : 0;
-                if ($available < $qty) {
+                $held = $source && $source->use_state === 'blocked'
+                    ? $this->unitsHeldByDamageReports($id, (int) $source->location_id)
+                    : 0;
+                $free = max(0, $available - $held);
+                if ($free < $qty) {
                     throw ValidationException::withMessages([
-                        'quantity' => 'Chỉ còn '.$available.' chiếc, không đủ để thanh lý '.$qty.' chiếc.',
+                        'quantity' => $held > 0
+                            ? 'Chỉ thanh lý được '.$free.' chiếc. '.min($held, $available).' chiếc đang chờ xử lý báo hỏng.'
+                            : 'Chỉ còn '.$available.' chiếc, không đủ để thanh lý '.$qty.' chiếc.',
                     ]);
                 }
 
@@ -377,6 +383,18 @@ class StockMovementController
         );
 
         return $this->respond($request, $id, $result);
+    }
+
+    private function unitsHeldByDamageReports(int $equipmentTypeId, int $locationId): int
+    {
+        return (int) DB::table('damage_reports as dr')
+            ->leftJoin('stock_balances as sb', 'sb.id', '=', 'dr.source_balance_id')
+            ->leftJoin('return_items as ri', 'ri.id', '=', 'dr.return_item_id')
+            ->where('dr.equipment_type_id', $equipmentTypeId)
+            ->whereIn('dr.status', ['open', 'in_progress'])
+            ->whereRaw('COALESCE(sb.location_id, ri.destination_location_id) = ?', [$locationId])
+            ->selectRaw('COALESCE(SUM(dr.quantity - (SELECT COALESCE(SUM(mj.quantity), 0) FROM maintenance_jobs mj WHERE mj.damage_report_id = dr.id AND mj.started_at IS NOT NULL)), 0) AS held')
+            ->value('held');
     }
 
     private function executeIdempotent(Request $request, int $id, string $token, array $expected, callable $writer): array

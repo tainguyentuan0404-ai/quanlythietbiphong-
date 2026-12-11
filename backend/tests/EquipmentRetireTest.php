@@ -102,4 +102,69 @@ class EquipmentRetireTest extends TestCase
 
         self::assertSame(0, (int) DB::table('equipment_types')->where('id', $this->typeId)->value('is_active'));
     }
+
+    private function damagedStock(int $quantity): int
+    {
+        return DB::table('stock_balances')->insertGetId([
+            'equipment_type_id' => $this->typeId,
+            'location_id' => $this->locationId,
+            'physical_condition' => 'damaged',
+            'use_state' => 'blocked',
+            'quantity' => $quantity,
+        ]);
+    }
+
+    private function report(int $balance, int $quantity, string $status): int
+    {
+        return DB::table('damage_reports')->insertGetId([
+            'equipment_type_id' => $this->typeId,
+            'quantity' => $quantity,
+            'source_balance_id' => $balance,
+            'reporter_id' => $this->staff->id,
+            'description' => 'Không lên nguồn',
+            'status' => $status,
+            'reported_at' => now('UTC'),
+        ]);
+    }
+
+    private function retire(int $balance, int $quantity)
+    {
+        return $this->actingAs($this->staff)->post("/equipment/{$this->typeId}/retirements", [
+            'token' => (string) Str::ulid(),
+            'balance_id' => $balance,
+            'quantity' => $quantity,
+            'reason' => 'Hư không sửa được',
+        ]);
+    }
+
+    public function test_units_waiting_for_repair_cannot_be_retired(): void
+    {
+        $balance = $this->damagedStock(5);
+        $this->report($balance, 1, 'open');
+        $scheduled = $this->report($balance, 2, 'in_progress');
+        DB::table('maintenance_jobs')->insert([
+            'damage_report_id' => $scheduled,
+            'equipment_type_id' => $this->typeId,
+            'source_balance_id' => $balance,
+            'quantity' => 2,
+            'technician_id' => $this->staff->id,
+            'status' => 'scheduled',
+        ]);
+
+        $this->retire($balance, 3)->assertSessionHasErrors('quantity');
+        $this->flushSession();
+        $this->retire($balance, 2)->assertSessionHasNoErrors();
+
+        self::assertSame(3, (int) DB::table('stock_balances')->where('id', $balance)->value('quantity'));
+    }
+
+    public function test_closed_report_no_longer_holds_units(): void
+    {
+        $balance = $this->damagedStock(2);
+        $this->report($balance, 2, 'closed');
+
+        $this->retire($balance, 2)->assertSessionHasNoErrors();
+
+        self::assertSame(0, (int) DB::table('stock_balances')->where('id', $balance)->value('quantity'));
+    }
 }

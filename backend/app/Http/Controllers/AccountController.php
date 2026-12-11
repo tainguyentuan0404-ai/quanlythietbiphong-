@@ -99,7 +99,7 @@ class AccountController
         DB::table('users')->where('id', $user->id)->update(['is_active' => !$user->is_active]);
         ActivityLog::record($request->user()->id, 'user', (int) $user->id, $user->is_active ? 'lock' : 'unlock', [], now('UTC'));
 
-        return redirect()->route('accounts.show', $id)->with('status', $user->is_active ? 'Đã khóa tài khoản.' : 'Đã mở khóa tài khoản.');
+        return $this->backFromManage($request, $id)->with('status', $user->is_active ? 'Đã khóa tài khoản.' : 'Đã mở khóa tài khoản.');
     }
 
     public function rename(Request $request, int $id)
@@ -109,7 +109,20 @@ class AccountController
         DB::table('users')->where('id', $user->id)->update($data);
         ActivityLog::record($request->user()->id, 'user', (int) $user->id, 'rename', ['before' => $user->full_name, 'after' => $data['full_name']], now('UTC'));
 
-        return redirect()->route('accounts.show', $id)->with('status', 'Đã cập nhật họ tên.');
+        return $this->backFromManage($request, $id)->with('status', 'Đã cập nhật họ tên.');
+    }
+
+    private function backFromManage(Request $request, int $id)
+    {
+        $data = $request->validate([
+            'return_tab' => 'nullable|in:student,lecturer',
+            'return_q' => 'nullable|string|max:254',
+            'return_status' => 'nullable|in:pending,active,locked',
+        ]);
+
+        return isset($data['return_tab'])
+            ? redirect()->route('accounts.index', array_filter(['tab' => $data['return_tab'], 'q' => $data['return_q'] ?? null, 'status' => $data['return_status'] ?? null]))
+            : redirect()->route('accounts.show', $id);
     }
 
     private function borrowerOf(Request $request, int $invitationId): object
