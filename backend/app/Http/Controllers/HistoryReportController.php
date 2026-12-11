@@ -133,7 +133,23 @@ class HistoryReportController
             ->where('mj.status', 'accepted')
             ->whereNotNull('mj.accepted_at');
 
+        $discrepancy = DB::table('inventory_items as ii')
+            ->join('inventory_sessions as s', 's.id', '=', 'ii.session_id')
+            ->where('s.status', 'closed')
+            ->whereNotNull('ii.counted_quantity')
+            ->whereColumn('ii.counted_quantity', '<>', 'ii.expected_quantity');
+        if (!empty($filters['equipment_type_id'])) {
+            $discrepancy->where('ii.equipment_type_id', (int) $filters['equipment_type_id']);
+        }
+        if (!empty($filters['from'])) {
+            $discrepancy->where('s.closed_at', '>=', \Illuminate\Support\Carbon::parse($filters['from'], 'Asia/Ho_Chi_Minh')->startOfDay()->utc());
+        }
+        if (!empty($filters['to'])) {
+            $discrepancy->where('s.closed_at', '<=', \Illuminate\Support\Carbon::parse($filters['to'], 'Asia/Ho_Chi_Minh')->endOfDay()->utc());
+        }
+
         return [
+            'discrepancy' => $user->canManageEquipment() ? $discrepancy->count() : null,
             'request_count' => $requestCount,
             'currently_borrowed' => $currentlyBorrowed,
             'returned' => $returned,

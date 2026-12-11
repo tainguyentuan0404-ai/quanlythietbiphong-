@@ -21,6 +21,7 @@
         @endif
     </div>
     @if($user)
+        @include('accounts._manage')
         <button type="button" class="button-link-danger" data-revoke-open aria-haspopup="dialog" aria-controls="revoke-dialog">Thu hồi tài khoản</button>
     @endif
 </section>

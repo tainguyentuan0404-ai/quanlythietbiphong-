@@ -299,6 +299,86 @@ class StockMovementController
         return $this->respond($request, $id, $result);
     }
 
+    public function retire(Request $request, int $id)
+    {
+        abort_unless($request->user()->canManageEquipment(), 403);
+
+        $data = $request->validate(
+            [
+                'token' => 'required|ulid',
+                'balance_id' => 'required|integer|min:1',
+                'quantity' => 'required|integer|min:1|max:'.self::MAX_QUANTITY,
+                'reason' => 'required|string|max:500',
+            ],
+            [
+                'token.required' => 'Thiếu mã xác nhận thao tác.',
+                'token.ulid' => 'Mã xác nhận thao tác không hợp lệ.',
+                'balance_id.required' => 'Vui lòng chọn nơi thanh lý.',
+                'quantity.required' => 'Vui lòng nhập số lượng thanh lý.',
+                'quantity.min' => 'Số lượng thanh lý phải lớn hơn 0.',
+                'reason.required' => 'Vui lòng nhập lý do thanh lý.',
+                'reason.max' => 'Lý do tối đa 500 ký tự.',
+            ]
+        );
+
+        $token = strtoupper($data['token']);
+        $balanceId = (int) $data['balance_id'];
+        $qty = (int) $data['quantity'];
+        $reason = $this->parseReason($data['reason']);
+        $expected = [
+            'action' => 'retire',
+            'actor_id' => (int) $request->user()->id,
+            'equipment_type_id' => $id,
+            'balance_id' => $balanceId,
+            'quantity' => $qty,
+            'reason' => $reason,
+        ];
+
+        $result = $this->executeIdempotent(
+            $request,
+            $id,
+            $token,
+            $expected,
+            function ($now) use ($request, $id, $token, $balanceId, $qty, $reason) {
+                $source = DB::table('stock_balances')
+                    ->where('id', $balanceId)
+                    ->where('equipment_type_id', $id)
+                    ->whereIn('use_state', ['ready', 'blocked'])
+                    ->lockForUpdate()
+                    ->first();
+                $available = $source ? (int) $source->quantity : 0;
+                if ($available < $qty) {
+                    throw ValidationException::withMessages([
+                        'quantity' => 'Chỉ còn '.$available.' chiếc, không đủ để thanh lý '.$qty.' chiếc.',
+                    ]);
+                }
+
+                $retired = StockLedger::lockOrCreate($id, (int) $source->location_id, $source->physical_condition, 'retired');
+                DB::table('stock_balances')->where('id', $source->id)->update(['quantity' => $available - $qty]);
+                StockLedger::increase($retired, $qty, 'quantity', 'Số lượng thanh lý vượt quá giới hạn lưu trữ.');
+                StockLedger::record([
+                    'from_balance_id' => $source->id,
+                    'to_balance_id' => $retired->id,
+                    'quantity' => $qty,
+                    'event_kind' => 'retire',
+                    'actor_id' => $request->user()->id,
+                    'idempotency_key' => 'stock-op-'.$token,
+                    'happened_at' => $now,
+                ]);
+                ActivityLog::record($request->user()->id, 'equipment_type', $id, 'retire', [
+                    'token' => $token,
+                    'location_id' => (int) $source->location_id,
+                    'quantity' => $qty,
+                    'reason' => $reason,
+                ], $now);
+
+                return ['state' => 'recorded', 'message' => 'Đã thanh lý '.$qty.' chiếc.'];
+            }
+        );
+
+        return $this->respond($request, $id, $result);
+    }
+
     private function executeIdempotent(Request $request, int $id, string $token, array $expected, callable $writer): array
     {
         $key = 'stock-op-'.$token;
@@ -307,7 +387,7 @@ class StockMovementController
             return DB::transaction(function () use ($id, $token, $key, $expected, $writer) {
                 $equipment = DB::table('equipment_types')->where('id', $id)->lockForUpdate()->first();
                 abort_unless($equipment, 404);
-                if (!$equipment->is_active) {
+                if (!$equipment->is_active && $expected['action'] !== 'retire') {
                     throw ValidationException::withMessages([
                         'equipment' => 'Loại thiết bị đã ngừng sử dụng nên không thể ghi biến động kho.',
                     ]);
@@ -364,6 +444,8 @@ class StockMovementController
                 && $toBalance !== null
                 && (int) $fromBalance->location_id === (int) $expected['from_location_id']
                 && (int) $toBalance->location_id === (int) $expected['to_location_id'];
+        } elseif ($baseMatches && $expected['action'] === 'retire') {
+            $locationsMatch = (int) $existing->from_balance_id === (int) $expected['balance_id'];
         }
 
         if ($locationsMatch) {

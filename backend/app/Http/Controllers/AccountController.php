@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\ActivityLog;
 use App\Support\BorrowRequestStatus;
 use App\Support\InvitationIssuer;
 use App\Support\Otp\OtpService;
@@ -90,6 +91,39 @@ class AccountController
         }
 
         return $back->with('status', $message);
+    }
+
+    public function toggle(Request $request, int $id)
+    {
+        $user = $this->borrowerOf($request, $id);
+        DB::table('users')->where('id', $user->id)->update(['is_active' => !$user->is_active]);
+        ActivityLog::record($request->user()->id, 'user', (int) $user->id, $user->is_active ? 'lock' : 'unlock', [], now('UTC'));
+
+        return redirect()->route('accounts.show', $id)->with('status', $user->is_active ? 'Đã khóa tài khoản.' : 'Đã mở khóa tài khoản.');
+    }
+
+    public function rename(Request $request, int $id)
+    {
+        $user = $this->borrowerOf($request, $id);
+        $data = $request->validate(['full_name' => 'required|string|max:255'], ['full_name.required' => 'Vui lòng nhập họ tên.']);
+        DB::table('users')->where('id', $user->id)->update($data);
+        ActivityLog::record($request->user()->id, 'user', (int) $user->id, 'rename', ['before' => $user->full_name, 'after' => $data['full_name']], now('UTC'));
+
+        return redirect()->route('accounts.show', $id)->with('status', 'Đã cập nhật họ tên.');
+    }
+
+    private function borrowerOf(Request $request, int $invitationId): object
+    {
+        abort_unless($request->user()->canManageEquipment(), 403);
+        $user = DB::table('registration_invitations as i')
+            ->join('users as u', 'u.id', '=', 'i.user_id')
+            ->join('roles as r', 'r.id', '=', 'u.role_id')
+            ->where('i.id', $invitationId)
+            ->where('r.code', 'borrower')
+            ->first(['u.id', 'u.full_name', 'u.is_active']);
+        abort_unless($user, 404);
+
+        return $user;
     }
 
     public function profile(Request $request)

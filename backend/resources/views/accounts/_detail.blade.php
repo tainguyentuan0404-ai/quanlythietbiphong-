@@ -22,6 +22,7 @@
         @endif
     </div>
     @if($user)
+        @include('accounts._manage')
         <button type="button" class="button-link-danger" data-account-revoke-start>Thu hồi tài khoản</button>
     @endif
 </div>

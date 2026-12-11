@@ -3,6 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <title>@yield('title') | Quản Lý Thiết Bị</title>
     <link rel="stylesheet" href="/equipment.css?v={{ filemtime(public_path('equipment.css')) }}">
     <link rel="stylesheet" href="/borrower.css?v={{ filemtime(public_path('borrower.css')) }}">

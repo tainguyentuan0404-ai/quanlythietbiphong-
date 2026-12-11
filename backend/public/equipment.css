@@ -349,7 +349,7 @@ a.summary-item:hover { border-color: var(--brand-line); box-shadow: 0 4px 14px r
 .field-error { margin: 0; font-size: var(--fs-sm); color: var(--danger-text); }
 .stock-actions-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
 .stock-actions-grid .panel { margin-bottom: 18px; }
-.stock-actions-grid input, .stock-actions-grid select { width: 100%; min-width: 0; }
+.stock-actions-grid input, .stock-actions-grid select, .retire-panel input, .retire-panel select { width: 100%; min-width: 0; }
 @media (max-width: 1180px) {
     .dashboard-main-grid { grid-template-columns: 1fr; }
     .summary-grid-borrowing, .summary-strip:not([style*="--kpi-cols"]) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -534,6 +534,7 @@ a.summary-item:hover { border-color: var(--brand-line); box-shadow: 0 4px 14px r
 .account-dialog-heading h2 { overflow-wrap: anywhere; }
 .account-dialog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .account-dialog-wide { grid-column: 1 / -1; }
+.account-manage { margin-top: 18px; }
 .account-confirm-title { margin: 0 0 10px; font-size: var(--fs-lg); }
 .account-confirm-text { margin: 0 0 12px; color: var(--neutral-text); }
 .account-confirm-actions { justify-content: flex-end; margin-top: 8px; }
