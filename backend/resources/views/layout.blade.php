@@ -3,6 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <title>@yield('title') | Quản Lý Thiết Bị</title>
     <link rel="stylesheet" href="/equipment.css?v={{ filemtime(public_path('equipment.css')) }}">
     @yield('styles')
@@ -23,6 +24,7 @@
             @endif
             <p class="nav-group-label">Thiết bị &amp; Kiểm kê</p>
             <a class="{{ request()->is('equipment*') ? 'active' : '' }}" href="/equipment">@include('partials.icon', ['name' => 'pc-display-horizontal'])<span>Thiết bị</span></a>
+            <a class="{{ request()->is('rooms*') ? 'active' : '' }}" href="{{ route('rooms.index') }}">@include('partials.icon', ['name' => 'boxes'])<span>Phòng và tủ</span></a>
             <a class="{{ request()->is('inventory*') ? 'active' : '' }}" href="/inventory-sessions">@include('partials.icon', ['name' => 'clipboard-check'])<span>Kiểm kê</span></a>
             @if(auth()->user()->canAccessBorrowing() || auth()->user()->canManageEquipment())
             <p class="nav-group-label">Mượn trả &amp; Bảo trì</p>

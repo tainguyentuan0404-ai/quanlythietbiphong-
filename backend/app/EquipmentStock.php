@@ -24,7 +24,7 @@ class EquipmentStock
             ->leftJoinSub($loans, 'loans', 'loans.source_balance_id', '=', 'b.id')
             ->groupBy('e.id', 'e.code', 'e.name', 'e.category', 'r.id', 'r.name', 'l.id', 'l.name')
             ->select('e.id', 'e.code', 'e.name', 'e.category', 'r.name as room', 'l.name as location')
-            ->selectRaw("SUM(b.quantity) AS on_site,
+            ->selectRaw("SUM(CASE WHEN b.use_state <> 'retired' THEN b.quantity ELSE 0 END) AS on_site,
                 SUM(CASE WHEN b.physical_condition = 'good' AND b.use_state = 'ready' THEN b.quantity ELSE 0 END) AS ready,
                 SUM(CASE WHEN b.use_state = 'maintenance' THEN b.quantity ELSE 0 END) AS maintenance,
                 SUM(COALESCE(loans.outstanding, 0)) AS loaned")

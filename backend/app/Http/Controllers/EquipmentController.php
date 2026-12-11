@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\BorrowRequestScopes;
 use App\Support\StockLedger;
 use App\Support\ActivityLog;
 use App\EquipmentStock;
@@ -274,11 +275,46 @@ class EquipmentController
             'locationLabels' => $locationLabels,
             'locations' => $locations,
             'transferSources' => $transferSources,
+            'retireSources' => DB::table('stock_balances as b')
+                ->join('locations as l', 'l.id', '=', 'b.location_id')
+                ->join('rooms as r', 'r.id', '=', 'l.room_id')
+                ->where('b.equipment_type_id', $id)
+                ->whereIn('b.use_state', ['ready', 'blocked'])
+                ->where('b.quantity', '>', 0)
+                ->orderBy('r.name')
+                ->orderBy('l.name')
+                ->get(['b.id', 'b.quantity', 'b.use_state', 'l.name', 'r.name as room']),
+            'retireToken' => (string) Str::ulid(),
             'receiptToken' => (string) Str::ulid(),
             'transferToken' => (string) Str::ulid(),
             'editToken' => $this->revision($equipment),
             'qrSvg' => QrCodeSvg::render((string) $equipment->qr_code, 136),
         ]);
+    }
+
+    public function toggle(Request $request, int $id)
+    {
+        abort_unless($request->user()->canManageEquipment(), 403);
+
+        $active = DB::transaction(function () use ($request, $id) {
+            $equipment = DB::table('equipment_types')->where('id', $id)->lockForUpdate()->first();
+            abort_unless($equipment, 404);
+            $open = $equipment->is_active && DB::table('borrow_request_items as bri')
+                ->join('borrow_requests as br', 'br.id', '=', 'bri.request_id')
+                ->where('bri.equipment_type_id', $id)
+                ->whereIn('br.status', ['submitted', 'approved', 'handed_over'])
+                ->whereNotExists(fn ($confirmed) => BorrowRequestScopes::confirmedReturnExists($confirmed))
+                ->exists();
+            if ($open) {
+                throw ValidationException::withMessages(['equipment' => 'Còn phiếu mượn chưa kết thúc nên chưa thể ngừng sử dụng.']);
+            }
+            DB::table('equipment_types')->where('id', $id)->update(['is_active' => !$equipment->is_active]);
+            ActivityLog::record($request->user()->id, 'equipment_type', $id, $equipment->is_active ? 'deactivate' : 'activate', [], now('UTC'));
+
+            return !$equipment->is_active;
+        });
+
+        return redirect('/equipment/'.$id)->with('status', $active ? 'Đã dùng lại loại thiết bị.' : 'Đã ngừng sử dụng loại thiết bị.');
     }
 
     public function printQr(Request $request)

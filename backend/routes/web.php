@@ -11,6 +11,7 @@ use App\Http\Controllers\MaintenanceController;
 use App\Http\Controllers\OtpFlowController;
 use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\RegistrationController;
+use App\Http\Controllers\RoomController;
 use App\Http\Controllers\ScheduleController;
 use App\Http\Controllers\SessionController;
 use App\Http\Controllers\StockMovementController;
@@ -89,6 +90,15 @@ Route::middleware(['auth', ActiveAccount::class])->group(function () {
     Route::get('/maintenance/loss-cases/{id}', [MaintenanceController::class, 'showLossCase'])->whereNumber('id')->name('maintenance.loss-cases.show');
     Route::post('/maintenance/loss-cases/{id}/resolve', [MaintenanceController::class, 'resolveLossCase'])->whereNumber('id')->name('maintenance.loss-cases.resolve');
 
+    Route::get('/rooms', [RoomController::class, 'index'])->name('rooms.index');
+    Route::post('/rooms', [RoomController::class, 'storeRoom'])->name('rooms.store');
+    Route::post('/rooms/{roomId}/locations', [RoomController::class, 'storeLocation'])->whereNumber('roomId')->name('rooms.locations.store');
+    Route::post('/rooms/{kind}/{id}/rename', [RoomController::class, 'rename'])->whereIn('kind', ['room', 'location'])->whereNumber('id')->name('rooms.rename');
+    Route::post('/rooms/{kind}/{id}/toggle', [RoomController::class, 'toggle'])->whereIn('kind', ['room', 'location'])->whereNumber('id')->name('rooms.toggle');
+    Route::post('/equipment/{id}/toggle', [EquipmentController::class, 'toggle'])->whereNumber('id')->name('equipment.toggle');
+    Route::post('/equipment/{id}/retirements', [StockMovementController::class, 'retire'])->whereNumber('id')->name('equipment.retire');
+    Route::post('/accounts/{id}/toggle', [AccountController::class, 'toggle'])->whereNumber('id')->name('accounts.toggle');
+    Route::post('/accounts/{id}/rename', [AccountController::class, 'rename'])->whereNumber('id')->name('accounts.rename');
     Route::get('/equipment', [EquipmentController::class, 'index']);
     Route::get('/equipment/create', [EquipmentController::class, 'create']);
     Route::get('/equipment/qr-print', [EquipmentController::class, 'printQr'])->name('equipment.qr.print');
