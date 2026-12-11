@@ -1,10 +1,12 @@
 <?php
 
+use App\Support\BorrowNotifier;
 use App\Support\InvitationIssuer;
 use App\Support\RegistrationRevocation;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Facades\Validator;
 
 Artisan::command('equipment:create-staff {login} {name} {--password-stdin}', function () {
@@ -145,3 +147,11 @@ Artisan::command('registration:revoke {email} {--staff=} {--yes}', function () {
     $this->info("Người xử lý: {$staff->login}.");
     return 0;
 });
+
+Artisan::command('borrowing:remind', function () {
+    $this->info('Đã gửi '.BorrowNotifier::remind(now('UTC')).' thư nhắc hạn.');
+
+    return 0;
+});
+
+Schedule::command('borrowing:remind')->everyFifteenMinutes()->withoutOverlapping();

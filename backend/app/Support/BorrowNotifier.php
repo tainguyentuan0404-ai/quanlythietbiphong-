@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Mail\BorrowNoticeMail;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
@@ -43,5 +44,42 @@ final class BorrowNotifier
         } catch (Throwable $e) {
             report($e);
         }
+    }
+
+    public static function remind(Carbon $now): int
+    {
+        if (!config('notice.enabled')) {
+            return 0;
+        }
+
+        $open = fn () => DB::table('borrow_requests as br')
+            ->join('handovers as h', 'h.request_id', '=', 'br.id')
+            ->leftJoin('return_records as rr', 'rr.handover_id', '=', 'h.id')
+            ->where('br.status', 'handed_over')
+            ->where('h.status', 'handed_over')
+            ->whereNull('rr.id');
+        $groups = [
+            'due_soon' => $open()
+                ->where('br.due_at', '>', $now)
+                ->where('br.due_at', '<=', $now->copy()->addHours((int) config('notice.due_soon_hours'))),
+            'overdue' => $open()->where('br.due_at', '<=', $now),
+        ];
+
+        $sent = 0;
+        foreach ($groups as $kind => $query) {
+            foreach ($query->pluck('br.id') as $id) {
+                if (!DB::table('borrow_reminders')->insertOrIgnore(['request_id' => $id, 'kind' => $kind, 'sent_at' => $now])) {
+                    continue;
+                }
+                try {
+                    $sent += (int) self::send((int) $id, $kind);
+                } catch (Throwable $e) {
+                    DB::table('borrow_reminders')->where('request_id', $id)->where('kind', $kind)->delete();
+                    report($e);
+                }
+            }
+        }
+
+        return $sent;
     }
 }
