@@ -638,3 +638,9 @@ a.summary-item:hover { border-color: var(--brand-line); box-shadow: 0 4px 14px r
 .login-page .otp-dialog .otp-resend-btn { color: #9cc2ff; }
 .login-page .otp-dialog .otp-resend-btn:hover:not(:disabled) { color: var(--surface); background: transparent; }
 .login-page .otp-dialog .otp-resend-btn:disabled { color: rgba(220, 230, 245, 0.65); }
+.row-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; justify-content: flex-end; }
+.inline-edit summary { list-style: none; cursor: pointer; }
+.inline-edit summary::-webkit-details-marker { display: none; }
+.inline-edit form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.inline-edit input { flex: 1 1 160px; min-width: 0; }
+.add-location { margin-top: 12px; }

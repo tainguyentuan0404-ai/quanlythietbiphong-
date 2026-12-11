@@ -80,10 +80,9 @@
             body.innerHTML = html;
             const params = new URLSearchParams(window.location.search);
             ['q', 'status'].forEach((key) => {
-                const input = body.querySelector(`input[name="return_${key}"]`);
-                if (input) {
+                body.querySelectorAll(`input[name="return_${key}"]`).forEach((input) => {
                     input.value = params.get(key) || '';
-                }
+                });
             });
             showStep('detail', true);
         } catch (error) {

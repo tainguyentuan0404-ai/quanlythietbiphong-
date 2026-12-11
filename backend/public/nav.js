@@ -1,3 +1,11 @@
+document.addEventListener('submit', (event) => {
+    const message = event.target.dataset.confirm;
+    if (message && !window.confirm(message)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+    }
+}, true);
+
 (() => {
     const sidebar = document.getElementById('app-sidebar');
     const toggleButton = document.querySelector('[data-menu-toggle]');

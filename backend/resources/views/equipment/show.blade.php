@@ -21,7 +21,7 @@
     <div class="heading-actions">
         <a class="button" href="/equipment">Quay lại</a>
         @if($canManage)<a class="button" href="/equipment/{{ $equipment->id }}/edit" data-open-equipment-modal="equipment-edit-dialog">Sửa thông tin</a>@endif
-        @if($canManage)<form method="post" action="{{ route('equipment.toggle', $equipment->id) }}">@csrf<button type="submit">{{ $equipment->is_active ? 'Ngừng sử dụng' : 'Dùng lại' }}</button></form>@endif
+        @if($canManage)<form method="post" action="{{ route('equipment.toggle', $equipment->id) }}" @if($equipment->is_active) data-confirm="Ngừng sử dụng {{ $equipment->name }}?" @endif>@csrf<button type="submit">{{ $equipment->is_active ? 'Ngừng sử dụng' : 'Dùng lại' }}</button></form>@endif
     </div>
 </div>
 <section class="panel"><h2>Thông tin loại</h2>
@@ -37,26 +37,6 @@
     </div>
 </section>
 <section class="panel"><h2>Số lượng theo vị trí</h2>@include('equipment.stock', ['showType' => false])</section>
-@if($canManage && $retireSources->isNotEmpty())
-<section class="panel retire-panel" aria-labelledby="retire-heading">
-    <h2 id="retire-heading">Thanh lý</h2>
-    <form class="fields" method="post" action="{{ route('equipment.retire', $equipment->id) }}">
-        @csrf
-        <input type="hidden" name="token" value="{{ $retireToken }}">
-        <label>Nơi thanh lý
-            <select name="balance_id" required>
-                <option value="">Chọn tủ</option>
-                @foreach($retireSources as $source)
-                    <option value="{{ $source->id }}">{{ $source->room }} / {{ $source->name }} ({{ $source->use_state === 'ready' ? 'Sẵn sàng' : 'Hỏng' }}: {{ $source->quantity }})</option>
-                @endforeach
-            </select>
-        </label>
-        <label>Số lượng thanh lý<input type="number" name="quantity" min="1" step="1" required></label>
-        <label>Lý do<input type="text" name="reason" maxlength="500" required></label>
-        <button type="submit">Thanh lý</button>
-    </form>
-</section>
-@endif
 @if($canManage)
     @if(!$equipment->is_active)
         <section class="panel"><p class="hint">Loại thiết bị đã ngừng sử dụng nên không thể nhập thêm hoặc chuyển tủ.</p></section>
@@ -126,6 +106,26 @@
             </section>
         </div>
     @endif
+@endif
+@if($canManage && $retireSources->isNotEmpty())
+<section class="panel retire-panel" aria-labelledby="retire-heading">
+    <h2 id="retire-heading">Thanh lý</h2>
+    <form class="fields" method="post" action="{{ route('equipment.retire', $equipment->id) }}" data-confirm="Thanh lý thiết bị đã chọn? Thao tác này không hoàn tác được.">
+        @csrf
+        <input type="hidden" name="token" value="{{ $retireToken }}">
+        <label>Nơi thanh lý
+            <select name="balance_id" required>
+                <option value="">Chọn tủ</option>
+                @foreach($retireSources as $source)
+                    <option value="{{ $source->id }}">{{ $source->room }} / {{ $source->name }} ({{ $source->use_state === 'ready' ? 'Sẵn sàng' : 'Hỏng' }}: {{ $source->quantity }})</option>
+                @endforeach
+            </select>
+        </label>
+        <label>Số lượng thanh lý<input type="number" name="quantity" min="1" step="1" required></label>
+        <label>Lý do<input type="text" name="reason" maxlength="500" required></label>
+        <button type="submit">Thanh lý</button>
+    </form>
+</section>
 @endif
 <section class="panel"><h2>Lịch sử thay đổi</h2>
         @forelse($history as $event)
