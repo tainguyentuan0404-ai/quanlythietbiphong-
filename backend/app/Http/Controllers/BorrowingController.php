@@ -7,6 +7,7 @@ use App\Support\StockLedger;
 use App\Support\ActivityLog;
 use App\Support\BorrowActivityFormatter;
 use App\Support\BorrowRequestStatus;
+use App\Support\BorrowNotifier;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -14,6 +15,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+
+use function Illuminate\Support\defer;
 
 class BorrowingController
 {
@@ -609,6 +612,8 @@ class BorrowingController
             ], $now);
         });
 
+        defer(fn () => BorrowNotifier::sendSafely($id, 'approved'));
+
         return redirect()->route('borrowing.show', $id)->with('status', 'Đã duyệt phiếu mượn thiết bị.');
     }
 
@@ -663,6 +668,8 @@ class BorrowingController
                 'rejection_reason' => $reason,
             ], $now);
         });
+
+        defer(fn () => BorrowNotifier::sendSafely($id, 'rejected'));
 
         return redirect()->route('borrowing.show', $id)->with('status', 'Đã từ chối phiếu mượn.');
     }
