@@ -32,7 +32,7 @@ class RegistrationController
             'full_name' => ['required', 'string', 'max:255'],
             'login' => ['bail', 'required', 'string', 'max:64', 'regex:/\A[a-zA-Z0-9._-]+\z/', 'unique:users,login'],
             'email' => ['bail', 'required', 'string', 'max:254', 'email:rfc,filter'],
-            'password' => ['bail', 'required', 'string', 'min:12', 'regex:/\A[^\x00]{1,72}\z/', 'confirmed'],
+            'password' => ['bail', 'required', 'string', 'min:6', 'regex:/\A[^\x00]{1,72}\z/', 'confirmed'],
             'password_confirmation' => ['required', 'string'],
         ], [
             'required' => 'Vui lòng nhập :attribute.',
@@ -41,7 +41,7 @@ class RegistrationController
             'login.regex' => 'Tên đăng nhập chỉ dùng chữ không dấu, số, dấu chấm, gạch ngang hoặc gạch dưới.',
             'login.unique' => 'Tên đăng nhập đã được sử dụng.',
             'email.email' => 'Vui lòng nhập đúng địa chỉ Gmail.',
-            'password.min' => 'Mật khẩu cần ít nhất 12 ký tự.',
+            'password.min' => 'Mật khẩu cần ít nhất 6 ký tự.',
             'password.regex' => 'Mật khẩu không hợp lệ hoặc vượt quá 72 byte.',
             'password.confirmed' => 'Hai lần nhập mật khẩu chưa khớp.',
         ], [

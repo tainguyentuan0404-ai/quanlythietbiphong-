@@ -9,7 +9,7 @@
     $otpPassword = config('otp.required', true) && filled(auth()->user()->email);
     $passwordFields = [
         ['id' => 'current-password', 'name' => 'current_password', 'label' => 'Mật khẩu hiện tại', 'autocomplete' => 'current-password'],
-        ['id' => 'new-password', 'name' => 'password', 'label' => 'Mật khẩu mới', 'autocomplete' => 'new-password', 'help' => 'Ít nhất 12 ký tự.'],
+        ['id' => 'new-password', 'name' => 'password', 'label' => 'Mật khẩu mới', 'autocomplete' => 'new-password', 'help' => 'Ít nhất 6 ký tự.'],
         ['id' => 'new-password-confirmation', 'name' => 'password_confirmation', 'label' => 'Nhập lại mật khẩu mới', 'autocomplete' => 'new-password'],
     ];
 @endphp
@@ -101,7 +101,7 @@
                     <div class="login-field">
                         <label for="{{ $field['id'] }}">{{ $field['label'] }}</label>
                         <div class="password-field">
-                            <input id="{{ $field['id'] }}" type="password" name="{{ $field['name'] }}" autocomplete="{{ $field['autocomplete'] }}" @if($field['name'] === 'password') minlength="12" @endif required @if($hasError) aria-invalid="true"@endif @if($describedBy !== '') aria-describedby="{{ $describedBy }}"@endif>
+                            <input id="{{ $field['id'] }}" type="password" name="{{ $field['name'] }}" autocomplete="{{ $field['autocomplete'] }}" @if($field['name'] === 'password') minlength="6" @endif required @if($hasError) aria-invalid="true"@endif @if($describedBy !== '') aria-describedby="{{ $describedBy }}"@endif>
                             <button type="button" class="password-toggle" data-password-toggle aria-controls="{{ $field['id'] }}" aria-pressed="false" aria-label="Hiện mật khẩu">
                                 <svg class="eye-icon eye-open" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
                                 <svg class="eye-icon eye-closed" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" hidden><path d="M10.7 5.1A10.9 10.9 0 0 1 12 5c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.2 3.2"/><path d="M6.6 6.6A18.3 18.3 0 0 0 2 12s3.5 7 10 7c1.9 0 3.6-.5 5-1.3"/><path d="M14.1 14.1a3 3 0 0 1-4.2-4.2"/><path d="M3 3l18 18"/></svg>

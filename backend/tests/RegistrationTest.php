@@ -202,6 +202,18 @@ class RegistrationTest extends TestCase
         self::assertNull(DB::table('registration_invitations')->where('email', 'dhsv90000003@gmail.com')->value('user_id'));
     }
 
+    public function test_password_needs_at_least_six_characters(): void
+    {
+        $this->invite('dhsv90000077@gmail.com', 'DHSV90000077');
+        $fields = $this->fields('dhsv90000077@gmail.com', 'sv.mk.ngan');
+
+        $this->from('/register')->post('/register', ['password' => '12345', 'password_confirmation' => '12345'] + $fields)
+            ->assertSessionHasErrors('password');
+        $this->flushSession();
+        $this->from('/register')->post('/register', ['password' => '123456', 'password_confirmation' => '123456'] + $fields)
+            ->assertSessionHasNoErrors();
+    }
+
     public function test_concurrent_registration_of_same_gmail_creates_single_account(): void
     {
         Mail::fake();

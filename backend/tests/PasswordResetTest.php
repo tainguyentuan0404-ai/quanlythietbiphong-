@@ -136,7 +136,7 @@ class PasswordResetTest extends TestCase
             ->assertSessionHasErrors(['password']);
         self::assertSame('password', session('otp_flow.step'));
         $html = $this->get('/login')->assertSee('Đặt mật khẩu mới')->getContent();
-        self::assertSame(1, substr_count($html, 'Mật khẩu cần ít nhất 12 ký tự.'));
+        self::assertSame(1, substr_count($html, 'Mật khẩu cần ít nhất 6 ký tự.'));
 
         $this->post('/quen-mat-khau/dat-lai', ['password' => self::NEW_PASSWORD, 'password_confirmation' => self::NEW_PASSWORD])
             ->assertSessionHasNoErrors();

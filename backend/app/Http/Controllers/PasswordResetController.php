@@ -23,11 +23,11 @@ class PasswordResetController
         }
 
         $data = $request->validate([
-            'password' => ['bail', 'required', 'string', 'min:12', 'regex:/\A[^\x00]{1,72}\z/', 'confirmed'],
+            'password' => ['bail', 'required', 'string', 'min:6', 'regex:/\A[^\x00]{1,72}\z/', 'confirmed'],
             'password_confirmation' => ['required', 'string'],
         ], [
             'required' => 'Vui lòng nhập :attribute.',
-            'password.min' => 'Mật khẩu cần ít nhất 12 ký tự.',
+            'password.min' => 'Mật khẩu cần ít nhất 6 ký tự.',
             'password.regex' => 'Mật khẩu không hợp lệ hoặc vượt quá 72 byte.',
             'password.confirmed' => 'Hai lần nhập mật khẩu chưa khớp.',
         ], [

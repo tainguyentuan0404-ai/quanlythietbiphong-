@@ -14,7 +14,7 @@ Artisan::command('equipment:create-staff {login} {name} {--password-stdin}', fun
         $password = rtrim((string) stream_get_contents(STDIN), "\r\n");
         $confirm = $password;
     } else {
-        $password = (string) $this->secret('Mật khẩu mới (ít nhất 12 ký tự)');
+        $password = (string) $this->secret('Mật khẩu mới (ít nhất 6 ký tự)');
         if ($password === '') {
             $this->error('Không đọc được mật khẩu từ cửa sổ này. Dùng tùy chọn --password-stdin.');
             return 1;
@@ -30,7 +30,7 @@ Artisan::command('equipment:create-staff {login} {name} {--password-stdin}', fun
     $validator = Validator::make($data, [
         'login' => 'required|string|max:64|unique:users,login|unique:users,email',
         'full_name' => 'required|string|max:255',
-        'password' => 'required|string|min:12|max:72',
+        'password' => 'required|string|min:6|max:72',
     ]);
 
     if ($validator->fails()) {
