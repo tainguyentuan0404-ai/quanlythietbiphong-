@@ -516,6 +516,35 @@ class BorrowingController
         ]);
     }
 
+    public function availability(Request $request)
+    {
+        abort_unless($request->user()->canAccessBorrowing(), 403);
+        $data = $request->validate([
+            'pickup_at' => ['required', 'date_format:Y-m-d\TH:i'],
+            'due_at' => ['required', 'date_format:Y-m-d\TH:i', 'after:pickup_at'],
+            'exclude' => ['nullable', 'integer', 'min:1'],
+        ]);
+        $utc = fn (string $value) => Carbon::createFromFormat('Y-m-d\TH:i', $value, 'Asia/Ho_Chi_Minh')->utc()->format('Y-m-d H:i:s');
+        $pickupAt = $utc($data['pickup_at']);
+        $dueAt = $utc($data['due_at']);
+
+        $approved = DB::table('borrow_request_items as bri')
+            ->join('borrow_requests as br', 'br.id', '=', 'bri.request_id')
+            ->where('br.status', 'approved')
+            ->where('br.pickup_at', '<', $dueAt)
+            ->where('br.due_at', '>', $pickupAt)
+            ->when($data['exclude'] ?? null, fn ($query, $exclude) => $query->where('br.id', '<>', $exclude))
+            ->get(['bri.equipment_type_id', 'bri.source_location_id', 'bri.quantity', 'br.pickup_at', 'br.due_at'])
+            ->groupBy(fn ($row) => $row->equipment_type_id.':'.$row->source_location_id);
+
+        $free = [];
+        foreach ($this->readyByPair() as $pair => $ready) {
+            $free[$pair] = max(0, $ready - $this->peakApprovedQuantity($approved->get($pair, []), $pickupAt, $dueAt));
+        }
+
+        return response()->json((object) $free);
+    }
+
     public function approve(Request $request, int $id)
     {
         $user = $request->user();
@@ -568,7 +597,7 @@ class BorrowingController
                     ->where('bri.equipment_type_id', $item->equipment_type_id)
                     ->where('bri.source_location_id', $item->source_location_id)
                     ->lockForUpdate()
-                    ->get(['br.pickup_at', 'br.due_at', 'bri.quantity']);
+                    ->get(['br.id', 'br.pickup_at', 'br.due_at', 'bri.quantity']);
                 $peakApprovedQuantity = $this->peakApprovedQuantity(
                     $approvedRequests,
                     $borrowRequest->pickup_at,
@@ -576,10 +605,18 @@ class BorrowingController
                 );
 
                 if ($peakApprovedQuantity + (int) $item->quantity > $availableQuantity) {
+                    $equipmentName = DB::table('equipment_types')->where('id', $item->equipment_type_id)->value('name');
+                    $place = DB::table('locations as l')
+                        ->join('rooms as r', 'r.id', '=', 'l.room_id')
+                        ->where('l.id', $item->source_location_id)
+                        ->first(['r.name as room', 'l.name']);
+                    $others = $approvedRequests->pluck('id')->unique()->sort()->map(fn ($other) => '#'.$other)->implode(', ');
+
                     throw ValidationException::withMessages([
-                        'request' => 'Không đủ thiết bị sẵn sàng trong khoảng thời gian mượn. Tồn khả dụng: '
-                            .$availableQuantity.'; số lượng đã cam kết đồng thời: '.$peakApprovedQuantity
-                            .'; phiếu này yêu cầu: '.(int) $item->quantity.'.',
+                        'request' => 'Không đủ thiết bị sẵn sàng trong khoảng thời gian mượn. '
+                            .$equipmentName.' ở '.$place->room.' / '.$place->name.' còn '.$availableQuantity
+                            .', đã hẹn '.$peakApprovedQuantity.($others === '' ? '' : ' (phiếu '.$others.')')
+                            .', phiếu này cần '.(int) $item->quantity.'.',
                     ]);
                 }
 
@@ -1970,22 +2007,9 @@ class BorrowingController
             }
     }
 
-    private function borrowingForm(Request $request, array $items, array $defaults, ?string $repeatWarning, ?object $editing)
+    private function readyByPair(): array
     {
-        $user = $request->user();
-        $isPersonal = $this->isPersonalContext($request);
-        $equipmentTypes = DB::table('equipment_types')
-            ->where('is_active', true)
-            ->orderBy('name')
-            ->get(['id', 'code', 'name']);
-        $locations = DB::table('locations as l')
-            ->join('rooms as r', 'r.id', '=', 'l.room_id')
-            ->where('l.is_active', true)
-            ->where('r.is_active', true)
-            ->orderBy('r.name')
-            ->orderBy('l.name')
-            ->get(['l.id', 'l.name', 'r.name as room_name']);
-        $availability = DB::table('stock_balances as sb')
+        return DB::table('stock_balances as sb')
             ->join('equipment_types as e', 'e.id', '=', 'sb.equipment_type_id')
             ->join('locations as l', 'l.id', '=', 'sb.location_id')
             ->join('rooms as r', 'r.id', '=', 'l.room_id')
@@ -2004,6 +2028,24 @@ class BorrowingController
                 $row->equipment_type_id.':'.$row->location_id => (int) $row->available_quantity,
             ])
             ->all();
+    }
+
+    private function borrowingForm(Request $request, array $items, array $defaults, ?string $repeatWarning, ?object $editing)
+    {
+        $user = $request->user();
+        $isPersonal = $this->isPersonalContext($request);
+        $equipmentTypes = DB::table('equipment_types')
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'code', 'name']);
+        $locations = DB::table('locations as l')
+            ->join('rooms as r', 'r.id', '=', 'l.room_id')
+            ->where('l.is_active', true)
+            ->where('r.is_active', true)
+            ->orderBy('r.name')
+            ->orderBy('l.name')
+            ->get(['l.id', 'l.name', 'r.name as room_name']);
+        $availability = $this->readyByPair();
 
         return view('borrowing.create', [
             'equipmentTypes' => $equipmentTypes,
