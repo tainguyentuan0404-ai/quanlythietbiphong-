@@ -1049,6 +1049,10 @@ class MaintenanceController
             );
         });
 
+        if ($request->boolean('accept')) {
+            return $this->acceptMaintenanceJob($request, $id);
+        }
+
         return redirect()->route('maintenance.jobs.show', $id)
             ->with('status', 'Đã cập nhật tiến độ và kết quả xử lý bảo trì.');
     }

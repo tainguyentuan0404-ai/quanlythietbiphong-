@@ -1173,6 +1173,10 @@ class BorrowingController
                 ->withErrors($e->errors());
         }
 
+        if ($canManage && $request->input('then') === 'receive') {
+            return redirect()->route('borrowing.return.receive.create', $id);
+        }
+
         return redirect()->route($isPersonal ? 'personal.borrowing.show' : 'borrowing.show', $id)
             ->with('status', 'Đã gửi yêu cầu trả; đang chờ nhân viên tiếp nhận.');
     }
@@ -1225,6 +1229,7 @@ class BorrowingController
                 'e.name as equipment_name',
                 'r.name as room_name',
                 'l.name as location_name',
+                'bri.source_location_id',
                 'hi.quantity',
                 'hi.condition_at_handover',
             ]);

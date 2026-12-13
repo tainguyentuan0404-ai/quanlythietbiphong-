@@ -39,7 +39,14 @@
         <div class="request-action-bar">
             @if($canRequestReturn || $canReportBorrowingDamage || $canConfirmReturn || $canHandover || $canReview)
                 <div class="request-action-primary">
-                    @if($canRequestReturn)
+                    @if($canRequestReturn && $canViewLossCases)
+                        <form class="inline-action-form" method="post" action="{{ route('borrowing.return.store', $borrowRequest->id) }}">
+                            @csrf
+                            <input type="hidden" name="confirm_return" value="1">
+                            <input type="hidden" name="then" value="receive">
+                            <button class="primary" type="submit">Nhận trả</button>
+                        </form>
+                    @elseif($canRequestReturn)
                         <a class="button primary" href="{{ route($borrowingRoutePrefix . 'return.create', $borrowRequest->id) }}">Yêu cầu trả thiết bị</a>
                     @endif
                     @if($canReportBorrowingDamage)

@@ -1404,6 +1404,51 @@ class BorrowingMaintenanceTest extends TestCase
         ]);
     }
 
+    public function test_staff_receive_now_goes_straight_to_return_check_with_handover_location(): void
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over');
+        $handoverId = $this->createHandover($requestId, $this->borrower->id);
+        $this->createHandoverItem($handoverId, $requestId);
+
+        $this->actingAs($this->staff)
+            ->get(route('borrowing.show', $requestId))
+            ->assertOk()
+            ->assertSee('Nhận trả')
+            ->assertSee('name="then" value="receive"', false);
+
+        $this->post(route('borrowing.return.store', $requestId), ['confirm_return' => '1', 'then' => 'receive'])
+            ->assertRedirect(route('borrowing.return.receive.create', $requestId));
+        $this->assertDatabaseHas('return_records', [
+            'handover_id' => $handoverId,
+            'requested_by' => $this->staff->id,
+            'status' => 'requested',
+        ]);
+
+        $this->get(route('borrowing.return.receive.create', $requestId))
+            ->assertOk()
+            ->assertSee('<option value="'.$this->locationId.'" selected>', false);
+    }
+
+    public function test_borrower_then_receive_still_returns_to_request_page(): void
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over');
+        $handoverId = $this->createHandover($requestId, $this->borrower->id);
+        $this->createHandoverItem($handoverId, $requestId);
+
+        $this->actingAs($this->borrower)
+            ->get(route('personal.borrowing.show', $requestId))
+            ->assertOk()
+            ->assertDontSee('name="then" value="receive"', false);
+        $this->post(route('personal.borrowing.return.store', $requestId), ['confirm_return' => '1', 'then' => 'receive'])
+            ->assertRedirect(route('personal.borrowing.show', $requestId));
+
+        $submittedRequestId = $this->createBorrowRequest($this->borrower->id);
+        $this->actingAs($this->staff)
+            ->post(route('borrowing.return.store', $submittedRequestId), ['confirm_return' => '1', 'then' => 'receive'])
+            ->assertRedirect(route('borrowing.show', $submittedRequestId))
+            ->assertSessionHasErrors('request');
+    }
+
     public function test_return_request_checks_owner_handover_state_and_confirmation(): void
     {
         $otherBorrower = $this->user('borrower');
@@ -2937,6 +2982,55 @@ class BorrowingMaintenanceTest extends TestCase
             ->where('subject_id', $jobId)
             ->where('action', 'progress')
             ->count());
+    }
+
+    public function test_save_and_accept_in_one_step(): void
+    {
+        $jobId = $this->createMaintenanceJobForProgress(5, $this->staff->id);
+
+        $this->actingAs($this->staff)
+            ->get(route('maintenance.jobs.show', $jobId))
+            ->assertOk()
+            ->assertSee('Lưu và nghiệm thu');
+
+        $this->from(route('maintenance.jobs.show', $jobId))
+            ->post(route('maintenance.jobs.progress', $jobId), [
+                'repaired_quantity' => 2,
+                'damaged_quantity' => 1,
+                'retired_quantity' => 1,
+                'accept' => '1',
+            ])
+            ->assertRedirect(route('maintenance.jobs.show', $jobId))
+            ->assertSessionHasErrors('job');
+        $job = DB::table('maintenance_jobs')->where('id', $jobId)->first();
+        self::assertSame('in_progress', $job->status);
+        self::assertSame(2, (int) $job->repaired_quantity);
+        self::assertSame(0, DB::table('stock_movements')->count());
+
+        $this->actingAs($this->user('staff'))
+            ->post(route('maintenance.jobs.progress', $jobId), [
+                'repaired_quantity' => 3,
+                'damaged_quantity' => 1,
+                'retired_quantity' => 1,
+                'accept' => '1',
+            ])
+            ->assertForbidden();
+        self::assertSame('in_progress', DB::table('maintenance_jobs')->where('id', $jobId)->value('status'));
+
+        $this->actingAs($this->staff)
+            ->post(route('maintenance.jobs.progress', $jobId), [
+                'repaired_quantity' => 3,
+                'damaged_quantity' => 1,
+                'retired_quantity' => 1,
+                'accept' => '1',
+            ])
+            ->assertRedirect(route('maintenance.jobs.show', $jobId))
+            ->assertSessionHasNoErrors();
+        self::assertSame('accepted', DB::table('maintenance_jobs')->where('id', $jobId)->value('status'));
+        self::assertSame(3, (int) DB::table('stock_balances')
+            ->where('physical_condition', 'good')
+            ->where('use_state', 'ready')
+            ->value('quantity'));
     }
 
     public function test_maintenance_acceptance_waits_for_complete_results_then_updates_stock_once(): void
