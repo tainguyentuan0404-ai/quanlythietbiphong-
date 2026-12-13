@@ -143,6 +143,11 @@ class PasswordResetTest extends TestCase
         self::assertTrue(Hash::check(self::NEW_PASSWORD, DB::table('users')->where('id', $id)->value('password_hash')));
     }
 
+    public function test_tab_moves_from_login_to_password_before_forgot_link(): void
+    {
+        $this->get('/login')->assertOk()->assertSeeInOrder(['id="login-input"', 'id="login-password"', 'Quên mật khẩu?'], false);
+    }
+
     public function test_forgot_flow_is_hidden_when_otp_disabled(): void
     {
         config(['otp.required' => false]);
