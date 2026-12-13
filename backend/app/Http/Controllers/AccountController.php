@@ -207,11 +207,11 @@ class AccountController
 
         $data = $request->validate([
             'current_password' => ['required', 'string', 'max:255'],
-            'password' => ['bail', 'required', 'string', 'min:12', 'regex:/\A[^\x00]{1,72}\z/', 'confirmed', 'different:current_password'],
+            'password' => ['bail', 'required', 'string', 'min:6', 'regex:/\A[^\x00]{1,72}\z/', 'confirmed', 'different:current_password'],
             'password_confirmation' => ['required', 'string'],
         ], [
             'required' => 'Vui lòng nhập :attribute.',
-            'password.min' => 'Mật khẩu mới cần ít nhất 12 ký tự.',
+            'password.min' => 'Mật khẩu mới cần ít nhất 6 ký tự.',
             'password.regex' => 'Mật khẩu mới không hợp lệ hoặc vượt quá 72 byte.',
             'password.confirmed' => 'Hai lần nhập mật khẩu mới chưa khớp.',
             'password.different' => 'Mật khẩu mới cần khác mật khẩu hiện tại.',
@@ -241,11 +241,11 @@ class AccountController
         }
 
         $data = $request->validate([
-            'password' => ['bail', 'required', 'string', 'min:12', 'regex:/\A[^ ]{1,72}\z/', 'confirmed'],
+            'password' => ['bail', 'required', 'string', 'min:6', 'regex:/\A[^ ]{1,72}\z/', 'confirmed'],
             'password_confirmation' => ['required', 'string'],
         ], [
             'required' => 'Vui lòng nhập :attribute.',
-            'password.min' => 'Mật khẩu mới cần ít nhất 12 ký tự.',
+            'password.min' => 'Mật khẩu mới cần ít nhất 6 ký tự.',
             'password.regex' => 'Mật khẩu mới không hợp lệ hoặc vượt quá 72 byte.',
             'password.confirmed' => 'Hai lần nhập mật khẩu mới chưa khớp.',
         ], [

@@ -86,13 +86,13 @@
                 @error('otp_code')<p class="field-error" role="alert">{{ $message }}</p>@enderror
                 <div class="login-field">
                     <label for="otp-new-password">Mật khẩu mới</label>
-                    <input id="otp-new-password" type="password" name="password" autocomplete="new-password" minlength="12" required data-otp-autofocus @if($errors->has('password')) aria-invalid="true" aria-describedby="otp-new-password-error"@endif>
-                    <small>Ít nhất 12 ký tự.</small>
+                    <input id="otp-new-password" type="password" name="password" autocomplete="new-password" minlength="6" required data-otp-autofocus @if($errors->has('password')) aria-invalid="true" aria-describedby="otp-new-password-error"@endif>
+                    <small>Ít nhất 6 ký tự.</small>
                     @error('password')<p id="otp-new-password-error" class="field-error" role="alert">{{ $message }}</p>@enderror
                 </div>
                 <div class="login-field">
                     <label for="otp-new-password-confirmation">Nhập lại mật khẩu</label>
-                    <input id="otp-new-password-confirmation" type="password" name="password_confirmation" autocomplete="new-password" minlength="12" required @if($errors->has('password_confirmation')) aria-invalid="true" aria-describedby="otp-new-password-confirmation-error"@endif>
+                    <input id="otp-new-password-confirmation" type="password" name="password_confirmation" autocomplete="new-password" minlength="6" required @if($errors->has('password_confirmation')) aria-invalid="true" aria-describedby="otp-new-password-confirmation-error"@endif>
                     @error('password_confirmation')<p id="otp-new-password-confirmation-error" class="field-error" role="alert">{{ $message }}</p>@enderror
                 </div>
                 <div class="equipment-modal-actions otp-actions">

@@ -530,7 +530,7 @@ class AccountTest extends TestCase
             'password' => 'ngan',
             'password_confirmation' => 'ngan',
         ])->assertOk()->getContent();
-        self::assertSame(1, substr_count($html, 'Mật khẩu mới cần ít nhất 12 ký tự.'));
+        self::assertSame(1, substr_count($html, 'Mật khẩu mới cần ít nhất 6 ký tự.'));
         self::assertStringContainsString('Đặt mật khẩu mới', $html);
     }
 }
