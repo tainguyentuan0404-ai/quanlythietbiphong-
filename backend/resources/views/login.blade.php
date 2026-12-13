@@ -49,11 +49,8 @@
                 <input id="login-input" name="login" value="{{ old('login') }}" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus @if($loginFieldError) aria-invalid="true" aria-describedby="login-error"@endif>
                 @if($loginFieldError)<p id="login-error" class="field-error" role="alert">{{ $loginFieldError }}</p>@endif
             </div>
-            <div class="login-field">
-                <div class="login-label-row">
-                    <label for="login-password">Mật khẩu</label>
-                    @if($otpEnabled)<button type="submit" form="otp-forgot-open-form" class="login-forgot" formnovalidate>Quên mật khẩu?</button>@endif
-                </div>
+            <div class="login-field login-field-password">
+                <label for="login-password">Mật khẩu</label>
                 <div class="password-field">
                     <input id="login-password" type="password" name="password" autocomplete="current-password" required @if($passwordFieldError) aria-invalid="true" aria-describedby="password-error"@endif>
                     <button type="button" class="password-toggle" data-password-toggle aria-controls="login-password" aria-pressed="false" aria-label="Hiện mật khẩu">
@@ -61,6 +58,7 @@
                         <svg class="eye-icon eye-closed" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" hidden><path d="M10.7 5.1A10.9 10.9 0 0 1 12 5c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.2 3.2"/><path d="M6.6 6.6A18.3 18.3 0 0 0 2 12s3.5 7 10 7c1.9 0 3.6-.5 5-1.3"/><path d="M14.1 14.1a3 3 0 0 1-4.2-4.2"/><path d="M3 3l18 18"/></svg>
                     </button>
                 </div>
+                @if($otpEnabled)<button type="submit" form="otp-forgot-open-form" class="login-forgot" formnovalidate>Quên mật khẩu?</button>@endif
                 @if($passwordFieldError)<p id="password-error" class="field-error" role="alert">{{ $passwordFieldError }}</p>@endif
             </div>
             <button class="primary login-submit" type="submit">Đăng nhập</button>
