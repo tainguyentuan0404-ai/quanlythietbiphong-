@@ -86,6 +86,25 @@ class EquipmentTest extends TestCase
         $this->post('/login', ['login' => $borrower->login, 'password' => 'mat-khau-chi-danh-cho-test'])->assertSessionHasErrors('login');
     }
 
+    public function test_duplicate_type_name_is_rejected_on_create_and_edit(): void
+    {
+        $first = $this->input();
+        $this->actingAs($this->staff)->post('/equipment', $first)->assertRedirect();
+        $this->post('/equipment', $first)->assertRedirect('/equipment');
+
+        $second = array_replace($this->input(), ['name' => '  Micro bộ môn ']);
+        $this->post('/equipment', $second)->assertSessionHasErrors(['name' => 'Đã có loại thiết bị cùng tên.']);
+        $this->assertDatabaseMissing('equipment_types', ['code' => 'TB-'.$second['token']]);
+
+        $other = array_replace($this->input(), ['name' => 'Loa bộ môn']);
+        $this->post('/equipment', $other)->assertRedirect();
+        $id = DB::table('equipment_types')->where('code', 'TB-'.$other['token'])->value('id');
+        $token = $this->get('/equipment/'.$id.'/edit')->viewData('token');
+        $this->patch('/equipment/'.$id, ['token' => $token, 'name' => 'Micro bộ môn'])->assertSessionHasErrors(['name' => 'Đã có loại thiết bị cùng tên.']);
+        $this->patch('/equipment/'.$id, ['token' => $token, 'name' => 'Loa bộ môn', 'category' => 'Âm thanh'])->assertRedirect('/equipment/'.$id);
+        self::assertSame(1, DB::table('equipment_types')->where('name', 'Micro bộ môn')->count());
+    }
+
     public function test_invalid_quantity_or_inactive_location_creates_no_type(): void
     {
         $data = $this->input();
@@ -379,7 +398,7 @@ class EquipmentTest extends TestCase
             ->assertSessionHasErrors('token')
             ->assertSessionMissing('status');
 
-        $zeroData = array_replace($this->input(), ['quantity' => 0]);
+        $zeroData = array_replace($this->input(), ['name' => 'Micro dự phòng', 'quantity' => 0]);
         $this->post('/equipment', $zeroData)->assertRedirect();
         $zeroId = (int) DB::table('equipment_types')->where('code', 'TB-'.$zeroData['token'])->value('id');
 
@@ -394,7 +413,7 @@ class EquipmentTest extends TestCase
             ->assertSessionHas('status', 'Yêu cầu này đã được ghi trước đó.');
         self::assertSame(4, (int) DB::table('stock_balances')->where('equipment_type_id', $zeroId)->where('location_id', $this->location)->value('quantity'));
 
-        $legacyData = $this->input();
+        $legacyData = array_replace($this->input(), ['name' => 'Micro nhập cũ']);
         $this->post('/equipment', $legacyData)->assertRedirect();
         $legacyId = (int) DB::table('equipment_types')->where('code', 'TB-'.$legacyData['token'])->value('id');
         DB::table('activity_logs')->where('subject_type', 'equipment_type')->where('subject_id', $legacyId)->where('action', 'create')->delete();
