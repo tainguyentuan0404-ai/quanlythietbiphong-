@@ -305,6 +305,7 @@ a.summary-item:hover { border-color: var(--brand-line); box-shadow: 0 4px 14px r
 .borrowing-item-row select, .borrowing-item-row input { width: 100%; min-width: 0; max-width: 100%; }
 .borrowing-form [aria-invalid="true"] { border-color: var(--danger-text); }
 .borrowing-item-row .available-count { grid-column: 1 / -1; margin: 0; font-weight: 400; font-size: var(--fs-sm); color: var(--muted); }
+.borrowing-item-row .available-count.field-error { color: var(--danger-text); }
 .borrowing-item-row > .detail-grid, .borrowing-item-row > label:has(textarea) { grid-column: 1 / -1; }
 .purpose-confirmation span { display: flex; align-items: center; gap: 8px; }
 .purpose-confirmation input { margin: 0; }

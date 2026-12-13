@@ -130,35 +130,91 @@
     const submitLabel = submitButton.querySelector('span');
     const submitText = submitLabel ? submitLabel.textContent : '';
     const submitStatus = document.getElementById('borrowing-submit-status');
-    const availability = @json($availability);
+    let availability = @json($availability);
+    const availabilityUrl = @json(route('borrowing.availability', [], false));
+    const editingId = @json($editing->id ?? null);
+    const pickupInput = form.querySelector('[name="pickup_at"]');
+    const dueInput = form.querySelector('[name="due_at"]');
+    let timed = false;
+    let refreshSequence = 0;
     const initialItems = @json($initialItems);
     const fieldErrors = @json($errors->getMessages());
     const list = document.getElementById('borrow-item-list');
     const template = document.getElementById('borrow-item-template');
     let nextIndex = 0;
 
-    function updateAvailability(row) {
+    function freeCount(equipmentId, locationId) {
+        const key = `${equipmentId}:${locationId}`;
+        return Object.prototype.hasOwnProperty.call(availability, key) ? availability[key] : 0;
+    }
+
+    function updateAvailability(row, pickBest = false) {
         const equipmentId = row.querySelector('.equipment-choice').value;
         const locationSelect = row.querySelector('.location-choice');
-        const locationId = locationSelect.value;
-        const key = `${equipmentId}:${locationId}`;
-        const count = Object.prototype.hasOwnProperty.call(availability, key) ? availability[key] : 0;
+        const places = Array.from(locationSelect.options).filter((option) => option.value);
 
-        Array.from(locationSelect.options).forEach((option) => {
-            const label = option.dataset.label;
-            if (!label || !option.value || !equipmentId) {
-                if (label) option.textContent = label;
-                return;
-            }
-            const optionKey = `${equipmentId}:${option.value}`;
-            const optionCount = Object.prototype.hasOwnProperty.call(availability, optionKey) ? availability[optionKey] : 0;
-            option.textContent = `${label} — Sẵn sàng: ${optionCount}`;
+        if (equipmentId && pickBest && (!locationSelect.value || freeCount(equipmentId, locationSelect.value) === 0)) {
+            const best = places
+                .map((option) => [option.value, freeCount(equipmentId, option.value)])
+                .sort((a, b) => b[1] - a[1])[0];
+            locationSelect.value = best && best[1] > 0 ? best[0] : '';
+            row.dataset.autoLocation = '1';
+        }
+
+        const locationId = locationSelect.value;
+        const stockLabel = timed ? 'Còn trong giờ này' : 'Sẵn sàng';
+        let total = 0;
+        let stocked = 0;
+        places.forEach((option) => {
+            const count = equipmentId ? freeCount(equipmentId, option.value) : 0;
+            total += count;
+            stocked += count > 0 ? 1 : 0;
+            option.textContent = equipmentId ? `${option.dataset.label} — ${stockLabel}: ${count}` : option.dataset.label;
+            option.hidden = option.disabled = Boolean(equipmentId) && count === 0 && option.value !== locationId;
         });
 
-        const availableCount = row.querySelector('.available-count');
-        availableCount.hidden = !(equipmentId && locationId);
-        availableCount.textContent = availableCount.hidden ? '' : `Tại vị trí đã chọn còn ${count} chiếc sẵn sàng.`;
+        const note = row.querySelector('.available-count');
+        note.hidden = !equipmentId;
+        if (note.hidden) {
+            note.textContent = '';
+            return;
+        }
+        const here = locationId ? freeCount(equipmentId, locationId) : 0;
+        const wanted = Number(row.querySelector('.quantity-choice').value || 0);
+        note.textContent = total === 0
+            ? (timed ? 'Không còn trong giờ này.' : 'Không còn sẵn sàng.')
+            : `${locationId ? `Tủ này còn ${here}. ` : ''}Tất cả còn ${total} ở ${stocked} tủ.`;
+        note.classList.toggle('field-error', total === 0 || Boolean(locationId && wanted > here));
     }
+
+    async function refreshAvailability() {
+        if (!pickupInput.value || !dueInput.value || dueInput.value <= pickupInput.value) {
+            return;
+        }
+        const sequence = ++refreshSequence;
+        const query = new URLSearchParams({ pickup_at: pickupInput.value, due_at: dueInput.value });
+        if (editingId) {
+            query.set('exclude', editingId);
+        }
+        try {
+            const response = await fetch(`${availabilityUrl}?${query}`, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+            if (!response.ok) {
+                throw new Error(String(response.status));
+            }
+            const data = await response.json();
+            if (sequence !== refreshSequence) {
+                return;
+            }
+            availability = data;
+            timed = true;
+            Array.from(list.children).forEach((row) => updateAvailability(row, row.dataset.autoLocation === '1'));
+        } catch (error) {
+            console.error('Không tải được số còn trống', error);
+        }
+    }
+
+    pickupInput.addEventListener('change', refreshAvailability);
+    dueInput.addEventListener('change', refreshAvailability);
 
     function isEmptyRow(row) {
         const eq = row.querySelector('.equipment-choice').value;
@@ -219,7 +275,7 @@
             : 1;
         applyRowErrors(row, rowIndex);
         list.appendChild(fragment);
-        updateAvailability(list.lastElementChild);
+        updateAvailability(list.lastElementChild, true);
         syncRowConstraints();
     }
 
@@ -236,8 +292,11 @@
         const row = event.target.closest('.borrowing-item-row');
         if (!row) return;
         clearControlError(event.target);
+        if (event.target.matches('.location-choice')) {
+            delete row.dataset.autoLocation;
+        }
         if (event.target.matches('.equipment-choice') || event.target.matches('.location-choice')) {
-            updateAvailability(row);
+            updateAvailability(row, event.target.matches('.equipment-choice'));
         }
         syncRowConstraints();
     });
@@ -245,6 +304,7 @@
     list.addEventListener('input', (event) => {
         if (event.target.matches('.quantity-choice')) {
             clearControlError(event.target);
+            updateAvailability(event.target.closest('.borrowing-item-row'));
             syncRowConstraints();
         }
     });
@@ -279,6 +339,7 @@
         : Object.entries(initialItems || {});
     entries.forEach(([idx, item]) => addRow(item || {}, idx));
     if (entries.length === 0) addRow();
+    refreshAvailability();
 })();
 </script>
 @endsection

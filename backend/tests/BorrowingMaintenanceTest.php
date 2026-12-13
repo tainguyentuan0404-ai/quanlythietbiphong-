@@ -864,6 +864,41 @@ class BorrowingMaintenanceTest extends TestCase
         $this->assertSame('approved', DB::table('borrow_requests')->where('id', $requestId)->value('status'));
     }
 
+    public function test_availability_subtracts_only_approved_loans_in_the_chosen_window(): void
+    {
+        DB::table('stock_balances')->where('id', $this->balanceId)->update(['quantity' => 4]);
+        $pickupAt = now('UTC')->addDay()->startOfHour();
+        $approved = $this->createBorrowRequest($this->borrower->id, status: 'approved', dueAt: $pickupAt->copy()->addHours(2), pickupAt: $pickupAt, quantity: 3);
+        $this->createBorrowRequest($this->borrower->id, dueAt: $pickupAt->copy()->addHours(2), pickupAt: $pickupAt);
+        $key = $this->equipmentTypeId.':'.$this->locationId;
+        $local = fn (Carbon $time) => $time->copy()->tz('Asia/Ho_Chi_Minh')->format('Y-m-d\TH:i');
+        $url = fn (Carbon $from, Carbon $to, array $more = []) => route('borrowing.availability', ['pickup_at' => $local($from), 'due_at' => $local($to)] + $more);
+
+        $this->actingAs($this->borrower);
+        $this->getJson($url($pickupAt, $pickupAt->copy()->addHours(2)))->assertOk()->assertJsonPath($key, 1);
+        $this->getJson($url($pickupAt->copy()->addHours(2), $pickupAt->copy()->addHours(4)))->assertJsonPath($key, 4);
+        $this->getJson($url($pickupAt, $pickupAt->copy()->addHours(2), ['exclude' => $approved]))->assertJsonPath($key, 4);
+        $this->getJson($url($pickupAt->copy()->addHours(2), $pickupAt))->assertStatus(422);
+    }
+
+    public function test_availability_requires_login(): void
+    {
+        $this->get(route('borrowing.availability'))->assertRedirect('/login');
+    }
+
+    public function test_overlap_refusal_names_the_equipment_and_the_other_requests(): void
+    {
+        $pickupAt = now('UTC')->addDay()->startOfHour();
+        $other = $this->createBorrowRequest($this->borrower->id, status: 'approved', dueAt: $pickupAt->copy()->addHours(2), pickupAt: $pickupAt);
+        $requestId = $this->createBorrowRequest($this->borrower->id, dueAt: $pickupAt->copy()->addHours(2), pickupAt: $pickupAt);
+
+        $this->actingAs($this->staff)->post(route('borrowing.approve', $requestId))->assertSessionHasErrors('request');
+
+        $message = session('errors')->first('request');
+        $this->assertStringStartsWith('Không đủ thiết bị sẵn sàng trong khoảng thời gian mượn.', $message);
+        $this->assertStringContainsString('Thiết bị kiểm thử ở Phòng thử nghiệm / Tủ thử nghiệm còn 1, đã hẹn 1 (phiếu #'.$other.'), phiếu này cần 1.', $message);
+    }
+
     public function test_rejection_requires_a_reason_and_records_review_and_activity(): void
     {
         $requestId = $this->createBorrowRequest($this->borrower->id);
