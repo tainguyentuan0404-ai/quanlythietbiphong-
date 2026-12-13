@@ -29,7 +29,7 @@ class ScheduleController
         ]);
 
         $today = now(self::TZ)->startOfDay();
-        $from = isset($filter['from']) ? Carbon::createFromFormat('Y-m-d', $filter['from'], self::TZ)->startOfDay() : $today->copy()->startOfWeek(Carbon::MONDAY);
+        $from = isset($filter['from']) ? Carbon::createFromFormat('Y-m-d', $filter['from'], self::TZ)->startOfDay() : $today->copy()->addDays($today->isSunday() ? 1 : 0)->startOfWeek(Carbon::MONDAY);
         $to = isset($filter['to']) ? Carbon::createFromFormat('Y-m-d', $filter['to'], self::TZ)->startOfDay() : $from->copy()->startOfWeek(Carbon::MONDAY)->addDays(5);
         if ($to->lt($from)) {
             throw ValidationException::withMessages(['to' => 'Đến ngày không được trước Từ ngày.']);

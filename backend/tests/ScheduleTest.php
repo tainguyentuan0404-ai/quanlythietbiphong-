@@ -254,7 +254,9 @@ class ScheduleTest extends TestCase
         $this->get(route('schedule.index', ['from' => '2027-03-01', 'to' => '2027-03-07']))
             ->assertOk()
             ->assertSee('Chưa có lịch mượn thiết bị trong khoảng này');
-        $this->get(route('schedule.index'))->assertOk()->assertSee(now(self::TZ)->startOfWeek(Carbon::MONDAY)->format('Y-m-d'), false);
+        $this->travelTo(Carbon::create(2026, 12, 9, 10, 0, 0, self::TZ));
+        $this->get(route('schedule.index'))->assertOk()->assertSee('2026-12-07', false);
+        $this->travelBack();
 
         $this->actingAs($borrower)->get(route('schedule.index'))->assertForbidden();
         $this->get(route('borrower.home'))->assertOk()->assertDontSee(route('schedule.index'));
@@ -297,8 +299,21 @@ class ScheduleTest extends TestCase
 
         $this->from(route('schedule.index'))->get(route('schedule.index', ['from' => '2027-03-07', 'to' => '2027-03-07']))
             ->assertSessionHasErrors('to');
+        $this->travelTo(Carbon::create(2026, 12, 9, 10, 0, 0, self::TZ));
         $html = $this->get(route('schedule.index'))->assertOk()->getContent();
-        self::assertStringContainsString(now(self::TZ)->startOfWeek(Carbon::MONDAY)->addDays(5)->format('Y-m-d'), $html);
+        $this->travelBack();
+        self::assertStringContainsString('2026-12-12', $html);
         self::assertStringContainsString('--days: 6;', $html);
+    }
+
+    public function test_sunday_opens_the_coming_week(): void
+    {
+        $this->travelTo(Carbon::create(2026, 12, 13, 19, 0, 0, self::TZ));
+        $html = $this->actingAs($this->staff)->get(route('schedule.index'))->assertOk()->getContent();
+        $this->travelBack();
+
+        self::assertStringContainsString('value="2026-12-14"', $html);
+        self::assertStringContainsString('value="2026-12-19"', $html);
+        self::assertStringNotContainsString('value="2026-12-07"', $html);
     }
 }
