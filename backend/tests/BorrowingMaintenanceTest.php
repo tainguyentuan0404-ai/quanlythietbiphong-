@@ -2029,7 +2029,7 @@ class BorrowingMaintenanceTest extends TestCase
 
         $this->post(route('maintenance.jobs.start', $job->id))
             ->assertRedirect(route('maintenance.jobs.show', $job->id))
-            ->assertSessionHas('status');
+            ->assertSessionHas('status', 'Đã bắt đầu bảo trì và chuyển thiết bị sang trạng thái đang bảo trì.');
         self::assertSame(1, (int) DB::table('stock_balances')
             ->where('location_id', $recoveryLocationId)
             ->where('physical_condition', 'damaged')
@@ -2811,7 +2811,7 @@ class BorrowingMaintenanceTest extends TestCase
 
         $this->post(route('maintenance.jobs.start', $job->id))
             ->assertRedirect(route('maintenance.jobs.show', $job->id))
-            ->assertSessionHas('status');
+            ->assertSessionHas('status', 'Đã bắt đầu bảo trì và chuyển thiết bị sang trạng thái đang bảo trì.');
         $updatedJob = DB::table('maintenance_jobs')->where('id', $job->id)->first();
         self::assertSame('in_progress', $updatedJob->status);
         self::assertNotNull($updatedJob->source_balance_id);
