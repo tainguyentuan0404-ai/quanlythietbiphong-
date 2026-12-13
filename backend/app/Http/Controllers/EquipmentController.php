@@ -92,6 +92,7 @@ class EquipmentController
                 if (!$location) {
                     throw ValidationException::withMessages(['location_id' => 'Vị trí đã ngừng sử dụng hoặc không tồn tại.']);
                 }
+                $this->ensureUniqueName($data['name'], fn ($q) => $q->where('code', '!=', $code));
                 $id = DB::table('equipment_types')->insertGetId($request->only(array_keys(self::FIELDS)) + ['code' => $code, 'qr_code' => $code]);
                 $balanceId = DB::table('stock_balances')->insertGetId([
                     'equipment_type_id' => $id, 'location_id' => $location->id,
@@ -412,6 +413,7 @@ class EquipmentController
                 if (!hash_equals($this->revision($equipment), $data['token'])) {
                     throw ValidationException::withMessages(['token' => 'Thông tin đã thay đổi. Mở lại biểu mẫu để xem bản mới nhất.']);
                 }
+                $this->ensureUniqueName($data['name'], fn ($q) => $q->where('id', '!=', $id));
                 $changes = $request->only(array_keys(self::FIELDS));
                 $old = array_intersect_key((array) $equipment, $changes);
                 if ($changes != $old) {
@@ -429,6 +431,13 @@ class EquipmentController
             throw $e;
         }
         return redirect('/equipment/'.$id)->with('status', 'Đã lưu thông tin thiết bị.');
+    }
+
+    private function ensureUniqueName(string $name, callable $except): void
+    {
+        if (DB::table('equipment_types')->where('name', $name)->where($except)->lockForUpdate()->exists()) {
+            throw ValidationException::withMessages(['name' => 'Đã có loại thiết bị cùng tên.']);
+        }
     }
 
     private function fieldMessages(): array
