@@ -833,6 +833,70 @@ class BorrowingMaintenanceTest extends TestCase
             ->count());
     }
 
+    public function test_approval_conflict_message_names_equipment_location_and_requests(): void
+    {
+        DB::table('stock_balances')->where('id', $this->balanceId)->update(['quantity' => 4]);
+        $pickupAt = now('UTC')->addDay()->startOfHour();
+        $approvedId = $this->createBorrowRequest(
+            $this->borrower->id,
+            status: 'approved',
+            dueAt: $pickupAt->copy()->addHours(2),
+            pickupAt: $pickupAt,
+            quantity: 4
+        );
+        $requestId = $this->createBorrowRequest(
+            $this->borrower->id,
+            dueAt: $pickupAt->copy()->addHours(2),
+            pickupAt: $pickupAt,
+            quantity: 4
+        );
+
+        $this->actingAs($this->staff)
+            ->from(route('borrowing.show', $requestId))
+            ->post(route('borrowing.approve', $requestId))
+            ->assertSessionHasErrors('request');
+
+        $message = session('errors')->first('request');
+        $this->assertStringStartsWith('Không đủ thiết bị sẵn sàng trong khoảng thời gian mượn.', $message);
+        $this->assertStringContainsString('Thiết bị kiểm thử ở Phòng thử nghiệm / Tủ thử nghiệm còn 4, đã hẹn 4 (phiếu #'.$approvedId.'), phiếu này cần 4.', $message);
+    }
+
+    public function test_availability_subtracts_overlapping_approved_requests_only(): void
+    {
+        DB::table('stock_balances')->where('id', $this->balanceId)->update(['quantity' => 4]);
+        $pickupAt = now('UTC')->addDay()->startOfHour();
+        $approvedId = $this->createBorrowRequest(
+            $this->borrower->id,
+            status: 'approved',
+            dueAt: $pickupAt->copy()->addHours(2),
+            pickupAt: $pickupAt,
+            quantity: 4
+        );
+        $this->createBorrowRequest(
+            $this->borrower->id,
+            dueAt: $pickupAt->copy()->addHours(7),
+            pickupAt: $pickupAt->copy()->addHours(5),
+            quantity: 4
+        );
+        $key = $this->equipmentTypeId.':'.$this->locationId;
+        $local = fn (Carbon $at) => $at->copy()->tz('Asia/Ho_Chi_Minh')->format('Y-m-d\TH:i');
+        $url = fn (int $from, int $to, array $extra = []) => route('borrowing.availability', [
+            'pickup_at' => $local($pickupAt->copy()->addHours($from)),
+            'due_at' => $local($pickupAt->copy()->addHours($to)),
+        ] + $extra);
+
+        $this->actingAs($this->borrower)->getJson($url(1, 3))->assertOk()->assertJsonPath($key, 0);
+        $this->actingAs($this->borrower)->getJson($url(5, 7))->assertOk()->assertJsonPath($key, 4);
+        $this->actingAs($this->borrower)->getJson($url(0, 2, ['exclude' => $approvedId]))->assertOk()->assertJsonPath($key, 4);
+        $this->actingAs($this->borrower)->getJson($url(3, 1))->assertStatus(422);
+    }
+
+    public function test_availability_requires_login(): void
+    {
+        $this->get(route('borrowing.availability', ['pickup_at' => '2030-01-01T08:00', 'due_at' => '2030-01-01T10:00']))
+            ->assertRedirect(route('login'));
+    }
+
     public function test_approval_uses_peak_overlap_and_allows_touching_time_intervals(): void
     {
         DB::table('stock_balances')->where('id', $this->balanceId)->update(['quantity' => 2]);

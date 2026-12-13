@@ -57,6 +57,7 @@ Route::middleware(['auth', ActiveAccount::class])->group(function () {
     Route::get('/muon-thiet-bi/bao-hong/tao', [MaintenanceController::class, 'createDamageReport'])->name('personal.maintenance.reports.create');
     Route::post('/muon-thiet-bi/bao-hong', [MaintenanceController::class, 'storeDamageReport'])->name('personal.maintenance.reports.store');
     Route::get('/muon-thiet-bi/bao-hong/{id}', [MaintenanceController::class, 'showDamageReport'])->whereNumber('id')->name('personal.maintenance.reports.show');
+    Route::get('/borrowing-availability', [BorrowingController::class, 'availability'])->name('borrowing.availability');
     Route::get('/borrowing', [BorrowingController::class, 'index'])->name('borrowing.index');
     Route::get('/borrowing/create', [BorrowingController::class, 'create'])->name('borrowing.create');
     Route::post('/borrowing', [BorrowingController::class, 'store'])->name('borrowing.store');

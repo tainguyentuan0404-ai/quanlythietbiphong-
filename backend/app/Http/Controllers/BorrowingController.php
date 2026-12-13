@@ -568,7 +568,7 @@ class BorrowingController
                     ->where('bri.equipment_type_id', $item->equipment_type_id)
                     ->where('bri.source_location_id', $item->source_location_id)
                     ->lockForUpdate()
-                    ->get(['br.pickup_at', 'br.due_at', 'bri.quantity']);
+                    ->get(['br.id', 'br.pickup_at', 'br.due_at', 'bri.quantity']);
                 $peakApprovedQuantity = $this->peakApprovedQuantity(
                     $approvedRequests,
                     $borrowRequest->pickup_at,
@@ -576,10 +576,18 @@ class BorrowingController
                 );
 
                 if ($peakApprovedQuantity + (int) $item->quantity > $availableQuantity) {
+                    $equipmentName = DB::table('equipment_types')->where('id', $item->equipment_type_id)->value('name');
+                    $place = DB::table('locations as l')
+                        ->join('rooms as r', 'r.id', '=', 'l.room_id')
+                        ->where('l.id', $item->source_location_id)
+                        ->first(['l.name', 'r.name as room_name']);
+                    $requestIds = $approvedRequests->pluck('id')->unique()->sort()->map(fn ($requestId) => '#'.$requestId)->implode(', ');
                     throw ValidationException::withMessages([
-                        'request' => 'Không đủ thiết bị sẵn sàng trong khoảng thời gian mượn. Tồn khả dụng: '
-                            .$availableQuantity.'; số lượng đã cam kết đồng thời: '.$peakApprovedQuantity
-                            .'; phiếu này yêu cầu: '.(int) $item->quantity.'.',
+                        'request' => 'Không đủ thiết bị sẵn sàng trong khoảng thời gian mượn. '
+                            .$equipmentName.' ở '.($place ? $place->room_name.' / '.$place->name : 'vị trí đã chọn')
+                            .' còn '.$availableQuantity.', đã hẹn '.$peakApprovedQuantity
+                            .($requestIds !== '' ? ' (phiếu '.$requestIds.')' : '')
+                            .', phiếu này cần '.(int) $item->quantity.'.',
                     ]);
                 }
 
@@ -1985,7 +1993,54 @@ class BorrowingController
             ->orderBy('r.name')
             ->orderBy('l.name')
             ->get(['l.id', 'l.name', 'r.name as room_name']);
-        $availability = DB::table('stock_balances as sb')
+        return view('borrowing.create', [
+            'equipmentTypes' => $equipmentTypes,
+            'locations' => $locations,
+            'rooms' => DB::table('rooms')->where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'availability' => $this->readyAvailability(),
+            'initialItems' => old('items', $items),
+            'defaults' => $defaults,
+            'repeatWarning' => $repeatWarning,
+            'editing' => $editing,
+            'token' => old('token', (string) Str::ulid()),
+            'useBorrowerLayout' => $isPersonal || !$user->canManageEquipment(),
+            'borrowingRoutePrefix' => $isPersonal ? 'personal.borrowing.' : 'borrowing.',
+            'maintenanceRoutePrefix' => $isPersonal ? 'personal.maintenance.' : 'maintenance.',
+        ]);
+    }
+
+    public function availability(Request $request)
+    {
+        abort_unless($request->user()->canAccessBorrowing(), 403);
+        $data = $request->validate([
+            'pickup_at' => ['required', 'date_format:Y-m-d\TH:i'],
+            'due_at' => ['required', 'date_format:Y-m-d\TH:i', 'after:pickup_at'],
+            'exclude' => ['nullable', 'integer'],
+        ]);
+        $pickupAt = Carbon::createFromFormat('Y-m-d\TH:i', $data['pickup_at'], 'Asia/Ho_Chi_Minh')->utc()->format('Y-m-d H:i:s');
+        $dueAt = Carbon::createFromFormat('Y-m-d\TH:i', $data['due_at'], 'Asia/Ho_Chi_Minh')->utc()->format('Y-m-d H:i:s');
+        $availability = $this->readyAvailability();
+
+        DB::table('borrow_request_items as bri')
+            ->join('borrow_requests as br', 'br.id', '=', 'bri.request_id')
+            ->where('br.status', 'approved')
+            ->when($data['exclude'] ?? null, fn ($query, $excludeId) => $query->where('br.id', '<>', $excludeId))
+            ->where('br.pickup_at', '<', $dueAt)
+            ->where('br.due_at', '>', $pickupAt)
+            ->get(['bri.equipment_type_id', 'bri.source_location_id', 'br.pickup_at', 'br.due_at', 'bri.quantity'])
+            ->groupBy(fn ($row) => $row->equipment_type_id.':'.$row->source_location_id)
+            ->each(function ($rows, $key) use (&$availability, $pickupAt, $dueAt) {
+                if (isset($availability[$key])) {
+                    $availability[$key] = max(0, $availability[$key] - $this->peakApprovedQuantity($rows, $pickupAt, $dueAt));
+                }
+            });
+
+        return response()->json((object) $availability);
+    }
+
+    private function readyAvailability(): array
+    {
+        return DB::table('stock_balances as sb')
             ->join('equipment_types as e', 'e.id', '=', 'sb.equipment_type_id')
             ->join('locations as l', 'l.id', '=', 'sb.location_id')
             ->join('rooms as r', 'r.id', '=', 'l.room_id')
@@ -2004,21 +2059,6 @@ class BorrowingController
                 $row->equipment_type_id.':'.$row->location_id => (int) $row->available_quantity,
             ])
             ->all();
-
-        return view('borrowing.create', [
-            'equipmentTypes' => $equipmentTypes,
-            'locations' => $locations,
-            'rooms' => DB::table('rooms')->where('is_active', true)->orderBy('name')->get(['id', 'name']),
-            'availability' => $availability,
-            'initialItems' => old('items', $items),
-            'defaults' => $defaults,
-            'repeatWarning' => $repeatWarning,
-            'editing' => $editing,
-            'token' => old('token', (string) Str::ulid()),
-            'useBorrowerLayout' => $isPersonal || !$user->canManageEquipment(),
-            'borrowingRoutePrefix' => $isPersonal ? 'personal.borrowing.' : 'borrowing.',
-            'maintenanceRoutePrefix' => $isPersonal ? 'personal.maintenance.' : 'maintenance.',
-        ]);
     }
 
     private function recordReturnStockMovement(
