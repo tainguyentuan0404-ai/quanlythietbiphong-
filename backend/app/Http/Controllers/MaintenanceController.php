@@ -956,7 +956,7 @@ class MaintenanceController
         });
 
         return redirect()->route('maintenance.jobs.show', $id)
-            ->with('status', 'Đã bắt đầu bảo trì và chuyển thiết bị sang nhóm tồn kho maintenance.');
+            ->with('status', 'Đã bắt đầu bảo trì và chuyển thiết bị sang trạng thái đang bảo trì.');
     }
 
     public function updateMaintenanceProgress(Request $request, int $id)
