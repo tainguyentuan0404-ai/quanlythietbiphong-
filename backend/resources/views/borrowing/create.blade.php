@@ -47,10 +47,12 @@
             <label class="borrowing-field-location">Phòng / vị trí lấy
                 <select class="location-choice" name="items[__INDEX__][source_location_id]">
                     <option value="" data-label="Chọn vị trí">Chọn vị trí</option>
-                    @foreach($locations as $location)
-                        <option value="{{ $location->id }}" data-label="{{ $location->room_name }} / {{ $location->name }}">
-                            {{ $location->room_name }} / {{ $location->name }}
-                        </option>
+                    @foreach(collect($locations)->groupBy('room_name') as $roomName => $roomLocations)
+                        <optgroup label="{{ $roomName }}">
+                            @foreach($roomLocations as $location)
+                                <option value="{{ $location->id }}" data-label="{{ $location->name }}">{{ $location->name }}</option>
+                            @endforeach
+                        </optgroup>
                     @endforeach
                 </select>
                 <span class="field-error" data-field-error="source_location_id" hidden></span>
@@ -173,6 +175,9 @@
             stocked += count > 0 ? 1 : 0;
             option.textContent = equipmentId ? `${option.dataset.label} — ${stockLabel}: ${count}` : option.dataset.label;
             option.hidden = option.disabled = Boolean(equipmentId) && count === 0 && option.value !== locationId;
+        });
+        locationSelect.querySelectorAll('optgroup').forEach((group) => {
+            group.hidden = Array.from(group.children).every((option) => option.hidden);
         });
 
         const note = row.querySelector('.available-count');

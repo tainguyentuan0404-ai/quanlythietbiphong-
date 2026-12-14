@@ -53,8 +53,8 @@
         </section>
     @endforeach
     <div class="handover-form-actions">
-        <a class="button" href="{{ route('borrowing.show', $borrowRequest->id) }}">Quay lại phiếu</a>
         <button class="primary" type="submit">Xác nhận bàn giao</button>
+        <a class="button" href="{{ route('borrowing.show', $borrowRequest->id) }}">Quay lại phiếu</a>
     </div>
 </form>
 @endsection
