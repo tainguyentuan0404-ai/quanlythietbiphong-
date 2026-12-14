@@ -1429,6 +1429,51 @@ class BorrowingMaintenanceTest extends TestCase
             ->assertSee('<option value="'.$this->locationId.'" selected>', false);
     }
 
+    public function test_receive_page_is_compact_and_shows_damage_note_only_when_needed(): void
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over', quantity: 2);
+        $handoverId = $this->createHandover($requestId, $this->borrower->id);
+        $handoverItemId = $this->createHandoverItem($handoverId, $requestId, quantity: 2);
+        $this->createReturnRequest($handoverId);
+        $url = route('borrowing.return.receive.create', $requestId);
+
+        $html = $this->actingAs($this->staff)->get($url)->assertOk()
+            ->assertDontSee('Người gửi yêu cầu')
+            ->assertDontSee('bắt buộc nếu')
+            ->assertSee('<label for="damage-description-0" data-damage-note hidden>', false)
+            ->assertSee('<optgroup label="Phòng thử nghiệm">', false)
+            ->assertSee('<div class="borrowing-form-actions">', false)
+            ->getContent();
+        $this->assertMatchesRegularExpression('#<option value="'.$this->locationId.'" selected>\s*Tủ thử nghiệm\s*</option>#', $html);
+
+        $this->from($url)->followingRedirects()
+            ->post(route('borrowing.return.receive.store', $requestId), ['items' => [[
+                'handover_item_id' => $handoverItemId,
+                'good_quantity' => 1,
+                'damaged_quantity' => 1,
+                'missing_quantity' => 0,
+                'destination_location_id' => $this->locationId,
+            ]]])
+            ->assertOk()
+            ->assertSee('<label for="damage-description-0" data-damage-note>', false);
+    }
+
+    public function test_handover_puts_confirm_before_back(): void
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'approved');
+        $html = $this->actingAs($this->staff)->get(route('borrowing.handover.create', $requestId))->assertOk()->getContent();
+
+        $this->assertLessThan(strpos($html, '>Quay lại phiếu</a>'), strpos($html, '>Xác nhận bàn giao</button>'));
+    }
+
+    public function test_borrow_form_groups_cabinets_by_room(): void
+    {
+        $this->actingAs($this->borrower)->get(route('personal.borrowing.create'))->assertOk()
+            ->assertSee('<optgroup label="Phòng thử nghiệm">', false)
+            ->assertSee('data-label="Tủ thử nghiệm"', false)
+            ->assertDontSee('data-label="Phòng thử nghiệm / Tủ thử nghiệm"', false);
+    }
+
     public function test_borrower_then_receive_still_returns_to_request_page(): void
     {
         $requestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over');

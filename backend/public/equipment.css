@@ -607,6 +607,14 @@ a.summary-item:hover { border-color: var(--brand-line); box-shadow: 0 4px 14px r
     .table-cards tr { padding: 12px 0; border-bottom: 1px solid var(--border); }
     .table-cards td { border: 0; padding: 4px 0; white-space: normal; }
     .table-cards td[data-label]::before { content: attr(data-label); display: block; color: var(--muted); font-size: var(--fs-xs); }
+    .borrower-portal .borrowing-list-table tr { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; }
+    .borrower-portal .borrowing-list-table td { width: auto; grid-column: 1 / -1; }
+    .borrower-portal .borrowing-list-table td[data-label="Mã phiếu"] { grid-column: 1; align-self: center; }
+    .borrower-portal .borrowing-list-table td[data-label="Trạng thái"] { grid-column: 2; justify-self: end; }
+    .borrower-portal .borrowing-list-table td[data-label="Thời gian nhận"] { grid-column: 1; }
+    .borrower-portal .borrowing-list-table td[data-label="Hạn trả"] { grid-column: 2; }
+    .borrower-portal .borrowing-list-table td[data-label="Mã phiếu"]::before, .borrower-portal .borrowing-list-table td[data-label="Trạng thái"]::before, .borrower-portal .borrowing-list-table td[data-label="Thiết bị"]::before { display: none; }
+    .borrower-portal .borrowing-list-table td[data-label="Mục đích"], .borrower-portal .borrowing-list-table td[data-label="Thông tin bàn giao / nhận trả"] { display: none; }
 }
 @media (min-width: 641px) {
     .history-list-table th:nth-child(1) { width: 20%; }
