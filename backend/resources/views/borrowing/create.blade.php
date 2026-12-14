@@ -72,13 +72,15 @@
             <input type="datetime-local" name="due_at"@error('due_at') aria-invalid="true"@enderror value="{{ $field('due_at') }}" required>
             @error('due_at')<span class="field-error" role="alert">{{ $message }}</span>@enderror
         </label>
-        <label>Mục đích mượn
-            <select name="purpose"@error('purpose') aria-invalid="true"@enderror required>
-                <option value="">Chọn mục đích</option>
-                <option value="teaching" @selected($field('purpose') === 'teaching')>Dạy học</option>
-                <option value="practice" @selected($field('purpose') === 'practice')>Thực hành</option>
-            </select>
-            @error('purpose')<span class="field-error" role="alert">{{ $message }}</span>@enderror
+    </div>
+    <div class="borrowing-schedule">
+        <label>Bắt đầu tiết
+            <input type="datetime-local" name="session_start_at"@error('session_start_at') aria-invalid="true"@enderror value="{{ $field('session_start_at') }}" required>
+            @error('session_start_at')<span class="field-error" role="alert">{{ $message }}</span>@enderror
+        </label>
+        <label>Kết thúc tiết
+            <input type="datetime-local" name="session_end_at"@error('session_end_at') aria-invalid="true"@enderror value="{{ $field('session_end_at') }}" required>
+            @error('session_end_at')<span class="field-error" role="alert">{{ $message }}</span>@enderror
         </label>
     </div>
     <div class="borrowing-schedule">
@@ -91,13 +93,13 @@
             </select>
             @error('usage_room_id')<span class="field-error" role="alert">{{ $message }}</span>@enderror
         </label>
-        <label>Bắt đầu tiết
-            <input type="datetime-local" name="session_start_at"@error('session_start_at') aria-invalid="true"@enderror value="{{ $field('session_start_at') }}" required>
-            @error('session_start_at')<span class="field-error" role="alert">{{ $message }}</span>@enderror
-        </label>
-        <label>Kết thúc tiết
-            <input type="datetime-local" name="session_end_at"@error('session_end_at') aria-invalid="true"@enderror value="{{ $field('session_end_at') }}" required>
-            @error('session_end_at')<span class="field-error" role="alert">{{ $message }}</span>@enderror
+        <label>Mục đích mượn
+            <select name="purpose"@error('purpose') aria-invalid="true"@enderror required>
+                <option value="">Chọn mục đích</option>
+                <option value="teaching" @selected($field('purpose') === 'teaching')>Dạy học</option>
+                <option value="practice" @selected($field('purpose') === 'practice')>Thực hành</option>
+            </select>
+            @error('purpose')<span class="field-error" role="alert">{{ $message }}</span>@enderror
         </label>
     </div>
 

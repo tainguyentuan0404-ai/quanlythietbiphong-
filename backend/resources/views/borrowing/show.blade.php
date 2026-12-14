@@ -10,9 +10,9 @@
 <div class="heading">
     <div class="heading-title">
         <h1>Chi tiết phiếu mượn #{{ $borrowRequest->id }}</h1>
-        <span @class(['tag', 'status-tag', 'tag-warn' => $borrowRequest->is_overdue, 'tag-pending' => !$borrowRequest->is_overdue && ($borrowRequest->status === 'submitted' || $borrowRequest->return_requested_on_time)])>{{ $borrowRequest->status_label }}</span>
+        <span @class(['tag', 'status-tag', 'tag-warn' => $borrowRequest->is_overdue, 'tag-pending' => !$borrowRequest->is_overdue && ($borrowRequest->status === 'submitted' || $borrowRequest->return_requested_on_time), 'tag-active' => $borrowRequest->badge_tone === 'active'])>{{ $borrowRequest->status_label }}</span>
     </div>
-    <div class="heading-actions no-print">
+    <div class="heading-actions request-heading-actions no-print">
         @if($canEditRequest)
             <a class="button" href="{{ route($borrowingRoutePrefix . 'edit', $borrowRequest->id) }}">Sửa phiếu</a>
         @endif

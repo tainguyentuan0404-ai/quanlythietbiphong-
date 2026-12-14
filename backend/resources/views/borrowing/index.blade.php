@@ -85,7 +85,7 @@
                 @forelse($requests as $borrowRequest)
                     <tr>
                         <td data-label="Mã phiếu" class="col-nowrap"><a class="code" href="{{ route($borrowingRoutePrefix . 'show', $borrowRequest->id) }}">#{{ $borrowRequest->id }}</a></td>
-                        <td data-label="Trạng thái" class="col-nowrap"><span @class(['tag', 'status-tag', 'tag-warn' => $borrowRequest->is_overdue, 'tag-pending' => !$borrowRequest->is_overdue && ($borrowRequest->status === 'submitted' || $borrowRequest->return_status === 'requested')])>{{ $borrowRequest->status_label }}</span></td>
+                        <td data-label="Trạng thái" class="col-nowrap"><span @class(['tag', 'status-tag', 'tag-warn' => $borrowRequest->is_overdue, 'tag-pending' => !$borrowRequest->is_overdue && ($borrowRequest->status === 'submitted' || $borrowRequest->return_status === 'requested'), 'tag-active' => $borrowRequest->badge_tone === 'active'])>{{ $borrowRequest->status_label }}</span></td>
                         @if($canViewAll)
                             <td data-label="Người mượn" @class(['borrower-name-staff' => ($borrowRequest->borrower_role_code ?? null) === 'staff'])>{{ $borrowRequest->borrower_name }}</td>
                         @endif
