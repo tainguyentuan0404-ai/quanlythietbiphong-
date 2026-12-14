@@ -42,7 +42,7 @@
                     <select id="destination-{{ $index }}" name="items[{{ $index }}][destination_location_id]">
                         <option value="">Chọn vị trí</option>
                         @foreach($locations as $location)
-                            <option value="{{ $location->id }}" @selected((string) old('items.'.$index.'.destination_location_id') === (string) $location->id)>
+                            <option value="{{ $location->id }}" @selected((string) old('items.'.$index.'.destination_location_id', $item->source_location_id) === (string) $location->id)>
                                 {{ $location->room_name }} / {{ $location->name }}
                             </option>
                         @endforeach
