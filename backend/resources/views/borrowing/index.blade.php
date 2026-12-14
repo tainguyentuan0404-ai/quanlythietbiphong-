@@ -16,6 +16,7 @@
     </div>
 </div>
 
+@if($canViewAll)
 <div class="summary-strip" aria-label="Thống kê mượn trả">
     <div class="summary-item"><strong>{{ $pendingCount }}</strong><span>Chờ duyệt</span></div>
     <div class="summary-item"><strong>{{ $approvedCount }}</strong><span>Chờ nhận</span></div>
@@ -24,8 +25,13 @@
     <div @class(['summary-item', 'is-warn' => $overdueCount > 0])><strong>{{ $overdueCount }}</strong><span>Quá hạn</span></div>
     <div class="summary-item"><strong>{{ $onTimePendingReturnCount }}</strong><span>Chờ nhận trả</span></div>
 </div>
+@endif
 
 <section class="panel">
+    @unless($canViewAll)
+    <details class="borrowing-filter-toggle"{{ collect($filters ?? [])->filter(fn ($value) => filled($value))->isNotEmpty() ? ' open' : '' }}>
+        <summary>Lọc</summary>
+    @endunless
     <form class="filters" method="get" action="{{ route($borrowingRoutePrefix . 'index') }}">
         <label>Tìm kiếm
             <input type="search" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Mã phiếu, người mượn, thiết bị">
@@ -57,6 +63,9 @@
             <a class="button" href="{{ route($borrowingRoutePrefix . 'index') }}">Đặt lại</a>
         </div>
     </form>
+    @unless($canViewAll)
+    </details>
+    @endunless
 
     <div class="scroll">
         <table class="borrowing-list-table table-cards">
