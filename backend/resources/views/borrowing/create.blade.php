@@ -215,11 +215,20 @@
 
     const sessionStartInput = form.querySelector('[name="session_start_at"]');
     const sessionEndInput = form.querySelector('[name="session_end_at"]');
+    let lastPickup = pickupInput.value;
+    let lastDue = dueInput.value;
     function fillSession() {
-        if (pickupInput.value && dueInput.value && !sessionStartInput.value && !sessionEndInput.value) {
+        if (!pickupInput.value || !dueInput.value) {
+            return;
+        }
+        if (!sessionStartInput.value || sessionStartInput.value === lastPickup) {
             sessionStartInput.value = pickupInput.value;
+        }
+        if (!sessionEndInput.value || sessionEndInput.value === lastDue) {
             sessionEndInput.value = dueInput.value;
         }
+        lastPickup = pickupInput.value;
+        lastDue = dueInput.value;
     }
     pickupInput.addEventListener('change', refreshAvailability);
     dueInput.addEventListener('change', refreshAvailability);

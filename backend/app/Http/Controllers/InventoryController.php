@@ -365,6 +365,9 @@ class InventoryController
         $data = $request->validate([
             'code' => 'required|string|max:128',
             'session_id' => 'nullable|integer|min:1',
+        ], [
+            'code.required' => 'Vui lòng nhập mã thiết bị.',
+            'code.max' => 'Mã thiết bị tối đa 128 ký tự.',
         ]);
 
         $needle = trim($data['code']);

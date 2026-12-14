@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Support\StockLedger;
 use App\Support\ActivityLog;
 use App\Support\MaintenanceActivityFormatter;
+use App\Support\ReportableHandoverItems;
 use Illuminate\Http\Request;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -364,7 +365,7 @@ class MaintenanceController
         return view('maintenance.create-report', [
                 'submissionToken' => (string) Str::ulid(),
                 'stockBalances' => $canManage ? $this->reportableStockBalances() : collect(),
-                'handoverItems' => $this->reportableHandoverItems($user->id, $canManage),
+                'handoverItems' => ReportableHandoverItems::for($user->id, $canManage),
                 'returnItems' => $canManage ? $this->reportableReturnItems($user->id, true) : collect(),
                 'useBorrowerLayout' => $isPersonal || !$user->canManageEquipment(),
                 'maintenanceRoutePrefix' => $isPersonal ? 'personal.maintenance.' : 'maintenance.',
@@ -1581,44 +1582,6 @@ class MaintenanceController
                     'e.name as equipment_name',
                     'r.name as room_name',
                     'l.name as location_name',
-                ]);
-    }
-
-    private function reportableHandoverItems(int $userId, bool $canManage)
-    {
-        $reported = DB::table('damage_reports')
-                ->selectRaw('handover_item_id, SUM(quantity) AS reported_quantity')
-                ->whereNotNull('handover_item_id')
-                ->groupBy('handover_item_id');
-        $query = DB::table('handover_items as hi')
-                ->join('handovers as h', 'h.id', '=', 'hi.handover_id')
-                ->join('borrow_requests as br', 'br.id', '=', 'h.request_id')
-                ->join('borrow_request_items as bri', 'bri.id', '=', 'hi.request_item_id')
-                ->join('equipment_types as e', 'e.id', '=', 'bri.equipment_type_id')
-                ->leftJoinSub($reported, 'reported', 'reported.handover_item_id', '=', 'hi.id')
-                ->where('h.status', 'handed_over')
-                ->where('br.status', 'handed_over')
-                ->whereRaw('hi.quantity > COALESCE(reported.reported_quantity, 0)')
-                ->whereNotExists(function ($confirmedReturn) {
-                    $confirmedReturn->selectRaw('1')
-                        ->from('return_records as rr')
-                        ->whereColumn('rr.handover_id', 'h.id')
-                        ->where('rr.status', 'confirmed');
-                });
-        if (!$canManage) {
-                $query->where('br.borrower_id', $userId);
-        }
-
-        return $query->orderByDesc('h.handed_at')
-                ->get([
-                    'hi.id',
-                    'hi.quantity',
-                    'h.handed_at',
-                    'br.id as request_id',
-                    'br.borrower_id',
-                    'e.code as equipment_code',
-                    'e.name as equipment_name',
-                    DB::raw('(hi.quantity - COALESCE(reported.reported_quantity, 0)) as reportable_quantity'),
                 ]);
     }
 

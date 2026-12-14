@@ -30,8 +30,9 @@
 @endif
 
 @php
-    $canReportBorrowingDamage = !$canViewLossCases && $borrowRequest->handover_id;
+    $canReportBorrowingDamage = $damageItems->isNotEmpty();
     $rejectPanelOpen = $errors->has('rejection_reason') || old('rejection_reason') !== null;
+    $damagePanelOpen = old('source') !== null || $errors->hasAny(['source', 'quantity', 'description', 'submission_token']);
 @endphp
 @if($canReview || $canCancel || $canHandover || $canRequestReturn || $canConfirmReturn || $canReportBorrowingDamage)
     <section class="panel no-print">
@@ -50,7 +51,7 @@
                         <a class="button primary" href="{{ route($borrowingRoutePrefix . 'return.create', $borrowRequest->id) }}">Yêu cầu trả thiết bị</a>
                     @endif
                     @if($canReportBorrowingDamage)
-                        <a class="button" href="{{ route($maintenanceRoutePrefix . 'reports.create') }}">Báo hỏng thiết bị</a>
+                        <button type="button" data-damage-toggle aria-expanded="{{ $damagePanelOpen ? 'true' : 'false' }}" aria-controls="damage-report-panel">Báo hỏng thiết bị</button>
                     @endif
                     @if($canConfirmReturn)
                         <a class="button primary" href="{{ route('borrowing.return.receive.create', $borrowRequest->id) }}">Tiếp nhận và xác nhận trả</a>
@@ -88,6 +89,18 @@
                         <button type="button" data-reject-close>Đóng</button>
                     </div>
                 </form>
+            </div>
+        @endif
+        @if($canReportBorrowingDamage)
+            <div id="damage-report-panel" class="reject-panel" data-damage-panel{{ !$damagePanelOpen ? ' hidden' : '' }}>
+                @include('maintenance.partials.damage-form', [
+                    'stockBalances' => collect(),
+                    'handoverItems' => $damageItems,
+                    'returnItems' => collect(),
+                    'submissionToken' => $damageToken,
+                    'maintenanceRoutePrefix' => $maintenanceRoutePrefix,
+                    'inPanel' => true,
+                ])
             </div>
         @endif
     </section>
@@ -290,8 +303,11 @@
         <p class="muted">Chưa có lịch sử xử lý được ghi nhận.</p>
     @endforelse
 </section>
-@if($canReview)
-    <script src="/borrowing-show.js" defer></script>
+@if($canReview || $canReportBorrowingDamage)
+    <script src="/borrowing-show.js?v={{ filemtime(public_path('borrowing-show.js')) }}" defer></script>
+@endif
+@if($canReportBorrowingDamage)
+    <script src="/damage-report.js?v={{ filemtime(public_path('damage-report.js')) }}" defer></script>
 @endif
 <script src="/print-report.js?v={{ filemtime(public_path('print-report.js')) }}" defer></script>
 @endsection

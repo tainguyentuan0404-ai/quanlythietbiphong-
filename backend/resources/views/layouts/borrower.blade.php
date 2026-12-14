@@ -15,7 +15,7 @@
         $myRequestsRoute = $isStaffManager ? route('personal.borrowing.index') : route('borrowing.index');
         $myRequestsActive = $isStaffManager
             ? (request()->routeIs('personal.borrowing.*') || request()->routeIs('personal.maintenance.*'))
-            : (request()->is('borrowing*') || request()->is('maintenance*'));
+            : (request()->is('borrowing*') || request()->is('maintenance*') || request()->routeIs('personal.*'));
     @endphp
     <header class="bp-header">
         <div class="bp-header-inner">

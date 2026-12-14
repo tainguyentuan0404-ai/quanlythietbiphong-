@@ -35,9 +35,11 @@
         if (Number.isInteger(maxVal) && maxVal > 0) {
             maxHint.textContent = `Tối đa ${maxVal} chiếc`;
             maxHint.hidden = false;
+            quantityInput.max = String(maxVal);
         } else {
             maxHint.textContent = '';
             maxHint.hidden = true;
+            quantityInput.removeAttribute('max');
         }
 
         if (sourceType === 'handover' && requestId !== '') {

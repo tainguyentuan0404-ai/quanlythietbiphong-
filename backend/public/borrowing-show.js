@@ -82,3 +82,45 @@
         textarea.focus();
     }
 })();
+
+(() => {
+    const toggleButton = document.querySelector('[data-damage-toggle]');
+    const panel = document.querySelector('[data-damage-panel]');
+    const closeButton = document.querySelector('[data-damage-close]');
+
+    if (!toggleButton || !panel) {
+        return;
+    }
+
+    const openPanel = () => {
+        panel.hidden = false;
+        toggleButton.setAttribute('aria-expanded', 'true');
+    };
+
+    const closePanel = (restoreFocus) => {
+        panel.hidden = true;
+        toggleButton.setAttribute('aria-expanded', 'false');
+        if (restoreFocus) {
+            toggleButton.focus();
+        }
+    };
+
+    toggleButton.addEventListener('click', () => {
+        if (panel.hidden) {
+            openPanel();
+            return;
+        }
+        closePanel(false);
+    });
+
+    if (closeButton) {
+        closeButton.addEventListener('click', () => closePanel(true));
+    }
+
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && !panel.hidden && (panel.contains(document.activeElement) || document.activeElement === toggleButton)) {
+            event.preventDefault();
+            closePanel(true);
+        }
+    });
+})();
