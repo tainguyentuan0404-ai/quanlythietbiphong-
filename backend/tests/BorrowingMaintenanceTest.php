@@ -3805,4 +3805,159 @@ class BorrowingMaintenanceTest extends TestCase
     {
         self::assertSame(['Phiếu mượn: #7'], \App\Support\MaintenanceActivityFormatter::items(['request_id' => 7]));
     }
+
+    public function test_borrower_my_requests_tab_is_active_on_personal_routes(): void
+    {
+        $this->actingAs($this->borrower)
+            ->get(route('personal.borrowing.index'))
+            ->assertOk()
+            ->assertSee('<a class="active" href="'.route('borrowing.index').'">', false);
+        $this->get(route('borrower.home'))
+            ->assertOk()
+            ->assertDontSee('<a class="active" href="'.route('borrowing.index').'">', false);
+        $this->actingAs($this->staff)
+            ->get(route('personal.borrowing.index'))
+            ->assertOk()
+            ->assertSee('<a class="active" href="'.route('personal.borrowing.index').'">', false);
+    }
+
+    public function test_borrower_reports_damage_from_request_detail(): void
+    {
+        $requestA = $this->createBorrowRequest($this->borrower->id, status: 'handed_over', quantity: 2);
+        $handoverA = $this->createHandover($requestA, $this->borrower->id);
+        $handoverItemA = $this->createHandoverItem($handoverA, $requestA, quantity: 2);
+
+        $requestB = $this->createBorrowRequest($this->borrower->id, status: 'handed_over', quantity: 1);
+        $handoverB = $this->createHandover($requestB, $this->borrower->id);
+        $handoverItemB = $this->createHandoverItem($handoverB, $requestB, quantity: 1);
+
+        $this->createReturnRequest($handoverA);
+
+        $this->actingAs($this->borrower)
+            ->get(route('personal.borrowing.show', $requestA))
+            ->assertOk()
+            ->assertSee('data-damage-toggle', false)
+            ->assertSee('data-damage-report-form', false)
+            ->assertSee('value="handover:'.$handoverItemA.'"', false)
+            ->assertSee('selected>', false)
+            ->assertDontSee('value="handover:'.$handoverItemB.'"', false);
+
+        $secondTypeId = DB::table('equipment_types')->insertGetId([
+            'code' => 'TB-'.strtoupper((string) Str::ulid()),
+            'name' => 'Thiết bị thứ hai',
+            'qr_code' => (string) Str::ulid(),
+        ]);
+        $secondBalanceId = DB::table('stock_balances')->insertGetId([
+            'equipment_type_id' => $secondTypeId,
+            'location_id' => $this->locationId,
+            'physical_condition' => 'good',
+            'use_state' => 'ready',
+            'quantity' => 2,
+        ]);
+        $multiReqId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over', quantity: 1);
+        $multiReqItem2 = DB::table('borrow_request_items')->insertGetId([
+            'request_id' => $multiReqId,
+            'equipment_type_id' => $secondTypeId,
+            'source_location_id' => $this->locationId,
+            'quantity' => 1,
+        ]);
+        $multiHandoverId = $this->createHandover($multiReqId, $this->borrower->id);
+        $multiHandoverItem1 = $this->createHandoverItem($multiHandoverId, $multiReqId, quantity: 1);
+        $multiHandoverItem2 = DB::table('handover_items')->insertGetId([
+            'handover_id' => $multiHandoverId,
+            'request_item_id' => $multiReqItem2,
+            'source_balance_id' => $secondBalanceId,
+            'quantity' => 1,
+            'condition_at_handover' => 'Tốt',
+        ]);
+
+        $multiHtml = $this->get(route('personal.borrowing.show', $multiReqId))
+            ->assertOk()
+            ->assertSee('value="handover:'.$multiHandoverItem1.'"', false)
+            ->assertSee('value="handover:'.$multiHandoverItem2.'"', false)
+            ->getContent();
+        preg_match('/<select[^>]*data-damage-source[^>]*>(.*?)<\/select>/su', $multiHtml, $selectMatch);
+        self::assertNotEmpty($selectMatch[1] ?? '');
+        self::assertStringNotContainsString('selected', $selectMatch[1]);
+
+        $staffReqId = $this->createBorrowRequest($this->staff->id, status: 'handed_over', quantity: 1);
+        $staffHandoverId = $this->createHandover($staffReqId, $this->staff->id);
+        $staffHandoverItemId = $this->createHandoverItem($staffHandoverId, $staffReqId, quantity: 1);
+
+        $this->actingAs($this->staff)
+            ->get(route('personal.borrowing.show', $staffReqId))
+            ->assertOk()
+            ->assertSee('data-damage-toggle', false)
+            ->assertSee('value="handover:'.$staffHandoverItemId.'"', false)
+            ->assertDontSee('value="handover:'.$handoverItemA.'"', false);
+    }
+
+    public function test_request_detail_hides_damage_report_when_nothing_left(): void
+    {
+        $reportedReqId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over', quantity: 2);
+        $reportedHandoverId = $this->createHandover($reportedReqId, $this->borrower->id);
+        $reportedHandoverItemId = $this->createHandoverItem($reportedHandoverId, $reportedReqId, quantity: 2);
+        DB::table('damage_reports')->insert([
+            'equipment_type_id' => $this->equipmentTypeId,
+            'quantity' => 2,
+            'handover_item_id' => $reportedHandoverItemId,
+            'reporter_id' => $this->borrower->id,
+            'description' => 'Đã báo hỏng toàn bộ.',
+            'status' => 'open',
+            'reported_at' => now('UTC'),
+        ]);
+
+        $this->actingAs($this->borrower)
+            ->get(route('personal.borrowing.show', $reportedReqId))
+            ->assertOk()
+            ->assertDontSee('data-damage-toggle', false);
+
+        $returnedReqId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over', quantity: 1);
+        $returnedHandoverId = $this->createHandover($returnedReqId, $this->borrower->id);
+        $this->createHandoverItem($returnedHandoverId, $returnedReqId, quantity: 1);
+        DB::table('return_records')->insert([
+            'handover_id' => $returnedHandoverId,
+            'requested_by' => $this->borrower->id,
+            'requested_at' => now('UTC'),
+            'received_by' => $this->staff->id,
+            'received_at' => now('UTC'),
+            'status' => 'confirmed',
+        ]);
+
+        $this->get(route('personal.borrowing.show', $returnedReqId))
+            ->assertOk()
+            ->assertDontSee('data-damage-toggle', false);
+    }
+
+    public function test_request_detail_reopens_damage_panel_after_error(): void
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over', quantity: 2);
+        $handoverId = $this->createHandover($requestId, $this->borrower->id);
+        $handoverItemId = $this->createHandoverItem($handoverId, $requestId, quantity: 2);
+
+        $this->actingAs($this->borrower)
+            ->from(route('personal.borrowing.show', $requestId))
+            ->post(route('personal.maintenance.reports.store'), [
+                'source' => 'handover:'.$handoverItemId,
+                'quantity' => 3,
+                'description' => 'Báo vượt số lượng.',
+                'submission_token' => (string) Str::ulid(),
+            ])
+            ->assertRedirect(route('personal.borrowing.show', $requestId))
+            ->assertSessionHasErrors('quantity');
+
+        $this->actingAs($this->borrower)
+            ->from(route('personal.borrowing.show', $requestId))
+            ->followingRedirects()
+            ->post(route('personal.maintenance.reports.store'), [
+                'source' => 'handover:'.$handoverItemId,
+                'quantity' => 3,
+                'description' => 'Báo vượt số lượng.',
+                'submission_token' => (string) Str::ulid(),
+            ])
+            ->assertOk()
+            ->assertSee('Tổng số lượng báo hỏng vượt số thiết bị đã bàn giao.')
+            ->assertSee('<div id="damage-report-panel" class="reject-panel" data-damage-panel>', false)
+            ->assertSee('aria-expanded="true"', false);
+    }
 }

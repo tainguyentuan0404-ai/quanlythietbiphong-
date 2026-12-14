@@ -409,7 +409,9 @@ class InventoryTest extends TestCase
         $this->createTypeWithBalances();
         $this->actingAs($this->staff)->post('/inventory-sessions', $this->sessionInput($this->locationB))->assertRedirect();
         $sessionId = (int) DB::table('inventory_sessions')->where('location_id', $this->locationB)->value('id');
-        $this->get('/inventory-sessions/'.$sessionId)->assertOk()->assertDontSee('In biên bản kiểm kê');
+        $this->get('/inventory-sessions/'.$sessionId)->assertOk()
+            ->assertSee('class="panel no-print"', false)
+            ->assertDontSee('In biên bản kiểm kê');
         $item = DB::table('inventory_items')->where('session_id', $sessionId)->first();
         $this->patch('/inventory-sessions/'.$sessionId.'/items/'.$item->id, [
             'counted_quantity' => 3,
@@ -419,12 +421,43 @@ class InventoryTest extends TestCase
         $this->get('/inventory-sessions/'.$sessionId)->assertOk()
             ->assertSee('data-print-report', false)
             ->assertSee('In biên bản kiểm kê')
-            ->assertSee('class="panel no-print"', false)
+            ->assertDontSee('class="panel no-print"', false)
             ->assertSee('Người lập biên bản')
             ->assertSee('Nhân viên kiểm kê')
             ->assertSeeInOrder(['Tổng dòng', 'Đã đếm', 'Khớp hồ sơ', 'Chênh lệch'])
             ->assertSee('class="meta-strip"', false)
             ->assertDontSee('Phạm vi đếm')
             ->assertDontSee('·');
+    }
+
+    public function test_qr_lookup_without_code_returns_vietnamese_error(): void
+    {
+        $this->actingAs($this->staff)
+            ->from('/inventory-sessions')
+            ->get('/qr')
+            ->assertRedirect('/inventory-sessions')
+            ->assertSessionHasErrors(['code' => 'Vui lòng nhập mã thiết bị.']);
+    }
+
+    public function test_closed_inventory_session_hides_qr_lookup_panel(): void
+    {
+        $this->createTypeWithBalances();
+        $this->actingAs($this->staff)->post('/inventory-sessions', $this->sessionInput($this->locationB))->assertRedirect();
+        $sessionId = (int) DB::table('inventory_sessions')->where('location_id', $this->locationB)->value('id');
+
+        $this->get('/inventory-sessions/'.$sessionId)->assertOk()
+            ->assertSee('Quét QR')
+            ->assertSee('Tra nhanh loại thiết bị trong đợt');
+
+        $item = DB::table('inventory_items')->where('session_id', $sessionId)->first();
+        $this->patch('/inventory-sessions/'.$sessionId.'/items/'.$item->id, [
+            'counted_quantity' => 3,
+            'revision' => $this->itemRevisionFromShow($sessionId, $item->id),
+        ])->assertRedirect();
+        $this->post('/inventory-sessions/'.$sessionId.'/close')->assertSessionHasNoErrors();
+
+        $this->get('/inventory-sessions/'.$sessionId)->assertOk()
+            ->assertDontSee('Quét QR')
+            ->assertDontSee('Tra nhanh loại thiết bị trong đợt');
     }
 }

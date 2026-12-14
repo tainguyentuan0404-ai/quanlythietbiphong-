@@ -67,9 +67,9 @@
         </div>
         @error('job')<p class="field-error" role="alert">{{ $message }}</p>@enderror
         <div class="borrowing-form-actions">
-            <button class="primary" type="submit">Lưu tiến độ</button>
+            <button @class(['primary' => !$canAccept]) type="submit">Lưu tiến độ</button>
             @if($canAccept)
-                <button type="submit" name="accept" value="1" onclick="return confirm('Lưu kết quả, nghiệm thu và cập nhật tồn kho?')">Lưu và nghiệm thu</button>
+                <button class="primary" type="submit" name="accept" value="1" onclick="return confirm('Lưu kết quả, nghiệm thu và cập nhật tồn kho?')">Lưu và nghiệm thu</button>
             @endif
         </div>
     </form>

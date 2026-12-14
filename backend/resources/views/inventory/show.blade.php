@@ -45,6 +45,7 @@
     <div @class(['summary-item', 'is-warn' => $discrepancyItems > 0, 'is-zero' => $discrepancyItems === 0])><strong>{{ $discrepancyItems }}</strong><span>Chênh lệch</span></div>
 </div>
 
+@if($session->status !== 'closed')
 <section class="panel no-print">
     <h2>Tra nhanh loại thiết bị trong đợt</h2>
     <form class="filters qr-lookup" method="get" action="/qr" data-qr-form>
@@ -64,6 +65,7 @@
     </div>
     <p class="errors" data-qr-error role="alert" hidden></p>
 </section>
+@endif
 
 @if($movements->isNotEmpty())
 <section class="panel warn-panel">

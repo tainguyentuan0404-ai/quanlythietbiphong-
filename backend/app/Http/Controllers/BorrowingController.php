@@ -8,6 +8,7 @@ use App\Support\ActivityLog;
 use App\Support\BorrowActivityFormatter;
 use App\Support\BorrowRequestStatus;
 use App\Support\BorrowNotifier;
+use App\Support\ReportableHandoverItems;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -1837,6 +1838,8 @@ class BorrowingController
                     $borrowRequest->status === 'submitted'
                     && (int) $borrowRequest->borrower_id === (int) $user->id
                 )),
+            'damageItems' => !$canViewAll ? ReportableHandoverItems::for($user->id, false, $id) : collect(),
+            'damageToken' => (string) Str::ulid(),
         ]);
     }
 
