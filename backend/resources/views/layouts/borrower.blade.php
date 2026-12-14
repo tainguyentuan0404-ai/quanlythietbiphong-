@@ -13,15 +13,16 @@
     @php
         $isStaffManager = $currentUser && $currentUser->canManageEquipment();
         $myRequestsRoute = $isStaffManager ? route('personal.borrowing.index') : route('borrowing.index');
+        $creating = request()->routeIs('personal.borrowing.create', 'borrowing.create');
         $myRequestsActive = $isStaffManager
-            ? (request()->routeIs('personal.borrowing.*') || request()->routeIs('personal.maintenance.*'))
-            : (request()->is('borrowing*') || request()->is('maintenance*') || request()->routeIs('personal.*'));
+            ? (request()->routeIs('personal.borrowing.*') || request()->routeIs('personal.maintenance.*')) && !$creating
+            : (request()->is('borrowing*') || request()->is('maintenance*') || request()->routeIs('personal.*')) && !$creating;
     @endphp
     <header class="bp-header">
         <div class="bp-header-inner">
             <a class="bp-brand" href="{{ route('borrower.home') }}">@include('partials.brand-icon')<span>Quản Lý Thiết Bị</span></a>
             <nav class="bp-nav" aria-label="Điều hướng người mượn">
-                <a class="{{ request()->routeIs('borrower.home') ? 'active' : '' }}" href="{{ route('borrower.home') }}">@include('partials.icon', ['name' => 'journal-arrow-up'])<span>Mượn thiết bị</span></a>
+                <a class="{{ request()->routeIs('borrower.*') || $creating ? 'active' : '' }}" href="{{ route('borrower.home') }}">@include('partials.icon', ['name' => 'journal-arrow-up'])<span>Mượn thiết bị</span></a>
                 <a class="{{ $myRequestsActive ? 'active' : '' }}" href="{{ $myRequestsRoute }}">@include('partials.icon', ['name' => 'files'])<span>Phiếu của tôi</span></a>
             </nav>
             <div class="bp-account">

@@ -3821,6 +3821,49 @@ class BorrowingMaintenanceTest extends TestCase
             ->assertSee('<a class="active" href="'.route('personal.borrowing.index').'">', false);
     }
 
+    public function test_borrow_form_highlights_borrow_tab(): void
+    {
+        $this->actingAs($this->borrower)
+            ->get(route('personal.borrowing.create'))
+            ->assertOk()
+            ->assertSee('<a class="active" href="'.route('borrower.home').'">', false)
+            ->assertDontSee('<a class="active" href="'.route('borrowing.index').'">', false);
+    }
+
+    public function test_repeat_button_only_on_finished_requests(): void
+    {
+        $this->actingAs($this->borrower);
+        foreach (['submitted' => false, 'handed_over' => false, 'cancelled' => true, 'rejected' => true] as $status => $visible) {
+            $requestId = $this->createBorrowRequest($this->borrower->id, status: $status === 'rejected' ? 'approved' : $status);
+            if ($status === 'rejected') {
+                DB::table('borrow_requests')->where('id', $requestId)->update(['status' => 'rejected', 'rejection_reason' => 'Trùng lịch.']);
+            }
+            $response = $this->get(route('personal.borrowing.show', $requestId))->assertOk();
+            $visible ? $response->assertSee('Mượn lại từ phiếu này') : $response->assertDontSee('Mượn lại từ phiếu này');
+        }
+    }
+
+    public function test_borrow_form_pairs_schedule_fields(): void
+    {
+        $html = $this->actingAs($this->borrower)->get(route('personal.borrowing.create'))->assertOk()->getContent();
+
+        $this->assertLessThan(strpos($html, 'name="usage_room_id"'), strpos($html, 'name="session_start_at"'));
+        $this->assertLessThan(strpos($html, 'name="purpose"'), strpos($html, 'name="session_end_at"'));
+    }
+
+    public function test_active_request_status_has_own_tone(): void
+    {
+        $activeId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over');
+        $pendingId = $this->createBorrowRequest($this->borrower->id);
+
+        $this->actingAs($this->staff)->get(route('borrowing.index'))->assertOk()
+            ->assertSee('class="tag status-tag tag-active"', false);
+        $this->get(route('borrowing.show', $activeId))->assertOk()
+            ->assertSee('class="tag status-tag tag-active"', false);
+        $this->get(route('borrowing.show', $pendingId))->assertOk()
+            ->assertDontSee('tag-active', false);
+    }
+
     public function test_borrower_reports_damage_from_request_detail(): void
     {
         $requestA = $this->createBorrowRequest($this->borrower->id, status: 'handed_over', quantity: 2);

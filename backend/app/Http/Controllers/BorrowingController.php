@@ -1815,7 +1815,8 @@ class BorrowingController
             'maintenanceRoutePrefix' => $isPersonal ? 'personal.maintenance.' : 'maintenance.',
             'canViewLossCases' => $canViewAll,
             'canEditRequest' => (int) $borrowRequest->borrower_id === (int) $user->id && $borrowRequest->status === 'submitted',
-            'canRepeatRequest' => (int) $borrowRequest->borrower_id === (int) $user->id || $canViewAll,
+            'canRepeatRequest' => ((int) $borrowRequest->borrower_id === (int) $user->id || $canViewAll)
+                && in_array($borrowRequest->badge_tone, ['returned', 'muted'], true),
             'canRequestReturn' => $borrowRequest->status === 'handed_over'
                 && $borrowRequest->handover_id
                 && $borrowRequest->handover_status === 'handed_over'
