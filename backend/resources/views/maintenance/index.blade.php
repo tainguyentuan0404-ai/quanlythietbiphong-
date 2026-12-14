@@ -4,10 +4,10 @@
     $useBorrowerLayout = $useBorrowerLayout ?? !auth()->user()->canManageEquipment();
 @endphp
 @extends($useBorrowerLayout ? 'layouts.borrower' : 'layout')
-@section('title', 'Báo hỏng & Bảo trì')
+@section('title', $canManage ? 'Báo hỏng & Bảo trì' : 'Báo hỏng của tôi')
 @section('content')
 <div class="heading">
-    <h1>Báo hỏng &amp; Bảo trì</h1>
+    <h1>{{ $canManage ? 'Báo hỏng & Bảo trì' : 'Báo hỏng của tôi' }}</h1>
     <div class="heading-actions">
         @if($canManage)
             <a class="button" href="{{ route('maintenance.jobs.index') }}">Lịch công việc bảo trì</a>
@@ -17,14 +17,17 @@
     </div>
 </div>
 
+@if($canManage)
 <div class="summary-strip" style="--kpi-cols: 4" aria-label="Thống kê báo hỏng và bảo trì">
     <div class="summary-item"><strong>{{ $reportCount }}</strong><span>Tổng báo cáo</span></div>
     <div class="summary-item"><strong>{{ $awaitingAcceptanceCount }}</strong><span>Chưa nghiệm thu</span></div>
     <div class="summary-item"><strong>{{ $acceptedThisMonthCount }}</strong><span>Nghiệm thu tháng</span></div>
     <div class="summary-item"><strong>{{ $retiredQuantity }}</strong><span>Thanh lý</span></div>
 </div>
+@endif
 
 <section class="panel">
+    @if($canManage)
     <form class="filters" method="get" action="{{ route($maintenanceRoutePrefix . 'index') }}">
         <label>Tìm kiếm
             <input type="search" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Mã, tên thiết bị, người báo, mô tả">
@@ -42,6 +45,13 @@
             <a class="button" href="{{ route($maintenanceRoutePrefix . 'index') }}">Đặt lại</a>
         </div>
     </form>
+    @endif
+
+    @if(!$canManage && $reports->isEmpty())
+        <div class="empty-state">
+            <strong>Bạn chưa báo hỏng thiết bị nào</strong>
+        </div>
+    @else
 
     <div class="scroll">
         <table class="table-cards">
@@ -130,5 +140,6 @@
         </span>
         {{ $reports->links() }}
     </div>
+    @endif
 </section>
 @endsection

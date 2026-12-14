@@ -3363,22 +3363,11 @@ class BorrowingMaintenanceTest extends TestCase
         ]);
     }
 
-    public function test_borrower_portal_banner_stats_cover_the_whole_catalog(): void
+    public function test_borrower_portal_banner_has_no_stats(): void
     {
-        $types = DB::table('equipment_types')->where('is_active', true)->count();
-        $ready = (int) DB::table('stock_balances as sb')
-            ->join('locations as l', 'l.id', '=', 'sb.location_id')
-            ->join('rooms as r', 'r.id', '=', 'l.room_id')
-            ->where('sb.physical_condition', 'good')->where('sb.use_state', 'ready')
-            ->where('l.is_active', true)->where('r.is_active', true)
-            ->sum('sb.quantity');
-
-        $expected = ['types' => $types, 'ready' => $ready];
         $this->actingAs($this->borrower)->get(route('borrower.home'))->assertOk()
             ->assertSee('class="bp-banner"', false)
-            ->assertViewHas('catalogStats', $expected);
-        $this->get(route('borrower.home', ['q' => 'khong-co-thiet-bi-nay']))->assertOk()
-            ->assertViewHas('catalogStats', $expected);
+            ->assertDontSee('bp-banner-stats', false);
     }
 
     public function test_borrower_portal_filters_category_and_ready_stock_and_shows_due_alerts(): void
@@ -4047,5 +4036,29 @@ class BorrowingMaintenanceTest extends TestCase
             ->assertSee('Tổng số lượng báo hỏng vượt số thiết bị đã bàn giao.')
             ->assertSee('<div id="damage-report-panel" class="reject-panel" data-damage-panel>', false)
             ->assertSee('aria-expanded="true"', false);
+    }
+
+    public function test_borrower_damage_list_is_compact(): void
+    {
+        $this->actingAs($this->borrower)
+            ->get(route('personal.maintenance.index'))
+            ->assertOk()
+            ->assertSee('Báo hỏng của tôi')
+            ->assertSee('Bạn chưa báo hỏng thiết bị nào')
+            ->assertDontSee('summary-strip', false)
+            ->assertDontSee('class="filters"', false)
+            ->assertDontSee('<table', false);
+
+        $this->actingAs($this->staff)
+            ->get(route('maintenance.index'))
+            ->assertOk()
+            ->assertSee('summary-strip', false)
+            ->assertSee('class="filters"', false);
+
+        $this->actingAs($this->staff)
+            ->get(route('personal.maintenance.index'))
+            ->assertOk()
+            ->assertSee('Báo hỏng của tôi')
+            ->assertDontSee('summary-strip', false);
     }
 }

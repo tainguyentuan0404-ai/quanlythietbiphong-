@@ -7,10 +7,6 @@
 @section('content')
 <section class="bp-banner" aria-labelledby="banner-title">
     <h1 id="banner-title">Mượn thiết bị</h1>
-    <dl class="bp-banner-stats">
-        <div><dt>Loại thiết bị</dt><dd>{{ $catalogStats['types'] }}</dd></div>
-        <div><dt>Chiếc sẵn sàng</dt><dd>{{ $catalogStats['ready'] }}</dd></div>
-    </dl>
     <a class="bp-cta" href="{{ route($borrowingRoutePrefix . 'create') }}">Tạo phiếu mượn</a>
 </section>
 @php $hasFilter = $q !== '' || $category !== '' || $onlyReady; @endphp

@@ -172,7 +172,6 @@ class BorrowerPortalController
             'dueAlerts' => $dueAlerts,
             'borrowingRoutePrefix' => $usePersonalRoutes ? 'personal.borrowing.' : 'borrowing.',
             'maintenanceRoutePrefix' => $usePersonalRoutes ? 'personal.maintenance.' : 'maintenance.',
-            'catalogStats' => $this->catalogStats($availability),
         ]);
     }
 
@@ -220,16 +219,5 @@ class BorrowerPortalController
         }
 
         return null;
-    }
-
-    private function catalogStats($availability): array
-    {
-        $row = DB::table('equipment_types as e')
-            ->where('e.is_active', true)
-            ->leftJoinSub($availability, 'av', 'av.equipment_type_id', '=', 'e.id')
-            ->selectRaw('COUNT(*) AS types, COALESCE(SUM(av.available_quantity), 0) AS ready')
-            ->first();
-
-        return ['types' => (int) $row->types, 'ready' => (int) $row->ready];
     }
 }
