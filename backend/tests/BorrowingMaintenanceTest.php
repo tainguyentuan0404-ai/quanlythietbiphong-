@@ -3598,6 +3598,31 @@ class BorrowingMaintenanceTest extends TestCase
             ->assertDontSee('loss case id');
     }
 
+    public function test_borrow_form_puts_equipment_before_times_and_fills_session_times(): void
+    {
+        $html = $this->actingAs($this->borrower)->get(route('personal.borrowing.create'))->assertOk()
+            ->assertSee('function fillSession()', false)
+            ->getContent();
+
+        $this->assertLessThan(strpos($html, 'name="pickup_at"'), strpos($html, '<h2>Thiết bị cần mượn</h2>'));
+    }
+
+    public function test_my_requests_page_is_compact_for_borrowers_only(): void
+    {
+        $this->createBorrowRequest($this->borrower->id);
+
+        $this->actingAs($this->borrower)->get(route('personal.borrowing.index'))->assertOk()
+            ->assertDontSee('class="summary-strip"', false)
+            ->assertSee('<details class="borrowing-filter-toggle">', false)
+            ->assertSee('<summary>Lọc</summary>', false);
+        $this->get(route('personal.borrowing.index', ['status' => 'submitted']))->assertOk()
+            ->assertSee('<details class="borrowing-filter-toggle" open>', false);
+
+        $this->actingAs($this->staff)->get(route('borrowing.index'))->assertOk()
+            ->assertSee('class="summary-strip"', false)
+            ->assertDontSee('<details class="borrowing-filter-toggle"', false);
+    }
+
     public function test_empty_borrowing_form_marks_invalid_fields(): void
     {
         $this->actingAs($this->staff)

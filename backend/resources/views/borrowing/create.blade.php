@@ -27,6 +27,42 @@
     @else
         <input type="hidden" name="token" value="{{ $token }}">
     @endif
+    <div class="heading borrowing-items-heading">
+        <h2>Thiết bị cần mượn</h2>
+        <button class="button" type="button" id="add-borrow-item">Thêm thiết bị</button>
+    </div>
+
+    <div class="borrowing-item-list" id="borrow-item-list"></div>
+    <template id="borrow-item-template">
+        <div class="borrowing-item-row">
+            <label class="borrowing-field-equipment">Loại thiết bị
+                <select class="equipment-choice" name="items[__INDEX__][equipment_type_id]">
+                    <option value="">Chọn thiết bị</option>
+                    @foreach($equipmentTypes as $equipment)
+                        <option value="{{ $equipment->id }}">{{ $equipment->code }} - {{ $equipment->name }}</option>
+                    @endforeach
+                </select>
+                <span class="field-error" data-field-error="equipment_type_id" hidden></span>
+            </label>
+            <label class="borrowing-field-location">Phòng / vị trí lấy
+                <select class="location-choice" name="items[__INDEX__][source_location_id]">
+                    <option value="" data-label="Chọn vị trí">Chọn vị trí</option>
+                    @foreach($locations as $location)
+                        <option value="{{ $location->id }}" data-label="{{ $location->room_name }} / {{ $location->name }}">
+                            {{ $location->room_name }} / {{ $location->name }}
+                        </option>
+                    @endforeach
+                </select>
+                <span class="field-error" data-field-error="source_location_id" hidden></span>
+            </label>
+            <label class="borrowing-field-quantity">Số lượng
+                <input class="quantity-choice" type="number" name="items[__INDEX__][quantity]" min="1" step="1" value="1">
+                <span class="field-error" data-field-error="quantity" hidden></span>
+            </label>
+            <small class="available-count" aria-live="polite" hidden></small>
+        </div>
+    </template>
+
     <div class="borrowing-schedule">
         <label>Thời gian nhận
             <input type="datetime-local" name="pickup_at"@error('pickup_at') aria-invalid="true"@enderror value="{{ $field('pickup_at') }}" required>
@@ -64,42 +100,6 @@
             @error('session_end_at')<span class="field-error" role="alert">{{ $message }}</span>@enderror
         </label>
     </div>
-
-    <div class="heading borrowing-items-heading">
-        <h2>Thiết bị cần mượn</h2>
-        <button class="button" type="button" id="add-borrow-item">Thêm thiết bị</button>
-    </div>
-
-    <div class="borrowing-item-list" id="borrow-item-list"></div>
-    <template id="borrow-item-template">
-        <div class="borrowing-item-row">
-            <label class="borrowing-field-equipment">Loại thiết bị
-                <select class="equipment-choice" name="items[__INDEX__][equipment_type_id]">
-                    <option value="">Chọn thiết bị</option>
-                    @foreach($equipmentTypes as $equipment)
-                        <option value="{{ $equipment->id }}">{{ $equipment->code }} - {{ $equipment->name }}</option>
-                    @endforeach
-                </select>
-                <span class="field-error" data-field-error="equipment_type_id" hidden></span>
-            </label>
-            <label class="borrowing-field-location">Phòng / vị trí lấy
-                <select class="location-choice" name="items[__INDEX__][source_location_id]">
-                    <option value="" data-label="Chọn vị trí">Chọn vị trí</option>
-                    @foreach($locations as $location)
-                        <option value="{{ $location->id }}" data-label="{{ $location->room_name }} / {{ $location->name }}">
-                            {{ $location->room_name }} / {{ $location->name }}
-                        </option>
-                    @endforeach
-                </select>
-                <span class="field-error" data-field-error="source_location_id" hidden></span>
-            </label>
-            <label class="borrowing-field-quantity">Số lượng
-                <input class="quantity-choice" type="number" name="items[__INDEX__][quantity]" min="1" step="1" value="1">
-                <span class="field-error" data-field-error="quantity" hidden></span>
-            </label>
-            <small class="available-count" aria-live="polite" hidden></small>
-        </div>
-    </template>
 
     <label class="purpose-confirmation">
         <span>
@@ -213,8 +213,18 @@
         }
     }
 
+    const sessionStartInput = form.querySelector('[name="session_start_at"]');
+    const sessionEndInput = form.querySelector('[name="session_end_at"]');
+    function fillSession() {
+        if (pickupInput.value && dueInput.value && !sessionStartInput.value && !sessionEndInput.value) {
+            sessionStartInput.value = pickupInput.value;
+            sessionEndInput.value = dueInput.value;
+        }
+    }
     pickupInput.addEventListener('change', refreshAvailability);
     dueInput.addEventListener('change', refreshAvailability);
+    pickupInput.addEventListener('change', fillSession);
+    dueInput.addEventListener('change', fillSession);
 
     function isEmptyRow(row) {
         const eq = row.querySelector('.equipment-choice').value;
