@@ -647,3 +647,10 @@ a.summary-item:hover { border-color: var(--brand-line); box-shadow: 0 4px 14px r
 .inline-edit form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .inline-edit input { flex: 1 1 160px; min-width: 0; }
 .add-location { margin-top: 12px; }
+.borrowing-filter-toggle { margin-bottom: 12px; }
+.borrowing-filter-toggle > summary { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 1px solid var(--border-ctrl); border-radius: var(--r-pill); background: var(--surface); color: var(--text); font-weight: 600; cursor: pointer; list-style: none; }
+.borrowing-filter-toggle > summary::-webkit-details-marker { display: none; }
+.borrowing-filter-toggle > summary::after { content: ""; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-2px) rotate(45deg); }
+.borrowing-filter-toggle[open] > summary { border-color: var(--brand-line); background: var(--brand-soft); color: var(--brand); }
+.borrowing-filter-toggle[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
+.borrowing-filter-toggle > .filters { margin-top: 12px; }
