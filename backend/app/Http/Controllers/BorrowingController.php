@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Support\BorrowRequestScopes;
+use App\Support\ExpectedReturns;
 use App\Support\StockLedger;
 use App\Support\ActivityLog;
 use App\Support\BorrowActivityFormatter;
@@ -538,9 +539,14 @@ class BorrowingController
             ->get(['bri.equipment_type_id', 'bri.source_location_id', 'bri.quantity', 'br.pickup_at', 'br.due_at'])
             ->groupBy(fn ($row) => $row->equipment_type_id.':'.$row->source_location_id);
 
+        $readyByPair = $this->readyByPair();
+        $expectedReturns = ExpectedReturns::byPair($pickupAt, now('UTC'));
+        $pairs = array_unique(array_merge(array_keys($readyByPair), array_keys($expectedReturns)));
+
         $free = [];
-        foreach ($this->readyByPair() as $pair => $ready) {
-            $free[$pair] = max(0, $ready - $this->peakApprovedQuantity($approved->get($pair, []), $pickupAt, $dueAt));
+        foreach ($pairs as $pair) {
+            $available = ($readyByPair[$pair] ?? 0) + ($expectedReturns[$pair] ?? 0);
+            $free[$pair] = max(0, $available - $this->peakApprovedQuantity($approved->get($pair, []), $pickupAt, $dueAt));
         }
 
         return response()->json((object) $free);
@@ -585,6 +591,7 @@ class BorrowingController
             }
             $this->lockActiveBorrowingResources($items);
 
+            $expectedReturns = ExpectedReturns::byPair($borrowRequest->pickup_at, $now);
             $capacityDetails = [];
             foreach ($items as $item) {
                 $balance = DB::table('stock_balances')
@@ -594,7 +601,8 @@ class BorrowingController
                     ->where('use_state', 'ready')
                     ->lockForUpdate()
                     ->first(['quantity']);
-                $availableQuantity = (int) ($balance->quantity ?? 0);
+                $pair = $item->equipment_type_id.':'.$item->source_location_id;
+                $availableQuantity = (int) ($balance->quantity ?? 0) + ($expectedReturns[$pair] ?? 0);
 
                 $approvedRequests = DB::table('borrow_request_items as bri')
                     ->join('borrow_requests as br', 'br.id', '=', 'bri.request_id')
@@ -2019,6 +2027,7 @@ class BorrowingController
                 ]);
             }
 
+            $expectedReturns = ExpectedReturns::byPair($input['pickup_at']->format('Y-m-d H:i:s'), now('UTC'));
             foreach ($linesByPair as $line) {
                 $balance = DB::table('stock_balances')
                     ->where('equipment_type_id', $line['equipment_type_id'])
@@ -2027,7 +2036,8 @@ class BorrowingController
                     ->where('use_state', 'ready')
                     ->lockForUpdate()
                     ->first(['quantity']);
-                $availableQuantity = (int) ($balance->quantity ?? 0);
+                $pair = $line['equipment_type_id'].':'.$line['source_location_id'];
+                $availableQuantity = (int) ($balance->quantity ?? 0) + ($expectedReturns[$pair] ?? 0);
 
                 if ($line['quantity'] > $availableQuantity) {
                     throw ValidationException::withMessages([

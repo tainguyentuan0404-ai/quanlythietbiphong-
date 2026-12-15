@@ -4309,4 +4309,220 @@ class BorrowingMaintenanceTest extends TestCase
         $this->assertSame('handed_over', DB::table('borrow_requests')->where('id', $validId)->value('status'));
         $this->assertSame(0, (int) DB::table('stock_balances')->where('id', $this->balanceId)->value('quantity'));
     }
+
+    public function test_lent_units_due_back_can_be_booked_later(): void
+    {
+        $now = now('UTC');
+        $activeRequestId = $this->createBorrowRequest(
+            $this->borrower->id,
+            status: 'handed_over',
+            dueAt: $now->copy()->addHours(4),
+            pickupAt: $now->copy()->subHour(),
+            quantity: 1
+        );
+        $handoverId = $this->createHandover($activeRequestId, $this->borrower->id);
+        $this->createHandoverItem($handoverId, $activeRequestId, quantity: 1);
+        DB::table('stock_balances')->where('id', $this->balanceId)->update(['quantity' => 0]);
+
+        $key = $this->equipmentTypeId.':'.$this->locationId;
+        $line = [[
+            'equipment_type_id' => $this->equipmentTypeId,
+            'source_location_id' => $this->locationId,
+            'quantity' => 1,
+        ]];
+
+        $laterPickup = now('Asia/Ho_Chi_Minh')->addDays(7)->startOfMinute();
+        $laterDue = $laterPickup->copy()->addHours(2);
+        $this->actingAs($this->borrower)
+            ->getJson(route('borrowing.availability', [
+                'pickup_at' => $laterPickup->format('Y-m-d\TH:i'),
+                'due_at' => $laterDue->format('Y-m-d\TH:i'),
+            ]))
+            ->assertOk()
+            ->assertJsonPath($key, 1);
+
+        $laterPayload = $this->borrowingPayload($line);
+        $laterPayload['pickup_at'] = $laterPickup->format('Y-m-d\TH:i');
+        $laterPayload['due_at'] = $laterDue->format('Y-m-d\TH:i');
+        $laterPayload['session_start_at'] = $laterPickup->copy()->addMinutes(30)->format('Y-m-d\TH:i');
+        $laterPayload['session_end_at'] = $laterPickup->copy()->addMinutes(90)->format('Y-m-d\TH:i');
+
+        $this->actingAs($this->borrower)
+            ->post('/borrowing', $laterPayload)
+            ->assertRedirect('/borrowing')
+            ->assertSessionHas('status');
+
+        $laterRequestId = (int) DB::table('borrow_requests')
+            ->where('id', '<>', $activeRequestId)
+            ->value('id');
+        $this->assertGreaterThan(0, $laterRequestId);
+
+        $this->actingAs($this->staff)
+            ->from(route('borrowing.show', $laterRequestId))
+            ->post(route('borrowing.approve', $laterRequestId))
+            ->assertRedirect(route('borrowing.show', $laterRequestId))
+            ->assertSessionHas('status');
+        $this->assertSame('approved', DB::table('borrow_requests')->where('id', $laterRequestId)->value('status'));
+
+        $earlyPickup = now('Asia/Ho_Chi_Minh')->addHour()->startOfMinute();
+        $earlyDue = $earlyPickup->copy()->addHours(2);
+        $this->actingAs($this->borrower)
+            ->getJson(route('borrowing.availability', [
+                'pickup_at' => $earlyPickup->format('Y-m-d\TH:i'),
+                'due_at' => $earlyDue->format('Y-m-d\TH:i'),
+            ]))
+            ->assertOk()
+            ->assertJsonPath($key, 0);
+
+        $earlyPayload = $this->borrowingPayload($line);
+        $earlyPayload['pickup_at'] = $earlyPickup->format('Y-m-d\TH:i');
+        $earlyPayload['due_at'] = $earlyDue->format('Y-m-d\TH:i');
+        $earlyPayload['session_start_at'] = $earlyPickup->copy()->addMinutes(30)->format('Y-m-d\TH:i');
+        $earlyPayload['session_end_at'] = $earlyPickup->copy()->addMinutes(90)->format('Y-m-d\TH:i');
+
+        $this->actingAs($this->borrower)
+            ->from('/borrowing/create')
+            ->post('/borrowing', $earlyPayload)
+            ->assertRedirect('/borrowing/create')
+            ->assertSessionHasErrors('items.0.quantity');
+
+        $this->actingAs($this->borrower)
+            ->get(route('borrower.home'))
+            ->assertOk()
+            ->assertSee('Tạm hết sẵn sàng');
+    }
+
+    public function test_overdue_units_are_not_counted_as_coming_back(): void
+    {
+        $now = now('UTC');
+        $overdueRequestId = $this->createBorrowRequest(
+            $this->borrower->id,
+            status: 'handed_over',
+            dueAt: $now->copy()->subHour(),
+            pickupAt: $now->copy()->subHours(4),
+            quantity: 1
+        );
+        $handoverId = $this->createHandover($overdueRequestId, $this->borrower->id);
+        $this->createHandoverItem($handoverId, $overdueRequestId, quantity: 1);
+        DB::table('stock_balances')->where('id', $this->balanceId)->update(['quantity' => 0]);
+
+        $key = $this->equipmentTypeId.':'.$this->locationId;
+        $laterPickup = now('Asia/Ho_Chi_Minh')->addDays(7)->startOfMinute();
+        $laterDue = $laterPickup->copy()->addHours(2);
+
+        $this->actingAs($this->borrower)
+            ->getJson(route('borrowing.availability', [
+                'pickup_at' => $laterPickup->format('Y-m-d\TH:i'),
+                'due_at' => $laterDue->format('Y-m-d\TH:i'),
+            ]))
+            ->assertOk()
+            ->assertJsonPath($key, 0);
+
+        $line = [[
+            'equipment_type_id' => $this->equipmentTypeId,
+            'source_location_id' => $this->locationId,
+            'quantity' => 1,
+        ]];
+        $laterPayload = $this->borrowingPayload($line);
+        $laterPayload['pickup_at'] = $laterPickup->format('Y-m-d\TH:i');
+        $laterPayload['due_at'] = $laterDue->format('Y-m-d\TH:i');
+        $laterPayload['session_start_at'] = $laterPickup->copy()->addMinutes(30)->format('Y-m-d\TH:i');
+        $laterPayload['session_end_at'] = $laterPickup->copy()->addMinutes(90)->format('Y-m-d\TH:i');
+
+        $this->actingAs($this->borrower)
+            ->from('/borrowing/create')
+            ->post('/borrowing', $laterPayload)
+            ->assertRedirect('/borrowing/create')
+            ->assertSessionHasErrors('items.0.quantity');
+
+        $submittedId = $this->createBorrowRequest(
+            $this->borrower->id,
+            status: 'submitted',
+            dueAt: $laterDue->copy()->utc(),
+            pickupAt: $laterPickup->copy()->utc(),
+            quantity: 1
+        );
+        $this->actingAs($this->staff)
+            ->from(route('borrowing.show', $submittedId))
+            ->post(route('borrowing.approve', $submittedId))
+            ->assertRedirect(route('borrowing.show', $submittedId))
+            ->assertSessionHasErrors('request');
+        $this->assertSame('submitted', DB::table('borrow_requests')->where('id', $submittedId)->value('status'));
+    }
+
+    public function test_damaged_lent_units_are_not_counted_as_coming_back(): void
+    {
+        $now = now('UTC');
+        DB::table('stock_balances')->where('id', $this->balanceId)->update(['quantity' => 0]);
+        $activeRequestId = $this->createBorrowRequest(
+            $this->borrower->id,
+            status: 'handed_over',
+            dueAt: $now->copy()->addHours(4),
+            pickupAt: $now->copy()->subHour(),
+            quantity: 2
+        );
+        $handoverId = $this->createHandover($activeRequestId, $this->borrower->id);
+        $handoverItemId = $this->createHandoverItem($handoverId, $activeRequestId, quantity: 2);
+        DB::table('damage_reports')->insert([
+            'equipment_type_id' => $this->equipmentTypeId,
+            'quantity' => 1,
+            'source_balance_id' => $this->balanceId,
+            'handover_item_id' => $handoverItemId,
+            'return_item_id' => null,
+            'reporter_id' => $this->borrower->id,
+            'description' => 'Hỏng 1 chiếc khi đang mượn.',
+            'status' => 'open',
+            'reported_at' => $now,
+        ]);
+
+        $key = $this->equipmentTypeId.':'.$this->locationId;
+        $laterPickup = now('Asia/Ho_Chi_Minh')->addDays(7)->startOfMinute();
+        $laterDue = $laterPickup->copy()->addHours(2);
+
+        $this->actingAs($this->borrower)
+            ->getJson(route('borrowing.availability', [
+                'pickup_at' => $laterPickup->format('Y-m-d\TH:i'),
+                'due_at' => $laterDue->format('Y-m-d\TH:i'),
+            ]))
+            ->assertOk()
+            ->assertJsonPath($key, 1);
+
+        $twoPayload = $this->borrowingPayload([[
+            'equipment_type_id' => $this->equipmentTypeId,
+            'source_location_id' => $this->locationId,
+            'quantity' => 2,
+        ]]);
+        $twoPayload['pickup_at'] = $laterPickup->format('Y-m-d\TH:i');
+        $twoPayload['due_at'] = $laterDue->format('Y-m-d\TH:i');
+        $twoPayload['session_start_at'] = $laterPickup->copy()->addMinutes(30)->format('Y-m-d\TH:i');
+        $twoPayload['session_end_at'] = $laterPickup->copy()->addMinutes(90)->format('Y-m-d\TH:i');
+
+        $this->actingAs($this->borrower)
+            ->from('/borrowing/create')
+            ->post('/borrowing', $twoPayload)
+            ->assertRedirect('/borrowing/create')
+            ->assertSessionHasErrors('items.0.quantity');
+
+        $onePayload = $this->borrowingPayload([[
+            'equipment_type_id' => $this->equipmentTypeId,
+            'source_location_id' => $this->locationId,
+            'quantity' => 1,
+        ]]);
+        $onePayload['pickup_at'] = $laterPickup->format('Y-m-d\TH:i');
+        $onePayload['due_at'] = $laterDue->format('Y-m-d\TH:i');
+        $onePayload['session_start_at'] = $laterPickup->copy()->addMinutes(30)->format('Y-m-d\TH:i');
+        $onePayload['session_end_at'] = $laterPickup->copy()->addMinutes(90)->format('Y-m-d\TH:i');
+
+        $this->actingAs($this->borrower)
+            ->post('/borrowing', $onePayload)
+            ->assertRedirect('/borrowing')
+            ->assertSessionHas('status');
+
+        $newId = (int) DB::table('borrow_requests')->where('id', '<>', $activeRequestId)->value('id');
+        $this->actingAs($this->staff)
+            ->from(route('borrowing.show', $newId))
+            ->post(route('borrowing.approve', $newId))
+            ->assertRedirect(route('borrowing.show', $newId))
+            ->assertSessionHas('status');
+    }
 }
