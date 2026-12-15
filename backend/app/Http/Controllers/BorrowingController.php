@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Support\BorrowRequestScopes;
+use App\Support\ExpectedReturns;
 use App\Support\StockLedger;
 use App\Support\ActivityLog;
 use App\Support\BorrowActivityFormatter;
@@ -538,9 +539,14 @@ class BorrowingController
             ->get(['bri.equipment_type_id', 'bri.source_location_id', 'bri.quantity', 'br.pickup_at', 'br.due_at'])
             ->groupBy(fn ($row) => $row->equipment_type_id.':'.$row->source_location_id);
 
+        $readyByPair = $this->readyByPair();
+        $expectedReturns = ExpectedReturns::byPair($pickupAt, now('UTC'));
+        $pairs = array_unique(array_merge(array_keys($readyByPair), array_keys($expectedReturns)));
+
         $free = [];
-        foreach ($this->readyByPair() as $pair => $ready) {
-            $free[$pair] = max(0, $ready - $this->peakApprovedQuantity($approved->get($pair, []), $pickupAt, $dueAt));
+        foreach ($pairs as $pair) {
+            $available = ($readyByPair[$pair] ?? 0) + ($expectedReturns[$pair] ?? 0);
+            $free[$pair] = max(0, $available - $this->peakApprovedQuantity($approved->get($pair, []), $pickupAt, $dueAt));
         }
 
         return response()->json((object) $free);
@@ -565,6 +571,13 @@ class BorrowingController
                 ]);
             }
 
+            $now = now('UTC');
+            if (Carbon::parse($borrowRequest->due_at, 'UTC')->lte($now)) {
+                throw ValidationException::withMessages([
+                    'request' => 'Phiếu đã qua hạn trả nên không duyệt được. Hãy từ chối phiếu.',
+                ]);
+            }
+
             $items = DB::table('borrow_request_items')
                 ->where('request_id', $id)
                 ->orderBy('equipment_type_id')
@@ -578,6 +591,7 @@ class BorrowingController
             }
             $this->lockActiveBorrowingResources($items);
 
+            $expectedReturns = ExpectedReturns::byPair($borrowRequest->pickup_at, $now);
             $capacityDetails = [];
             foreach ($items as $item) {
                 $balance = DB::table('stock_balances')
@@ -587,7 +601,8 @@ class BorrowingController
                     ->where('use_state', 'ready')
                     ->lockForUpdate()
                     ->first(['quantity']);
-                $availableQuantity = (int) ($balance->quantity ?? 0);
+                $pair = $item->equipment_type_id.':'.$item->source_location_id;
+                $availableQuantity = (int) ($balance->quantity ?? 0) + ($expectedReturns[$pair] ?? 0);
 
                 $approvedRequests = DB::table('borrow_request_items as bri')
                     ->join('borrow_requests as br', 'br.id', '=', 'bri.request_id')
@@ -630,7 +645,6 @@ class BorrowingController
                 ];
             }
 
-            $now = now('UTC');
             $updated = DB::table('borrow_requests')
                 ->where('id', $id)
                 ->where('status', 'submitted')
@@ -778,6 +792,7 @@ class BorrowingController
                 'br.id',
                 'br.borrower_id',
                 'br.pickup_at',
+                'br.due_at',
                 'br.status',
                 'borrower.full_name as borrower_name',
                 'borrower_role.code as borrower_role_code',
@@ -787,6 +802,10 @@ class BorrowingController
         if ($borrowRequest->status !== 'approved' || DB::table('handovers')->where('request_id', $id)->exists()) {
             return redirect()->route('borrowing.show', $id)
                 ->withErrors(['request' => 'Chỉ có thể bàn giao phiếu đã duyệt và chưa phát sinh bàn giao.']);
+        }
+        if ($blockReason = $this->handoverBlockReason($borrowRequest, now('UTC'))) {
+            return redirect()->route('borrowing.show', $id)
+                ->withErrors(['request' => $blockReason]);
         }
 
         $items = DB::table('borrow_request_items as bri')
@@ -861,7 +880,7 @@ class BorrowingController
             $borrowRequest = DB::table('borrow_requests')
                 ->where('id', $id)
                 ->lockForUpdate()
-                ->first(['id', 'borrower_id', 'status']);
+                ->first(['id', 'borrower_id', 'pickup_at', 'due_at', 'status']);
             abort_unless($borrowRequest, 404);
 
             if ($borrowRequest->status !== 'approved') {
@@ -873,6 +892,13 @@ class BorrowingController
             if (DB::table('handovers')->where('request_id', $id)->lockForUpdate()->first(['id'])) {
                 throw ValidationException::withMessages([
                     'request' => 'Phiếu này đã được bàn giao, không thể thực hiện lần nữa.',
+                ]);
+            }
+
+            $now = now('UTC');
+            if ($blockReason = $this->handoverBlockReason($borrowRequest, $now)) {
+                throw ValidationException::withMessages([
+                    'request' => $blockReason,
                 ]);
             }
 
@@ -932,7 +958,6 @@ class BorrowingController
                 $balancesByItemId[(int) $item->id] = $balance;
             }
 
-            $now = now('UTC');
             $handoverId = DB::table('handovers')->insertGetId([
                 'request_id' => $id,
                 'handed_by' => $user->id,
@@ -1671,7 +1696,8 @@ class BorrowingController
 
         $borrowRequest = $query->first();
         abort_unless($borrowRequest, 404, 'Không tìm thấy phiếu mượn.');
-        $this->applyStatusLabel($borrowRequest, now('UTC'));
+        $now = now('UTC');
+        $this->applyStatusLabel($borrowRequest, $now);
 
         $items = DB::table('borrow_request_items as bri')
             ->join('equipment_types as e', 'e.id', '=', 'bri.equipment_type_id')
@@ -1794,7 +1820,7 @@ class BorrowingController
             })
             ->orderBy('a.happened_at')
             ->orderBy('a.id')
-            ->get(['a.action', 'a.details_json', 'a.happened_at', 'actor.full_name as actor_name']);
+            ->get(['a.subject_type', 'a.action', 'a.details_json', 'a.happened_at', 'actor.full_name as actor_name']);
 
         $activityQuery = BorrowActivityFormatter::formatCollection(
             $activityRows,
@@ -1828,7 +1854,8 @@ class BorrowingController
                 && $borrowRequest->return_status === 'requested',
             'canHandover' => $canViewAll
                 && $borrowRequest->status === 'approved'
-                && !$borrowRequest->handover_id,
+                && !$borrowRequest->handover_id
+                && $this->handoverBlockReason($borrowRequest, $now) === null,
             'canReview' => $canViewAll
                 && $borrowRequest->status === 'submitted'
                 && (int) $borrowRequest->borrower_id !== (int) $user->id
@@ -1857,8 +1884,9 @@ class BorrowingController
             $inputForValidation['items'] = $filteredItems;
         }
 
+        $minPickupAt = now('Asia/Ho_Chi_Minh')->subMinutes(15)->format('Y-m-d\TH:i');
         $rules = [
-            'pickup_at' => ['required', 'date_format:Y-m-d\TH:i'],
+            'pickup_at' => ['bail', 'required', 'date_format:Y-m-d\TH:i', 'after_or_equal:'.$minPickupAt],
             'due_at' => ['required', 'date_format:Y-m-d\TH:i', 'after:pickup_at'],
             'purpose' => ['required', 'in:teaching,practice'],
             'purpose_confirmed' => ['accepted'],
@@ -1879,6 +1907,7 @@ class BorrowingController
             'token.ulid' => 'Mã gửi phiếu không hợp lệ. Vui lòng tải lại trang.',
             'pickup_at.required' => 'Vui lòng chọn thời gian nhận thiết bị.',
             'pickup_at.date_format' => 'Thời gian nhận không đúng định dạng.',
+            'pickup_at.after_or_equal' => 'Thời gian nhận không được ở quá khứ.',
             'due_at.required' => 'Vui lòng chọn thời gian dự kiến trả.',
             'due_at.date_format' => 'Thời gian dự kiến trả không đúng định dạng.',
             'due_at.after' => 'Thời gian dự kiến trả phải sau thời gian nhận.',
@@ -1998,6 +2027,7 @@ class BorrowingController
                 ]);
             }
 
+            $expectedReturns = ExpectedReturns::byPair($input['pickup_at']->format('Y-m-d H:i:s'), now('UTC'));
             foreach ($linesByPair as $line) {
                 $balance = DB::table('stock_balances')
                     ->where('equipment_type_id', $line['equipment_type_id'])
@@ -2006,7 +2036,8 @@ class BorrowingController
                     ->where('use_state', 'ready')
                     ->lockForUpdate()
                     ->first(['quantity']);
-                $availableQuantity = (int) ($balance->quantity ?? 0);
+                $pair = $line['equipment_type_id'].':'.$line['source_location_id'];
+                $availableQuantity = (int) ($balance->quantity ?? 0) + ($expectedReturns[$pair] ?? 0);
 
                 if ($line['quantity'] > $availableQuantity) {
                     throw ValidationException::withMessages([
@@ -2230,6 +2261,18 @@ class BorrowingController
         $quantity = trim((string) ($line['quantity'] ?? ''));
 
         return $equipment === '' && $location === '' && ($quantity === '' || $quantity === '1');
+    }
+
+    private function handoverBlockReason(object $borrowRequest, Carbon $now): ?string
+    {
+        if ($now->lt(Carbon::parse($borrowRequest->pickup_at, 'UTC')->subHours(24))) {
+            return 'Chỉ bàn giao được trong vòng 24 giờ trước giờ hẹn nhận.';
+        }
+        if ($now->gt(Carbon::parse($borrowRequest->due_at, 'UTC'))) {
+            return 'Phiếu đã qua hạn trả nên không bàn giao được. Hãy hủy phiếu.';
+        }
+
+        return null;
     }
 
     private function applyStatusLabel(object $borrowRequest, Carbon $now): void

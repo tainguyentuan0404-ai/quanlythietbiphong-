@@ -7,6 +7,13 @@ use Illuminate\Support\Facades\DB;
 
 class BorrowActivityFormatter
 {
+    private const SUBJECT_ACTION_LABELS = [
+        'damage_report' => [
+            'accept' => 'Tiếp nhận báo hỏng',
+            'close' => 'Đã xử lý xong báo hỏng',
+        ],
+    ];
+
     private const ACTION_LABELS = [
         'create' => 'Tạo phiếu',
         'submit' => 'Gửi phiếu',
@@ -165,9 +172,12 @@ class BorrowActivityFormatter
             $userNames
         ): object {
             $details = $activity->details;
-            $activity->action_label = self::resolveActionLabel((string) $activity->action, $details);
+            $subjectType = (string) ($activity->subject_type ?? '');
+            $action = (string) $activity->action;
+            $activity->action_label = self::resolveActionLabel($subjectType, $action);
             $activity->summary_items = array_map(fn ($line) => (array) $line, self::buildSummaryLines(
-                (string) $activity->action,
+                $subjectType,
+                $action,
                 $details,
                 $borrowRequest,
                 $requestItemsById,
@@ -183,12 +193,15 @@ class BorrowActivityFormatter
         });
     }
 
-    private static function resolveActionLabel(string $action, array $details): string
+    private static function resolveActionLabel(string $subjectType, string $action): string
     {
-        return self::ACTION_LABELS[$action] ?? $action;
+        return self::SUBJECT_ACTION_LABELS[$subjectType][$action]
+            ?? self::ACTION_LABELS[$action]
+            ?? $action;
     }
 
     private static function buildSummaryLines(
+        string $subjectType,
         string $action,
         array $details,
         object $borrowRequest,
@@ -199,6 +212,10 @@ class BorrowActivityFormatter
         array $locationNames,
         array $userNames
     ): array {
+        if ($subjectType === 'damage_report' && in_array($action, ['accept', 'close'], true)) {
+            return [];
+        }
+
         return match ($action) {
             'approve' => self::formatApprove($details, $equipmentNames, $locationNames),
             'handover' => self::formatHandover(
