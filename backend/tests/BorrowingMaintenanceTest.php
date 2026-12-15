@@ -4,6 +4,7 @@ namespace Tests;
 
 use App\EquipmentStock;
 use App\Models\User;
+use App\Support\BorrowActivityFormatter;
 use Illuminate\Foundation\Testing\TestCase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -4060,5 +4061,252 @@ class BorrowingMaintenanceTest extends TestCase
             ->assertOk()
             ->assertSee('Báo hỏng của tôi')
             ->assertDontSee('summary-strip', false);
+    }
+
+    public function test_damage_report_history_is_not_labelled_as_loss_case(): void
+    {
+        $now = now('UTC');
+        $activities = collect([
+            (object) [
+                'subject_type' => 'damage_report',
+                'action' => 'accept',
+                'details_json' => json_encode(['maintenance_job_id' => 1, 'quantity' => 1], JSON_THROW_ON_ERROR),
+                'happened_at' => $now,
+                'actor_name' => $this->staff->full_name,
+            ],
+            (object) [
+                'subject_type' => 'damage_report',
+                'action' => 'close',
+                'details_json' => json_encode(['maintenance_job_id' => 1, 'processed_quantity' => 1, 'report_quantity' => 1], JSON_THROW_ON_ERROR),
+                'happened_at' => $now,
+                'actor_name' => $this->staff->full_name,
+            ],
+            (object) [
+                'subject_type' => 'loss_case',
+                'action' => 'close',
+                'details_json' => json_encode(['recovered_quantity' => 1, 'written_off_quantity' => 0], JSON_THROW_ON_ERROR),
+                'happened_at' => $now,
+                'actor_name' => $this->staff->full_name,
+            ],
+        ]);
+
+        $formatted = BorrowActivityFormatter::formatCollection(
+            $activities,
+            (object) ['borrower_id' => $this->borrower->id, 'borrower_name' => $this->borrower->full_name],
+            collect(),
+            collect(),
+            collect()
+        );
+
+        $this->assertSame('Tiếp nhận báo hỏng', $formatted[0]->action_label);
+        $this->assertSame([], $formatted[0]->summary_lines);
+        $this->assertSame('Đã xử lý xong báo hỏng', $formatted[1]->action_label);
+        $this->assertSame([], $formatted[1]->summary_lines);
+        $this->assertSame('Đóng hồ sơ thất lạc', $formatted[2]->action_label);
+
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over');
+        $handoverId = $this->createHandover($requestId, $this->borrower->id);
+        $handoverItemId = $this->createHandoverItem($handoverId, $requestId);
+        $returnRecordId = DB::table('return_records')->insertGetId([
+            'handover_id' => $handoverId,
+            'requested_by' => $this->borrower->id,
+            'requested_at' => $now,
+            'received_by' => $this->staff->id,
+            'received_at' => $now,
+            'status' => 'confirmed',
+        ]);
+        $returnItemId = DB::table('return_items')->insertGetId([
+            'return_record_id' => $returnRecordId,
+            'handover_item_id' => $handoverItemId,
+            'good_quantity' => 0,
+            'damaged_quantity' => 1,
+            'missing_quantity' => 0,
+            'destination_location_id' => $this->locationId,
+        ]);
+        $reportId = DB::table('damage_reports')->insertGetId([
+            'equipment_type_id' => $this->equipmentTypeId,
+            'quantity' => 1,
+            'source_balance_id' => $this->balanceId,
+            'handover_item_id' => null,
+            'return_item_id' => $returnItemId,
+            'reporter_id' => $this->staff->id,
+            'description' => 'Hư hỏng trong quá trình sử dụng.',
+            'status' => 'closed',
+            'reported_at' => $now,
+        ]);
+        DB::table('activity_logs')->insert([
+            [
+                'actor_id' => $this->staff->id,
+                'subject_type' => 'damage_report',
+                'subject_id' => $reportId,
+                'action' => 'accept',
+                'details_json' => json_encode(['maintenance_job_id' => 1, 'quantity' => 1], JSON_THROW_ON_ERROR),
+                'happened_at' => $now,
+            ],
+            [
+                'actor_id' => $this->staff->id,
+                'subject_type' => 'damage_report',
+                'subject_id' => $reportId,
+                'action' => 'close',
+                'details_json' => json_encode(['maintenance_job_id' => 1, 'processed_quantity' => 1, 'report_quantity' => 1], JSON_THROW_ON_ERROR),
+                'happened_at' => $now->copy()->addMinute(),
+            ],
+        ]);
+
+        $this->actingAs($this->staff)
+            ->get(route('borrowing.show', $requestId))
+            ->assertOk()
+            ->assertSee('Tiếp nhận báo hỏng')
+            ->assertSee('Đã xử lý xong báo hỏng')
+            ->assertDontSee('Đóng hồ sơ thất lạc')
+            ->assertDontSee('<strong>accept</strong>', false);
+    }
+
+    public function test_request_with_past_pickup_is_refused(): void
+    {
+        $line = [[
+            'equipment_type_id' => $this->equipmentTypeId,
+            'source_location_id' => $this->locationId,
+            'quantity' => 1,
+        ]];
+
+        $pastPickup = now('Asia/Ho_Chi_Minh')->subDay()->startOfMinute();
+        $pastPayload = $this->borrowingPayload($line);
+        $pastPayload['pickup_at'] = $pastPickup->format('Y-m-d\TH:i');
+        $pastPayload['due_at'] = $pastPickup->copy()->addHours(2)->format('Y-m-d\TH:i');
+        $pastPayload['session_start_at'] = $pastPickup->copy()->addMinutes(30)->format('Y-m-d\TH:i');
+        $pastPayload['session_end_at'] = $pastPickup->copy()->addMinutes(90)->format('Y-m-d\TH:i');
+
+        $this->actingAs($this->borrower)
+            ->from('/borrowing/create')
+            ->post('/borrowing', $pastPayload)
+            ->assertRedirect('/borrowing/create')
+            ->assertSessionHasErrors('pickup_at');
+        $this->assertStringContainsString('Thời gian nhận không được ở quá khứ.', session('errors')->first('pickup_at'));
+        $this->assertSame(0, DB::table('borrow_requests')->where('borrower_id', $this->borrower->id)->count());
+
+        $recentPickup = now('Asia/Ho_Chi_Minh')->subMinutes(5)->startOfMinute();
+        $recentPayload = $this->borrowingPayload($line);
+        $recentPayload['pickup_at'] = $recentPickup->format('Y-m-d\TH:i');
+        $recentPayload['due_at'] = $recentPickup->copy()->addHours(2)->format('Y-m-d\TH:i');
+        $recentPayload['session_start_at'] = $recentPickup->copy()->addMinutes(30)->format('Y-m-d\TH:i');
+        $recentPayload['session_end_at'] = $recentPickup->copy()->addMinutes(90)->format('Y-m-d\TH:i');
+
+        $this->actingAs($this->borrower)
+            ->post('/borrowing', $recentPayload)
+            ->assertRedirect('/borrowing')
+            ->assertSessionHas('status');
+
+        $createdId = (int) DB::table('borrow_requests')->where('borrower_id', $this->borrower->id)->value('id');
+        $this->assertGreaterThan(0, $createdId);
+
+        unset($pastPayload['token']);
+        $this->actingAs($this->borrower)
+            ->from(route('borrowing.edit', $createdId))
+            ->patch(route('borrowing.update', $createdId), $pastPayload)
+            ->assertRedirect(route('borrowing.edit', $createdId))
+            ->assertSessionHasErrors('pickup_at');
+    }
+
+    public function test_expired_request_cannot_be_approved(): void
+    {
+        $now = now('UTC');
+        $requestId = $this->createBorrowRequest(
+            $this->borrower->id,
+            dueAt: $now->copy()->subHour(),
+            pickupAt: $now->copy()->subHours(4)
+        );
+
+        $this->actingAs($this->staff)
+            ->from(route('borrowing.show', $requestId))
+            ->post(route('borrowing.approve', $requestId))
+            ->assertRedirect(route('borrowing.show', $requestId))
+            ->assertSessionHasErrors('request');
+
+        $this->assertStringContainsString(
+            'Phiếu đã qua hạn trả nên không duyệt được. Hãy từ chối phiếu.',
+            session('errors')->first('request')
+        );
+        $this->assertSame('submitted', DB::table('borrow_requests')->where('id', $requestId)->value('status'));
+    }
+
+    public function test_handover_is_limited_to_the_pickup_window(): void
+    {
+        $now = now('UTC');
+        $tooEarlyId = $this->createBorrowRequest(
+            $this->borrower->id,
+            status: 'approved',
+            dueAt: $now->copy()->addHours(52),
+            pickupAt: $now->copy()->addHours(48)
+        );
+        $tooEarlyItemId = DB::table('borrow_request_items')->where('request_id', $tooEarlyId)->value('id');
+
+        $expiredId = $this->createBorrowRequest(
+            $this->borrower->id,
+            status: 'approved',
+            dueAt: $now->copy()->subHour(),
+            pickupAt: $now->copy()->subHours(4)
+        );
+        $expiredItemId = DB::table('borrow_request_items')->where('request_id', $expiredId)->value('id');
+
+        $validId = $this->createBorrowRequest(
+            $this->borrower->id,
+            status: 'approved',
+            dueAt: $now->copy()->addHours(5),
+            pickupAt: $now->copy()->addHours(2)
+        );
+        $validItemId = DB::table('borrow_request_items')->where('request_id', $validId)->value('id');
+
+        $this->actingAs($this->staff)
+            ->get(route('borrowing.show', $tooEarlyId))
+            ->assertOk()
+            ->assertViewHas('canHandover', false);
+        $this->get(route('borrowing.handover.create', $tooEarlyId))
+            ->assertRedirect(route('borrowing.show', $tooEarlyId))
+            ->assertSessionHasErrors('request');
+        $this->assertStringContainsString('Chỉ bàn giao được trong vòng 24 giờ trước giờ hẹn nhận.', session('errors')->first('request'));
+
+        $this->from(route('borrowing.show', $tooEarlyId))
+            ->post(route('borrowing.handover.store', $tooEarlyId), [
+                'items' => [['request_item_id' => $tooEarlyItemId, 'condition_at_handover' => 'Tốt.']],
+            ])
+            ->assertRedirect(route('borrowing.show', $tooEarlyId))
+            ->assertSessionHasErrors('request');
+        $this->assertSame('approved', DB::table('borrow_requests')->where('id', $tooEarlyId)->value('status'));
+        $this->assertSame(1, (int) DB::table('stock_balances')->where('id', $this->balanceId)->value('quantity'));
+        $this->assertSame(0, DB::table('handovers')->count());
+
+        $this->get(route('borrowing.show', $expiredId))
+            ->assertOk()
+            ->assertViewHas('canHandover', false)
+            ->assertViewHas('canCancel', true);
+        $this->get(route('borrowing.handover.create', $expiredId))
+            ->assertRedirect(route('borrowing.show', $expiredId))
+            ->assertSessionHasErrors('request');
+        $this->assertStringContainsString('Phiếu đã qua hạn trả nên không bàn giao được. Hãy hủy phiếu.', session('errors')->first('request'));
+
+        $this->from(route('borrowing.show', $expiredId))
+            ->post(route('borrowing.handover.store', $expiredId), [
+                'items' => [['request_item_id' => $expiredItemId, 'condition_at_handover' => 'Tốt.']],
+            ])
+            ->assertRedirect(route('borrowing.show', $expiredId))
+            ->assertSessionHasErrors('request');
+        $this->assertSame('approved', DB::table('borrow_requests')->where('id', $expiredId)->value('status'));
+        $this->assertSame(1, (int) DB::table('stock_balances')->where('id', $this->balanceId)->value('quantity'));
+        $this->assertSame(0, DB::table('handovers')->count());
+
+        $this->get(route('borrowing.show', $validId))
+            ->assertOk()
+            ->assertViewHas('canHandover', true);
+        $this->get(route('borrowing.handover.create', $validId))
+            ->assertOk();
+        $this->from(route('borrowing.handover.create', $validId))
+            ->post(route('borrowing.handover.store', $validId), [
+                'items' => [['request_item_id' => $validItemId, 'condition_at_handover' => 'Tốt.']],
+            ])
+            ->assertRedirect(route('borrowing.show', $validId))
+            ->assertSessionHas('status');
+        $this->assertSame('handed_over', DB::table('borrow_requests')->where('id', $validId)->value('status'));
+        $this->assertSame(0, (int) DB::table('stock_balances')->where('id', $this->balanceId)->value('quantity'));
     }
 }
