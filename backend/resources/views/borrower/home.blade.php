@@ -9,6 +9,16 @@
     <h1 id="banner-title">Mượn thiết bị</h1>
     <a class="bp-cta" href="{{ route($borrowingRoutePrefix . 'create') }}">Tạo phiếu mượn</a>
 </section>
+@if($limitStatus['blocked'])
+    <div class="bp-due-alert is-overdue bp-limit-alert" role="alert">
+        @include('partials.icon', ['name' => 'exclamation-triangle'])
+        <p>
+            <strong>Chưa tạo được phiếu mới</strong>
+            <span>Bạn đã vi phạm hạn mượn {{ $limitStatus['count'] }} lần trong học kỳ này.{{ $limitStatus['pending'] ? ' Đơn xin mở lại đang chờ xử lý.' : '' }}</span>
+        </p>
+        <a class="bp-return-btn" href="{{ route('appeals.create') }}">{{ $limitStatus['pending'] ? 'Xem đơn' : 'Gửi đơn xin mở lại' }}</a>
+    </div>
+@endif
 @php $hasFilter = $q !== '' || $category !== null || $onlyReady; @endphp
 <div class="bp-home-grid">
     <section class="bp-catalog-col" aria-labelledby="catalog-heading">

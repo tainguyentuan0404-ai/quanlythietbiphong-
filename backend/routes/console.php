@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\BorrowLimit;
 use App\Support\BorrowNotifier;
 use App\Support\InvitationIssuer;
 use App\Support\RegistrationRevocation;
@@ -154,6 +155,14 @@ Artisan::command('borrowing:remind', function () {
 
     return 0;
 });
+
+Artisan::command('borrowing:limits', function () {
+    $this->info('Đã báo '.BorrowLimit::notifyBlocked(now('UTC')).' tài khoản bị chặn mượn.');
+
+    return 0;
+});
+
+Schedule::command('borrowing:limits')->everyFifteenMinutes()->withoutOverlapping();
 
 Artisan::command('notifications:prune', function () {
     $this->info('Đã xóa '.WebNotifier::prune(now('UTC')).' thông báo cũ.');

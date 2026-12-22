@@ -18,5 +18,12 @@
     <button type="submit">Đặt lại mật khẩu</button>
 </form>
 @endif
+@if($limitStatus['blocked'])
+<form method="post" action="{{ route('accounts.reopen', $invitation->id) }}" data-confirm="Mở lại quyền mượn cho {{ $user->full_name }}?">
+    @csrf
+    @include('accounts._return')
+    <button type="submit">Mở lại quyền mượn</button>
+</form>
+@endif
 </div>
 </div>

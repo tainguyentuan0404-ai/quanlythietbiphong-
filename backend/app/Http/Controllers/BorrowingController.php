@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\BorrowLimit;
 use App\Support\BorrowRequestScopes;
 use App\Support\ExpectedReturns;
 use App\Support\StockLedger;
@@ -28,6 +29,9 @@ class BorrowingController
         $user = $request->user();
         abort_unless($user->canAccessBorrowing(), 403);
         $isPersonal = $this->isPersonalContext($request);
+        if (BorrowLimit::status($user)['blocked']) {
+            return redirect()->route('appeals.create');
+        }
 
         $items = [['equipment_type_id' => '', 'source_location_id' => '', 'quantity' => 1]];
         $requestedEquipmentTypeId = $request->query('equipment_type_id');
@@ -224,6 +228,7 @@ class BorrowingController
                 return [(int) $existingSubmission->subject_id, true, null];
             }
 
+            BorrowLimit::assertCanCreate($user);
             $this->assertBorrowResources($input);
 
             $now = now('UTC');
@@ -503,6 +508,7 @@ class BorrowingController
         }
 
         return view('borrowing.index', [
+            'pendingAppeals' => $canViewAll ? DB::table('borrow_appeals')->where('status', 'pending')->count() : 0,
             'requests' => $requests,
             'filters' => $filters,
             'pendingCount' => $pendingCount,

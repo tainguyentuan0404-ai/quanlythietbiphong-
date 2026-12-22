@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\BorrowLimit;
 use App\Support\BorrowRequestStatus;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -170,6 +171,7 @@ class BorrowerPortalController
             'categories' => $categories,
             'onlyReady' => $onlyReady,
             'dueAlerts' => $dueAlerts,
+            'limitStatus' => BorrowLimit::status($user),
             'borrowingRoutePrefix' => $usePersonalRoutes ? 'personal.borrowing.' : 'borrowing.',
             'maintenanceRoutePrefix' => $usePersonalRoutes ? 'personal.maintenance.' : 'maintenance.',
         ]);

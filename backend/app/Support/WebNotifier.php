@@ -11,9 +11,9 @@ final class WebNotifier
     private const KEEP_DAYS = 90;
     private const BELL_SIZE = 10;
 
-    public static function push(int $userId, string $kind, string $title, string $url, ?string $body = null, ?string $dedupeKey = null): void
+    public static function push(int $userId, string $kind, string $title, string $url, ?string $body = null, ?string $dedupeKey = null): bool
     {
-        DB::table('notifications')->insertOrIgnore([
+        return DB::table('notifications')->insertOrIgnore([
             'user_id' => $userId,
             'kind' => $kind,
             'title' => Str::limit($title, 252),
@@ -21,7 +21,7 @@ final class WebNotifier
             'url' => $url,
             'dedupe_key' => $dedupeKey,
             'created_at' => now('UTC'),
-        ]);
+        ]) === 1;
     }
 
     public static function borrowRequest(object $borrowRequest, string $kind, ?string $reason = null): void

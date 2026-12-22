@@ -121,6 +121,7 @@ class User extends Authenticatable
             '/muon-thiet-bi',
             '/muon-thiet-bi/phieu',
             '/muon-thiet-bi/phieu/tao',
+            '/muon-thiet-bi/mo-lai',
             '/muon-thiet-bi/bao-hong',
             '/muon-thiet-bi/bao-hong/tao',
         ], true)) {
