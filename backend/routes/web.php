@@ -17,6 +17,7 @@ use App\Http\Controllers\ScheduleController;
 use App\Http\Controllers\SessionController;
 use App\Http\Controllers\StockMovementController;
 use App\Http\Middleware\ActiveAccount;
+use App\Http\Middleware\RequirePasswordChange;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [SessionController::class, 'home']);
@@ -34,11 +35,12 @@ Route::middleware('otp.enabled')->group(function () {
     Route::post('/quen-mat-khau/dat-lai', [PasswordResetController::class, 'reset'])->middleware(['guest', 'throttle:10,1'])->name('password.reset.update');
     Route::post('/otp/{purpose}/huy', [OtpFlowController::class, 'cancel'])->whereIn('purpose', ['register', 'forgot', 'password'])->middleware(['otp.purpose', 'throttle:10,1'])->name('otp.cancel');
 });
-Route::middleware(['auth', ActiveAccount::class])->group(function () {
+Route::middleware(['auth', ActiveAccount::class, RequirePasswordChange::class])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/muon-thiet-bi', [BorrowerPortalController::class, 'index'])->name('borrower.home');
     Route::get('/muon-thiet-bi/thiet-bi/{id}', [BorrowerPortalController::class, 'showEquipment'])->whereNumber('id')->name('borrower.equipment.show');
     Route::get('/tai-khoan', [AccountController::class, 'profile'])->name('account.show');
+    Route::get('/doi-mat-khau', [AccountController::class, 'forcePassword'])->name('password.force');
     Route::post('/tai-khoan/mat-khau', [AccountController::class, 'updatePassword'])->middleware('throttle:10,1')->name('account.password');
     Route::get('/accounts', [AccountController::class, 'index'])->name('accounts.index');
     Route::get('/accounts/{id}', [AccountController::class, 'show'])->whereNumber('id')->name('accounts.show');
@@ -105,6 +107,7 @@ Route::middleware(['auth', ActiveAccount::class])->group(function () {
     Route::post('/equipment/{id}/toggle', [EquipmentController::class, 'toggle'])->whereNumber('id')->name('equipment.toggle');
     Route::post('/equipment/{id}/retirements', [StockMovementController::class, 'retire'])->whereNumber('id')->name('equipment.retire');
     Route::post('/accounts/{id}/toggle', [AccountController::class, 'toggle'])->whereNumber('id')->name('accounts.toggle');
+    Route::post('/accounts/{id}/password', [AccountController::class, 'resetPassword'])->whereNumber('id')->middleware('throttle:10,1')->name('accounts.password');
     Route::post('/accounts/{id}/rename', [AccountController::class, 'rename'])->whereNumber('id')->name('accounts.rename');
     Route::get('/equipment', [EquipmentController::class, 'index']);
     Route::get('/equipment/create', [EquipmentController::class, 'create']);

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Mail\TemporaryPasswordMail;
 use App\Support\ActivityLog;
 use App\Support\BorrowRequestStatus;
 use App\Support\InvitationIssuer;
@@ -13,7 +14,9 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class AccountController
 {
@@ -112,6 +115,51 @@ class AccountController
         return $this->backFromManage($request, $id)->with('status', 'Đã cập nhật họ tên.');
     }
 
+    public function resetPassword(Request $request, int $id)
+    {
+        $user = $this->borrowerOf($request, $id);
+        $back = $this->backFromManage($request, $id);
+        $email = strtolower(trim((string) $user->email));
+        $problem = match (true) {
+            !$user->is_active => 'Mở khóa tài khoản trước khi đặt lại mật khẩu.',
+            $email === '' => 'Tài khoản chưa có Gmail.',
+            preg_match((string) config('notice.skip_pattern'), $email) === 1 => 'Gmail của tài khoản này không nhận được thư.',
+            default => null,
+        };
+        if ($problem !== null) {
+            return $back->withErrors(['password_reset' => $problem]);
+        }
+
+        try {
+            DB::transaction(function () use ($request, $user, $email): void {
+                $password = $this->temporaryPassword();
+                DB::table('users')->where('id', $user->id)->update([
+                    'password_hash' => Hash::make($password),
+                    'must_change_password' => true,
+                ]);
+                ActivityLog::record($request->user()->id, 'user', (int) $user->id, 'password_reset', [], now('UTC'));
+                Mail::to($email)->send(new TemporaryPasswordMail($user->full_name, $user->login, $password));
+            });
+        } catch (Throwable $e) {
+            report($e);
+
+            return $back->withErrors(['password_reset' => 'Chưa gửi được thư nên mật khẩu cũ vẫn giữ nguyên. Thử lại sau.']);
+        }
+
+        return $back->with('status', 'Đã gửi mật khẩu tạm tới '.$email.'.');
+    }
+
+    private function temporaryPassword(): string
+    {
+        $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+        $password = '';
+        for ($i = 0; $i < 12; $i++) {
+            $password .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+        }
+
+        return $password;
+    }
+
     private function backFromManage(Request $request, int $id)
     {
         $data = $request->validate([
@@ -133,7 +181,7 @@ class AccountController
             ->join('roles as r', 'r.id', '=', 'u.role_id')
             ->where('i.id', $invitationId)
             ->where('r.code', 'borrower')
-            ->first(['u.id', 'u.full_name', 'u.is_active']);
+            ->first(['u.id', 'u.login', 'u.email', 'u.full_name', 'u.is_active']);
         abort_unless($user, 404);
 
         return $user;
@@ -198,10 +246,18 @@ class AccountController
         ]);
     }
 
+    public function forcePassword(Request $request)
+    {
+        return $request->user()->must_change_password
+            ? view('account.force-password')
+            : redirect()->route('account.show');
+    }
+
     public function updatePassword(Request $request, OtpService $otp)
     {
         $user = $request->user();
-        if (config('otp.required', true) && filled($user->email)) {
+        $forced = (bool) $user->must_change_password;
+        if (!$forced && config('otp.required', true) && filled($user->email)) {
             return $this->updatePasswordWithOtp($request, $otp);
         }
 
@@ -222,8 +278,11 @@ class AccountController
         if (!Hash::check($data['current_password'], $user->password_hash)) {
             throw ValidationException::withMessages(['current_password' => 'Mật khẩu hiện tại chưa đúng.']);
         }
-        DB::table('users')->where('id', $user->id)->update(['password_hash' => Hash::make($data['password'])]);
+        DB::table('users')->where('id', $user->id)->update(['password_hash' => Hash::make($data['password']), 'must_change_password' => false]);
         $request->session()->regenerate();
+        if ($forced) {
+            return redirect($user->homePath())->with('status', 'Đã đổi mật khẩu.');
+        }
 
         return redirect()->to(route('account.show').'#doi-mat-khau')->with('status', 'Đã đổi mật khẩu.');
     }
@@ -241,7 +300,7 @@ class AccountController
         }
 
         $data = $request->validate([
-            'password' => ['bail', 'required', 'string', 'min:6', 'regex:/\A[^ ]{1,72}\z/', 'confirmed'],
+            'password' => ['bail', 'required', 'string', 'min:6', 'regex:/\A[^\x00]{1,72}\z/', 'confirmed'],
             'password_confirmation' => ['required', 'string'],
         ], [
             'required' => 'Vui lòng nhập :attribute.',
@@ -259,7 +318,7 @@ class AccountController
             if (!$otp->consume($ticket, $email, 'password_change')) {
                 return false;
             }
-            DB::table('users')->where('id', $user->id)->update(['password_hash' => Hash::make($data['password'])]);
+            DB::table('users')->where('id', $user->id)->update(['password_hash' => Hash::make($data['password']), 'must_change_password' => false]);
 
             return true;
         });
