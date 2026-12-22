@@ -8,8 +8,8 @@
     <link rel="stylesheet" href="/equipment.css?v={{ filemtime(public_path('equipment.css')) }}">
     @yield('styles')
 </head>
-<body @if(request()->routeIs('login', 'register')) class="login-page"@endif>
-    @if(!request()->routeIs('login', 'register') && auth()->check())
+<body @if(request()->routeIs('login', 'register', 'password.force')) class="login-page"@endif>
+    @if(!request()->routeIs('login', 'register', 'password.force') && auth()->check())
     <aside id="app-sidebar" class="sidebar" aria-label="Thanh bên">
         <div class="sidebar-head">
             <a class="brand" href="{{ route('dashboard') }}">@include('partials.brand-icon')<span>Quản Lý Thiết Bị</span></a>
@@ -48,7 +48,7 @@
     <div class="sidebar-backdrop" data-menu-backdrop hidden></div>
     @endif
     <div class="workspace">
-    @if(!request()->routeIs('login', 'register') && auth()->check())
+    @if(!request()->routeIs('login', 'register', 'password.force') && auth()->check())
     <header>
         <button type="button" class="menu-toggle" data-menu-toggle aria-controls="app-sidebar" aria-expanded="false" aria-label="Mở menu điều hướng">@include('partials.icon', ['name' => 'list', 'size' => 18])</button>
         <a class="header-brand" href="{{ route('dashboard') }}">Quản Lý Thiết Bị</a>
@@ -56,7 +56,7 @@
     </header>
     @endif
     <main>
-        @if(!request()->routeIs('login', 'register'))
+        @if(!request()->routeIs('login', 'register', 'password.force'))
             @php $suppressTopErrors = request()->routeIs('account.show') || in_array(session('_equipment_modal'), ['create', 'edit'], true) || session()->has('_invitation_modal') || ($errors->any() && (old('create_mode') === 'modal' || old('edit_mode') === 'modal')); @endphp
             @if(session('status'))
                 <p role="status" class="message">
@@ -73,7 +73,7 @@
         @yield('content')
     </main>
     </div>
-    @if(!request()->routeIs('login', 'register') && auth()->check())
+    @if(!request()->routeIs('login', 'register', 'password.force') && auth()->check())
     <script src="/nav.js?v={{ filemtime(public_path('nav.js')) }}" defer></script>
     @endif
 </body>

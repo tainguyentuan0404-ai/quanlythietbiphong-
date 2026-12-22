@@ -39,7 +39,7 @@ class PasswordResetController
             if ($userId === null || !$otp->consume($ticket, $email, 'password_reset')) {
                 return false;
             }
-            DB::table('users')->where('id', $userId)->update(['password_hash' => Hash::make($data['password'])]);
+            DB::table('users')->where('id', $userId)->update(['password_hash' => Hash::make($data['password']), 'must_change_password' => false]);
 
             return true;
         });

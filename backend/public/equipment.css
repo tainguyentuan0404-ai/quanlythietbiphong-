@@ -543,6 +543,7 @@ a.summary-item:hover { border-color: var(--brand-line); box-shadow: 0 4px 14px r
 .account-dialog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .account-dialog-wide { grid-column: 1 / -1; }
 .account-manage { margin-top: 18px; }
+.account-manage-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .account-confirm-title { margin: 0 0 10px; font-size: var(--fs-lg); }
 .account-confirm-text { margin: 0 0 12px; color: var(--neutral-text); }
 .account-confirm-actions { justify-content: flex-end; margin-top: 8px; }
