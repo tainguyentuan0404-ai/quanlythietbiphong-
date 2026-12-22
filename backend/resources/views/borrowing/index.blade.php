@@ -9,9 +9,11 @@
 <div class="heading">
     <h1>{{ $canViewAll ? 'Mượn trả thiết bị' : 'Phiếu của tôi' }}</h1>
     <div class="heading-actions">
-        @unless($canViewAll)
+        @if($canViewAll)
+            <a class="button" href="{{ route('appeals.index') }}">Đơn mở lại{{ $pendingAppeals > 0 ? ' ('.$pendingAppeals.')' : '' }}</a>
+        @else
             <a class="button" href="{{ route($maintenanceRoutePrefix . 'index') }}">Báo hỏng thiết bị</a>
-        @endunless
+        @endif
         <a class="button primary" href="{{ route($borrowingRoutePrefix . 'create') }}">Tạo phiếu mượn</a>
     </div>
 </div>

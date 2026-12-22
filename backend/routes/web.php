@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AccountController;
+use App\Http\Controllers\BorrowAppealController;
 use App\Http\Controllers\BorrowerPortalController;
 use App\Http\Controllers\BorrowingController;
 use App\Http\Controllers\CategoryController;
@@ -64,6 +65,10 @@ Route::middleware(['auth', ActiveAccount::class, RequirePasswordChange::class])-
     Route::post('/muon-thiet-bi/bao-hong', [MaintenanceController::class, 'storeDamageReport'])->name('personal.maintenance.reports.store');
     Route::get('/muon-thiet-bi/bao-hong/{id}', [MaintenanceController::class, 'showDamageReport'])->whereNumber('id')->name('personal.maintenance.reports.show');
     Route::get('/borrowing', [BorrowingController::class, 'index'])->name('borrowing.index');
+    Route::get('/muon-thiet-bi/mo-lai', [BorrowAppealController::class, 'create'])->name('appeals.create');
+    Route::post('/muon-thiet-bi/mo-lai', [BorrowAppealController::class, 'store'])->name('appeals.store');
+    Route::get('/borrowing/appeals', [BorrowAppealController::class, 'index'])->name('appeals.index');
+    Route::post('/borrowing/appeals/{id}', [BorrowAppealController::class, 'decide'])->whereNumber('id')->name('appeals.decide');
     Route::get('/borrowing/create', [BorrowingController::class, 'create'])->name('borrowing.create');
     Route::get('/borrowing-availability', [BorrowingController::class, 'availability'])->name('borrowing.availability');
     Route::post('/borrowing', [BorrowingController::class, 'store'])->name('borrowing.store');
@@ -111,6 +116,7 @@ Route::middleware(['auth', ActiveAccount::class, RequirePasswordChange::class])-
     Route::post('/equipment/{id}/retirements', [StockMovementController::class, 'retire'])->whereNumber('id')->name('equipment.retire');
     Route::post('/accounts/{id}/toggle', [AccountController::class, 'toggle'])->whereNumber('id')->name('accounts.toggle');
     Route::post('/accounts/{id}/password', [AccountController::class, 'resetPassword'])->whereNumber('id')->middleware('throttle:10,1')->name('accounts.password');
+    Route::post('/accounts/{id}/reopen', [AccountController::class, 'reopen'])->whereNumber('id')->name('accounts.reopen');
     Route::post('/accounts/{id}/rename', [AccountController::class, 'rename'])->whereNumber('id')->name('accounts.rename');
     Route::get('/equipment', [EquipmentController::class, 'index']);
     Route::get('/equipment/create', [EquipmentController::class, 'create']);

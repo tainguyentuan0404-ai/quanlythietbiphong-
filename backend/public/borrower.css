@@ -1079,6 +1079,9 @@ body.borrower-portal {
     background: #f9dcd8;
     color: var(--danger-text);
 }
+.bp-limit-alert {
+    margin-bottom: 18px;
+}
 .bp-due-alert p {
     min-width: 0;
     margin: 0;

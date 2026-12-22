@@ -18,6 +18,7 @@
             <div><span class="detail-label">Đăng ký lúc</span>{{ $registeredAt ?? '—' }}</div>
             <div><span class="detail-label">Phiếu mượn</span>{{ $usage['borrow_requests'] }} phiếu</div>
             <div><span class="detail-label">Phiếu chưa kết thúc</span>{{ $usage['open_borrowings'] }} phiếu</div>
+            <div><span class="detail-label">Vi phạm học kỳ này</span>{{ $limitStatus['count'] }}/{{ $limitStatus['limit'] }}</div>
         @endif
     </div>
     @if($user)

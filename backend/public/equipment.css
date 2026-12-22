@@ -564,6 +564,11 @@ a.summary-item:hover { border-color: var(--brand-line); box-shadow: 0 4px 14px r
 .account-dialog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .account-dialog-wide { grid-column: 1 / -1; }
 .account-manage { margin-top: 18px; }
+.appeal-card .heading-title { margin-bottom: 8px; }
+.appeal-reason { margin: 0 0 12px; white-space: pre-line; overflow-wrap: anywhere; }
+.appeal-violations { margin: 0 0 14px; padding-left: 20px; }
+.appeal-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.appeal-card .activity-meta { margin-top: 12px; }
 .account-manage-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .account-confirm-title { margin: 0 0 10px; font-size: var(--fs-lg); }
 .account-confirm-text { margin: 0 0 12px; color: var(--neutral-text); }

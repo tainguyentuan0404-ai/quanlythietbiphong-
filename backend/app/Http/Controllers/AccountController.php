@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Mail\TemporaryPasswordMail;
 use App\Support\ActivityLog;
+use App\Support\BorrowLimit;
 use App\Support\BorrowRequestStatus;
 use App\Support\InvitationIssuer;
 use App\Support\Otp\OtpService;
@@ -63,6 +64,7 @@ class AccountController
             'usage' => $user ? RegistrationRevocation::usage((int) $user->id) + [
                 'borrow_requests' => DB::table('borrow_requests')->where('borrower_id', $user->id)->count(),
             ] : null,
+            'limitStatus' => $user ? BorrowLimit::status($user) : null,
             'registeredAt' => $invitation->used_at ? Carbon::parse($invitation->used_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i') : null,
         ];
 
@@ -147,6 +149,19 @@ class AccountController
         }
 
         return $back->with('status', 'Đã gửi mật khẩu tạm tới '.$email.'.');
+    }
+
+    public function reopen(Request $request, int $id)
+    {
+        $user = $this->borrowerOf($request, $id);
+        $back = $this->backFromManage($request, $id);
+        try {
+            BorrowLimit::reopen((int) $user->id, (int) $request->user()->id);
+        } catch (ValidationException $e) {
+            return $back->withErrors($e->errors());
+        }
+
+        return $back->with('status', 'Đã mở lại quyền mượn.');
     }
 
     private function temporaryPassword(): string
