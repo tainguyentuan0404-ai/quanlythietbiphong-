@@ -81,7 +81,7 @@
                     @csrf
                     <div class="reject-field">
                         <label for="rejection_reason">Lý do từ chối</label>
-                        <textarea id="rejection_reason" name="rejection_reason" rows="3" required placeholder="Nhập lý do từ chối phiếu mượn..." @if($errors->has('rejection_reason')) aria-invalid="true" aria-describedby="rejection-reason-error" @endif>{{ old('rejection_reason') }}</textarea>
+                        <textarea id="rejection_reason" name="rejection_reason" rows="3" maxlength="1000" required placeholder="Nhập lý do từ chối phiếu mượn..." @if($errors->has('rejection_reason')) aria-invalid="true" aria-describedby="rejection-reason-error" @endif>{{ old('rejection_reason') }}</textarea>
                         <p id="rejection-reason-error" class="field-error" role="alert" data-reject-error @if(!$errors->has('rejection_reason')) hidden @endif>{{ $errors->first('rejection_reason') }}</p>
                     </div>
                     <div class="reject-form-actions">
