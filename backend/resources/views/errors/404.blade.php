@@ -11,7 +11,7 @@
         <main>
             <section class="panel narrow" aria-labelledby="error-404-title">
                 <h1 id="error-404-title">Không tìm thấy</h1>
-                <p role="alert">{{ (isset($exception) && trim($exception->getMessage()) !== '') ? $exception->getMessage() : 'Không tìm thấy trang yêu cầu.' }}</p>
+                <p role="alert">{{ isset($exception) && preg_match('/[^\x00-\x7F]/', $exception->getMessage()) === 1 ? $exception->getMessage() : 'Không tìm thấy trang yêu cầu.' }}</p>
                 <p><a class="button primary" href="{{ auth()->check() ? auth()->user()->homePath() : route('login') }}">Quay lại trang chính</a></p>
             </section>
         </main>
