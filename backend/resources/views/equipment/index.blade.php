@@ -10,6 +10,7 @@
     @if($canManage)
         <div class="heading-actions">
             <a class="button" href="{{ route('equipment.qr.print', array_filter(['q' => request('q'), 'room' => request('room'), 'category' => request('category')])) }}">@include('partials.icon', ['name' => 'printer'])<span>In tem QR</span></a>
+            <a class="button" href="#equipment-import-dialog" data-open-equipment-modal="equipment-import-dialog">Nhập từ file</a>
             <a class="button primary" href="/equipment/create" data-open-equipment-modal="equipment-create-dialog">Thêm loại thiết bị</a>
         </div>
     @endif
@@ -72,6 +73,33 @@
                 @error('token')<p class="field-error" role="alert">{{ $message }}</p>@enderror
                 <div class="equipment-modal-actions">
                     <button class="primary" type="submit" data-equipment-modal-submit>Lưu thiết bị</button>
+                    <button type="button" class="button" data-close-equipment-modal>Hủy</button>
+                </div>
+            </form>
+        </div>
+    </dialog>
+    @php $importOpen = session('_equipment_modal') === 'import'; @endphp
+    <dialog id="equipment-import-dialog" class="equipment-modal invitation-dialog" data-equipment-dialog aria-labelledby="equipment-import-title" @if($importOpen) open data-initial-open="1" @endif>
+        <div class="equipment-modal-card">
+            <div class="equipment-modal-head">
+                <h2 id="equipment-import-title">Nhập thiết bị từ file</h2>
+                <button type="button" class="equipment-modal-close" data-close-equipment-modal aria-label="Đóng hộp thoại">
+                    @include('partials.icon', ['name' => 'x-lg', 'size' => 16])
+                </button>
+            </div>
+            @if($importOpen && $errors->has('import'))
+                <div class="errors" role="alert">
+                    <p>Chưa nhập thiết bị nào. Sửa các mục sau rồi gửi lại:</p>
+                    <ul>@foreach($errors->get('import') as $problem)<li>{{ $problem }}</li>@endforeach</ul>
+                </div>
+            @endif
+            <form class="fields invitation-form" method="post" action="{{ route('equipment.import') }}" enctype="multipart/form-data" data-equipment-modal-form>
+                @csrf
+                <label>Tệp CSV<input type="file" name="file" accept=".csv,text/csv"></label>
+                <label>Hoặc dán danh sách<textarea name="lines" rows="6" placeholder="{{ implode(',', \App\Support\EquipmentImporter::COLUMNS) }}">{{ $importOpen ? old('lines') : '' }}</textarea></label>
+                <p><a href="{{ route('equipment.import.template') }}">Tải tệp mẫu</a></p>
+                <div class="equipment-modal-actions">
+                    <button class="primary" type="submit" data-equipment-modal-submit>Nhập thiết bị</button>
                     <button type="button" class="button" data-close-equipment-modal>Hủy</button>
                 </div>
             </form>
