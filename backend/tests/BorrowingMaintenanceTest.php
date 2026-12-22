@@ -41,7 +41,7 @@ class BorrowingMaintenanceTest extends TestCase
             'name' => 'Tủ thử nghiệm',
         ]);
         $this->equipmentTypeId = DB::table('equipment_types')->insertGetId([
-            'code' => 'TB-'.strtoupper((string) Str::ulid()),
+            'code' => 'TB-'.strtr(strtoupper((string) Str::ulid()), '0123456789', 'ABCDEFGHIJ'),
             'name' => 'Thiết bị kiểm thử',
             'qr_code' => (string) Str::ulid(),
         ]);
