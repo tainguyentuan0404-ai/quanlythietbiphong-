@@ -241,7 +241,7 @@ class AccountController
         }
 
         $data = $request->validate([
-            'password' => ['bail', 'required', 'string', 'min:6', 'regex:/\A[^ ]{1,72}\z/', 'confirmed'],
+            'password' => ['bail', 'required', 'string', 'min:6', 'regex:/\A[^\x00]{1,72}\z/', 'confirmed'],
             'password_confirmation' => ['required', 'string'],
         ], [
             'required' => 'Vui lòng nhập :attribute.',
