@@ -27,8 +27,9 @@
             </nav>
             <div class="bp-account">
                 @if($isStaffManager)
-                    <a class="bp-manage-link" href="{{ route('dashboard') }}">@include('partials.icon', ['name' => 'speedometer2'])<span>Về trang quản lý</span></a>
+                    <a class="bp-manage-link" href="{{ route('dashboard') }}" aria-label="Về trang quản lý">@include('partials.icon', ['name' => 'speedometer2'])<span>Về trang quản lý</span></a>
                 @endif
+                @include('partials.notification-bell')
                 <div class="bp-account-menu" data-account-menu>
                     <button type="button" class="bp-account-trigger" id="account-menu-button" aria-haspopup="menu" aria-expanded="false" aria-controls="account-menu" aria-label="Tài khoản {{ $currentUser->full_name }}">
                         <span class="bp-avatar" aria-hidden="true">{{ $currentUser->initials() }}</span>
@@ -55,6 +56,7 @@
         @endif
         @yield('content')
     </main>
+    <script src="/notification-bell.js?v={{ filemtime(public_path('notification-bell.js')) }}" defer></script>
     <script src="/account-menu.js?v={{ filemtime(public_path('account-menu.js')) }}" defer></script>
 </body>
 </html>

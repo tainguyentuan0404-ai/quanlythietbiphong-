@@ -3,6 +3,7 @@
 use App\Support\BorrowNotifier;
 use App\Support\InvitationIssuer;
 use App\Support\RegistrationRevocation;
+use App\Support\WebNotifier;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -154,4 +155,11 @@ Artisan::command('borrowing:remind', function () {
     return 0;
 });
 
+Artisan::command('notifications:prune', function () {
+    $this->info('Đã xóa '.WebNotifier::prune(now('UTC')).' thông báo cũ.');
+
+    return 0;
+});
+
+Schedule::command('notifications:prune')->daily();
 Schedule::command('borrowing:remind')->everyFifteenMinutes()->withoutOverlapping();

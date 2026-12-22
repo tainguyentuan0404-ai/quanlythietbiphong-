@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Support\StockLedger;
 use App\Support\ActivityLog;
+use App\Support\WebNotifier;
 use App\Support\MaintenanceActivityFormatter;
 use App\Support\ReportableHandoverItems;
 use Illuminate\Http\Request;
@@ -1236,6 +1237,16 @@ class MaintenanceController
                         ],
                         $now
                     );
+                    if ((int) $report->reporter_id !== (int) $user->id) {
+                        WebNotifier::push(
+                            (int) $report->reporter_id,
+                            'damage_closed',
+                            "Báo hỏng #{$report->id} đã xử lý xong",
+                            route('personal.maintenance.reports.show', $report->id, false),
+                            DB::table('equipment_types')->where('id', $job->equipment_type_id)->value('name'),
+                            'damage-closed-'.$report->id
+                        );
+                    }
                 }
 
                 ActivityLog::record(

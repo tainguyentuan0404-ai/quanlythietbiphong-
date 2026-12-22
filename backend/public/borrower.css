@@ -908,8 +908,15 @@ body.borrower-portal {
         margin-left: auto;
         gap: 8px;
     }
-    .bp-user-name {
+    .bp-user-name,
+    .bp-manage-link span {
         display: none;
+    }
+    .bp-manage-link {
+        justify-content: center;
+        width: 40px;
+        height: 40px;
+        padding: 0;
     }
     .bp-account-trigger {
         padding: 2px;

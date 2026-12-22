@@ -3368,6 +3368,26 @@ class BorrowingMaintenanceTest extends TestCase
         ]);
     }
 
+    public function test_reporter_is_notified_once_when_damage_report_is_closed(): void
+    {
+        foreach ([[$this->borrower->id, 1], [$this->staff->id, 0]] as [$reporterId, $expected]) {
+            DB::table('stock_balances')->where('equipment_type_id', $this->equipmentTypeId)->where('id', '<>', $this->balanceId)->update(['location_id' => DB::table('locations')->insertGetId(['room_id' => $this->roomId, 'code' => (string) Str::ulid(), 'name' => 'Tủ cũ'])]);
+            $jobId = $this->createMaintenanceJobForProgress(1, $this->staff->id);
+            $reportId = (int) DB::table('maintenance_jobs')->where('id', $jobId)->value('damage_report_id');
+            DB::table('damage_reports')->where('id', $reportId)->update(['reporter_id' => $reporterId]);
+            DB::table('maintenance_jobs')->where('id', $jobId)->update(['repaired_quantity' => 1]);
+
+            $this->actingAs($this->staff)->post(route('maintenance.jobs.accept', $jobId))->assertSessionHasNoErrors();
+            $notices = DB::table('notifications')->where('user_id', $reporterId)->where('kind', 'damage_closed')->get();
+            self::assertCount($expected, $notices);
+            if ($expected === 1) {
+                self::assertSame("Báo hỏng #{$reportId} đã xử lý xong", $notices[0]->title);
+                $this->actingAs($this->borrower)->get('/thong-bao/'.$notices[0]->id)->assertRedirect("/muon-thiet-bi/bao-hong/{$reportId}");
+                $this->get("/muon-thiet-bi/bao-hong/{$reportId}")->assertOk();
+            }
+        }
+    }
+
     public function test_borrower_portal_banner_has_no_stats(): void
     {
         $this->actingAs($this->borrower)->get(route('borrower.home'))->assertOk()

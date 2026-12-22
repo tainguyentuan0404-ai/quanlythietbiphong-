@@ -9,6 +9,7 @@ use App\Http\Controllers\EquipmentController;
 use App\Http\Controllers\HistoryReportController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\MaintenanceController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OtpFlowController;
 use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\RegistrationController;
@@ -39,6 +40,8 @@ Route::middleware(['auth', ActiveAccount::class, RequirePasswordChange::class])-
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/muon-thiet-bi', [BorrowerPortalController::class, 'index'])->name('borrower.home');
     Route::get('/muon-thiet-bi/thiet-bi/{id}', [BorrowerPortalController::class, 'showEquipment'])->whereNumber('id')->name('borrower.equipment.show');
+    Route::get('/thong-bao/{id}', [NotificationController::class, 'open'])->whereNumber('id')->name('notifications.open');
+    Route::post('/thong-bao/doc-het', [NotificationController::class, 'readAll'])->name('notifications.read-all');
     Route::get('/tai-khoan', [AccountController::class, 'profile'])->name('account.show');
     Route::get('/doi-mat-khau', [AccountController::class, 'forcePassword'])->name('password.force');
     Route::post('/tai-khoan/mat-khau', [AccountController::class, 'updatePassword'])->middleware('throttle:10,1')->name('account.password');

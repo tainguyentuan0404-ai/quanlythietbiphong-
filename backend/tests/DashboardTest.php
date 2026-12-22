@@ -187,8 +187,9 @@ class DashboardTest extends TestCase
             ->assertSee('<p class="nav-group-label">Hệ thống</p>', false)
             ->assertSee('aria-label="Tài khoản của tôi: Nhân Viên Thẩm Mỹ"', false)
             ->assertDontSee('dashboard-kpi-card', false)
-            ->assertDontSee('<details', false)
             ->assertDontSee('Báo hỏng chờ xử lý')
             ->assertDontSee('·');
+        self::assertSame(1, substr_count($response->getContent(), '<details'));
+        $response->assertSee('<details class="notice-bell"', false);
     }
 }

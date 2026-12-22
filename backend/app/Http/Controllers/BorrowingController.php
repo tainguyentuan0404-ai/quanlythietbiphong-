@@ -7,6 +7,7 @@ use App\Support\ExpectedReturns;
 use App\Support\StockLedger;
 use App\Support\ActivityLog;
 use App\Support\BorrowActivityFormatter;
+use App\Support\WebNotifier;
 use App\Support\BorrowRequestStatus;
 use App\Support\BorrowNotifier;
 use App\Support\ReportableHandoverItems;
@@ -662,6 +663,7 @@ class BorrowingController
             $this->logBorrowingAction($user->id, $id, 'approve', [
                 'capacity' => $capacityDetails,
             ], $now);
+            WebNotifier::borrowRequest($borrowRequest, 'approved');
         });
 
         defer(fn () => BorrowNotifier::sendSafely($id, 'approved'));
@@ -719,6 +721,7 @@ class BorrowingController
             $this->logBorrowingAction($user->id, $id, 'reject', [
                 'rejection_reason' => $reason,
             ], $now);
+            WebNotifier::borrowRequest($borrowRequest, 'rejected', $reason);
         });
 
         defer(fn () => BorrowNotifier::sendSafely($id, 'rejected'));

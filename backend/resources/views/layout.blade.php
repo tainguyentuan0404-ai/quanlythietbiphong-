@@ -52,7 +52,7 @@
     <header>
         <button type="button" class="menu-toggle" data-menu-toggle aria-controls="app-sidebar" aria-expanded="false" aria-label="Mở menu điều hướng">@include('partials.icon', ['name' => 'list', 'size' => 18])</button>
         <a class="header-brand" href="{{ route('dashboard') }}">Quản Lý Thiết Bị</a>
-        <div class="account"><a class="account-profile-link" href="{{ route('account.show') }}" aria-label="Tài khoản của tôi: {{ auth()->user()->full_name }}">@include('partials.icon', ['name' => 'person-circle'])<span>{{ auth()->user()->full_name }}</span></a><form method="post" action="/logout">@csrf<button>Đăng xuất</button></form></div>
+        <div class="account">@include('partials.notification-bell')<a class="account-profile-link" href="{{ route('account.show') }}" aria-label="Tài khoản của tôi: {{ auth()->user()->full_name }}">@include('partials.icon', ['name' => 'person-circle'])<span>{{ auth()->user()->full_name }}</span></a><form method="post" action="/logout">@csrf<button>Đăng xuất</button></form></div>
     </header>
     @endif
     <main>
@@ -74,6 +74,7 @@
     </main>
     </div>
     @if(!request()->routeIs('login', 'register', 'password.force') && auth()->check())
+    <script src="/notification-bell.js?v={{ filemtime(public_path('notification-bell.js')) }}" defer></script>
     <script src="/nav.js?v={{ filemtime(public_path('nav.js')) }}" defer></script>
     @endif
 </body>
