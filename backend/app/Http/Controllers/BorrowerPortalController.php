@@ -17,19 +17,20 @@ class BorrowerPortalController
 
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:255'],
-            'category' => ['nullable', 'string', 'max:120'],
+            'category' => ['nullable', 'integer', 'min:1'],
             'only_ready' => ['nullable', 'in:1'],
         ]);
         $q = trim((string) ($filters['q'] ?? ''));
-        $category = trim((string) ($filters['category'] ?? ''));
+        $category = isset($filters['category']) ? (int) $filters['category'] : null;
         $onlyReady = isset($filters['only_ready']);
-        $categories = DB::table('equipment_types')
-            ->where('is_active', true)
-            ->whereNotNull('category')
-            ->where('category', '<>', '')
-            ->distinct()
-            ->orderBy('category')
-            ->pluck('category');
+        $categories = DB::table('equipment_categories as c')
+            ->where('c.is_active', true)
+            ->whereExists(fn ($query) => $query->selectRaw('1')
+                ->from('equipment_types as e')
+                ->whereColumn('e.category_id', 'c.id')
+                ->where('e.is_active', true))
+            ->orderBy('c.name')
+            ->get(['c.id', 'c.name']);
 
         $availability = DB::table('stock_balances as sb')
             ->join('locations as l', 'l.id', '=', 'sb.location_id')
@@ -55,7 +56,6 @@ class BorrowerPortalController
                 'e.id',
                 'e.code',
                 'e.name',
-                'e.category',
                 DB::raw('COALESCE(av.available_quantity, 0) as available_quantity'),
             ]);
 
@@ -67,8 +67,8 @@ class BorrowerPortalController
             });
         }
 
-        if ($category !== '') {
-            $equipmentQuery->where('e.category', $category);
+        if ($category !== null) {
+            $equipmentQuery->where('e.category_id', $category);
         }
         if ($onlyReady) {
             $equipmentQuery->where('av.available_quantity', '>', 0);
@@ -179,10 +179,11 @@ class BorrowerPortalController
     {
         $user = $request->user();
         abort_unless($user->canAccessBorrowing(), 403);
-        $equipment = DB::table('equipment_types')
-            ->where('id', $id)
-            ->where('is_active', true)
-            ->first(['id', 'code', 'name', 'category', 'specification']);
+        $equipment = DB::table('equipment_types as e')
+            ->leftJoin('equipment_categories as c', 'c.id', '=', 'e.category_id')
+            ->where('e.id', $id)
+            ->where('e.is_active', true)
+            ->first(['e.id', 'e.code', 'e.name', 'c.name as category', 'e.specification']);
         abort_unless($equipment, 404);
         $equipment->image_url = $this->resolveImageUrl((string) $equipment->code);
         $locations = DB::table('stock_balances as sb')

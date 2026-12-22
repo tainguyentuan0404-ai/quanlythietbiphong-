@@ -8,8 +8,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
+require_once __DIR__.'/CreatesCategories.php';
+
 class StockMovementTest extends TestCase
 {
+    use CreatesCategories;
+
     private User $staff;
     private int $roomId;
     private int $locationA;
@@ -32,7 +36,7 @@ class StockMovementTest extends TestCase
         $this->typeId = DB::table('equipment_types')->insertGetId([
             'code' => $code,
             'name' => 'Micro không dây cầm tay',
-            'category' => 'Âm thanh',
+            'category_id' => $this->categoryId('Âm thanh'),
             'qr_code' => $code,
         ]);
         DB::table('stock_balances')->insert([

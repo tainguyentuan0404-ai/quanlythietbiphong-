@@ -3,6 +3,7 @@
 use App\Http\Controllers\AccountController;
 use App\Http\Controllers\BorrowerPortalController;
 use App\Http\Controllers\BorrowingController;
+use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EquipmentController;
 use App\Http\Controllers\HistoryReportController;
@@ -96,6 +97,11 @@ Route::middleware(['auth', ActiveAccount::class])->group(function () {
     Route::post('/rooms/{roomId}/locations', [RoomController::class, 'storeLocation'])->whereNumber('roomId')->name('rooms.locations.store');
     Route::post('/rooms/{kind}/{id}/rename', [RoomController::class, 'rename'])->whereIn('kind', ['room', 'location'])->whereNumber('id')->name('rooms.rename');
     Route::post('/rooms/{kind}/{id}/toggle', [RoomController::class, 'toggle'])->whereIn('kind', ['room', 'location'])->whereNumber('id')->name('rooms.toggle');
+    Route::get('/categories', [CategoryController::class, 'index'])->name('categories.index');
+    Route::post('/categories', [CategoryController::class, 'store'])->name('categories.store');
+    Route::post('/categories/{id}/rename', [CategoryController::class, 'rename'])->whereNumber('id')->name('categories.rename');
+    Route::post('/categories/{id}/toggle', [CategoryController::class, 'toggle'])->whereNumber('id')->name('categories.toggle');
+    Route::post('/categories/{id}/merge', [CategoryController::class, 'merge'])->whereNumber('id')->name('categories.merge');
     Route::post('/equipment/{id}/toggle', [EquipmentController::class, 'toggle'])->whereNumber('id')->name('equipment.toggle');
     Route::post('/equipment/{id}/retirements', [StockMovementController::class, 'retire'])->whereNumber('id')->name('equipment.retire');
     Route::post('/accounts/{id}/toggle', [AccountController::class, 'toggle'])->whereNumber('id')->name('accounts.toggle');

@@ -8,8 +8,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
+require_once __DIR__.'/CreatesCategories.php';
+
 class EquipmentTest extends TestCase
 {
+    use CreatesCategories;
+
     private User $staff;
     private int $location;
     private bool $inTransaction = false;
@@ -47,7 +51,7 @@ class EquipmentTest extends TestCase
 
     private function input(): array
     {
-        return ['token' => (string) Str::ulid(), 'name' => 'Micro bộ môn', 'category' => 'Âm thanh', 'location_id' => $this->location, 'quantity' => 7];
+        return ['token' => (string) Str::ulid(), 'name' => 'Micro bộ môn', 'category_id' => $this->categoryId('Âm thanh'), 'location_id' => $this->location, 'quantity' => 7];
     }
 
     public function test_staff_can_login_create_search_and_edit_without_changing_stock(): void
@@ -101,7 +105,7 @@ class EquipmentTest extends TestCase
         $id = DB::table('equipment_types')->where('code', 'TB-'.$other['token'])->value('id');
         $token = $this->get('/equipment/'.$id.'/edit')->viewData('token');
         $this->patch('/equipment/'.$id, ['token' => $token, 'name' => 'Micro bộ môn'])->assertSessionHasErrors(['name' => 'Đã có loại thiết bị cùng tên.']);
-        $this->patch('/equipment/'.$id, ['token' => $token, 'name' => 'Loa bộ môn', 'category' => 'Âm thanh'])->assertRedirect('/equipment/'.$id);
+        $this->patch('/equipment/'.$id, ['token' => $token, 'name' => 'Loa bộ môn', 'category_id' => $this->categoryId('Âm thanh')])->assertRedirect('/equipment/'.$id);
         self::assertSame(1, DB::table('equipment_types')->where('name', 'Micro bộ môn')->count());
     }
 
@@ -192,7 +196,7 @@ class EquipmentTest extends TestCase
         $typeId = DB::table('equipment_types')->insertGetId([
             'code' => $code,
             'name' => 'Micro hai tủ',
-            'category' => 'Âm thanh',
+            'category_id' => $this->categoryId('Âm thanh'),
             'qr_code' => $code,
         ]);
         $balA = DB::table('stock_balances')->insertGetId([
@@ -242,14 +246,14 @@ class EquipmentTest extends TestCase
         $micId = DB::table('equipment_types')->insertGetId([
             'code' => $micCode,
             'name' => 'Micro tổng hợp',
-            'category' => 'Âm thanh',
+            'category_id' => $this->categoryId('Âm thanh'),
             'qr_code' => $micCode,
         ]);
         $adapterCode = 'TB-'.strtoupper((string) Str::ulid());
         $adapterId = DB::table('equipment_types')->insertGetId([
             'code' => $adapterCode,
             'name' => 'Đầu chuyển tổng hợp',
-            'category' => 'Phụ kiện',
+            'category_id' => $this->categoryId('Phụ kiện'),
             'qr_code' => $adapterCode,
         ]);
         DB::table('stock_balances')->insert([
@@ -440,14 +444,14 @@ class EquipmentTest extends TestCase
             ->assertSee('data-open-equipment-modal="equipment-edit-dialog"', false)
             ->assertSee('name="edit_mode" value="modal"', false)
             ->assertSee($data['name'])
-            ->assertSee($data['category']);
+            ->assertSee('Âm thanh');
 
         $token = (string) $detail->viewData('editToken');
         $this->patch('/equipment/'.$id, [
             'edit_mode' => 'modal',
             'token' => $token,
             'name' => 'Micro cập nhật qua hộp thoại',
-            'category' => 'Âm thanh mới',
+            'category_id' => $this->categoryId('Âm thanh mới'),
             'specification' => 'Thông số cập nhật',
             'quantity' => 999,
         ])->assertRedirect('/equipment/'.$id)->assertSessionHas('status', 'Đã lưu thông tin thiết bị.');
@@ -455,7 +459,7 @@ class EquipmentTest extends TestCase
         $this->assertDatabaseHas('equipment_types', [
             'id' => $id,
             'name' => 'Micro cập nhật qua hộp thoại',
-            'category' => 'Âm thanh mới',
+            'category_id' => $this->categoryId('Âm thanh mới'),
             'specification' => 'Thông số cập nhật',
         ]);
         $this->assertDatabaseHas('stock_balances', [
@@ -492,7 +496,7 @@ class EquipmentTest extends TestCase
             'return_q' => 'tim',
             'token' => (string) Str::ulid(),
             'name' => str_repeat('a', 256),
-            'category' => str_repeat('b', 121),
+            'category_id' => 'abc',
             'specification' => str_repeat('c', 5001),
             'location_id' => $this->location,
             'quantity' => 1,
@@ -501,7 +505,7 @@ class EquipmentTest extends TestCase
             ->assertSessionHas('_equipment_modal', 'create')
             ->assertSessionHasErrors([
                 'name' => 'Tên loại thiết bị tối đa 255 ký tự.',
-                'category' => 'Nhóm thiết bị tối đa 120 ký tự.',
+                'category_id' => 'Nhóm thiết bị không hợp lệ.',
                 'specification' => 'Thông số tối đa 5000 ký tự.',
             ]);
 
@@ -529,14 +533,14 @@ class EquipmentTest extends TestCase
             'edit_mode' => 'modal',
             'token' => $token,
             'name' => '',
-            'category' => str_repeat('x', 121),
+            'category_id' => 'abc',
             'specification' => 'Giữ thông số',
         ]);
         $badEdit->assertRedirect('/equipment/'.$id)
             ->assertSessionHas('_equipment_modal', 'edit')
             ->assertSessionHasErrors([
                 'name' => 'Nhập tên loại thiết bị.',
-                'category' => 'Nhóm thiết bị tối đa 120 ký tự.',
+                'category_id' => 'Nhóm thiết bị không hợp lệ.',
             ]);
 
         $reopened = $this->get('/equipment/'.$id)->assertOk();
@@ -559,7 +563,7 @@ class EquipmentTest extends TestCase
             'edit_mode' => 'modal',
             'token' => $tokenWindowB,
             'name' => 'Tên từ cửa sổ B',
-            'category' => $data['category'],
+            'category_id' => $data['category_id'],
             'specification' => 'Bản mới nhất',
         ])->assertRedirect('/equipment/'.$id)->assertSessionHasNoErrors();
 
@@ -567,7 +571,7 @@ class EquipmentTest extends TestCase
             'edit_mode' => 'modal',
             'token' => $tokenWindowA,
             'name' => 'Tên cũ từ cửa sổ A',
-            'category' => $data['category'],
+            'category_id' => $data['category_id'],
             'specification' => 'Ghi đè cũ',
         ]);
         $conflict->assertRedirect('/equipment/'.$id)
@@ -634,7 +638,7 @@ class EquipmentTest extends TestCase
             'edit_mode' => 'modal',
             'token' => $modalTokenAfterReceipt,
             'name' => 'Micro đổi tên sau lỗi nhập kho',
-            'category' => 'Âm thanh',
+            'category_id' => $this->categoryId('Âm thanh'),
             'specification' => 'Giữ nguyên',
         ])->assertRedirect('/equipment/'.$id)
             ->assertSessionHasNoErrors()
@@ -680,7 +684,7 @@ class EquipmentTest extends TestCase
             'edit_mode' => 'modal',
             'token' => $modalTokenAfterTransfer,
             'name' => 'Micro đổi tên sau lỗi chuyển tủ',
-            'category' => 'Âm thanh',
+            'category_id' => $this->categoryId('Âm thanh'),
             'specification' => 'Giữ nguyên',
         ])->assertRedirect('/equipment/'.$id)
             ->assertSessionHasNoErrors()
@@ -720,7 +724,7 @@ class EquipmentTest extends TestCase
         $this->patch('/equipment/'.$id, [
             'token' => $directToken,
             'name' => 'Micro đổi tên trang sửa trực tiếp',
-            'category' => 'Âm thanh',
+            'category_id' => $this->categoryId('Âm thanh'),
             'specification' => 'Giữ nguyên',
         ])->assertRedirect('/equipment/'.$id)
             ->assertSessionHasNoErrors()
@@ -760,7 +764,7 @@ class EquipmentTest extends TestCase
             'edit_mode' => 'modal',
             'token' => $modalTokenAfterMismatch,
             'name' => 'Micro đổi tên sau trùng mã kho',
-            'category' => 'Âm thanh',
+            'category_id' => $this->categoryId('Âm thanh'),
             'specification' => 'Giữ nguyên',
         ])->assertRedirect('/equipment/'.$id)
             ->assertSessionHasNoErrors()
@@ -797,7 +801,7 @@ class EquipmentTest extends TestCase
             'edit_mode' => 'modal',
             'token' => $tokenA,
             'name' => '',
-            'category' => 'Âm thanh',
+            'category_id' => $this->categoryId('Âm thanh'),
             'specification' => 'Nháp từ cửa sổ A',
         ])->assertRedirect('/equipment/'.$id)
             ->assertSessionHas('_equipment_modal', 'edit')
@@ -808,7 +812,7 @@ class EquipmentTest extends TestCase
             'edit_mode' => 'modal',
             'token' => $tokenB,
             'name' => 'Bản mới từ cửa sổ B',
-            'category' => 'Âm thanh B',
+            'category_id' => $this->categoryId('Âm thanh B'),
             'specification' => 'Thông số B',
         ])->assertRedirect('/equipment/'.$id)->assertSessionHasNoErrors();
 
@@ -816,7 +820,7 @@ class EquipmentTest extends TestCase
             'edit_mode' => 'modal',
             'token' => $tokenA,
             'name' => '',
-            'category' => 'Âm thanh',
+            'category_id' => $this->categoryId('Âm thanh'),
             'specification' => 'Nháp từ cửa sổ A',
         ])->assertRedirect('/equipment/'.$id)
             ->assertSessionHas('_equipment_modal', 'edit')
@@ -837,7 +841,7 @@ class EquipmentTest extends TestCase
             'edit_mode' => 'modal',
             'token' => $retainedTokenA,
             'name' => 'Tên sửa lại của A',
-            'category' => 'Âm thanh',
+            'category_id' => $this->categoryId('Âm thanh'),
             'specification' => 'Nháp từ cửa sổ A',
         ])->assertRedirect('/equipment/'.$id)
             ->assertSessionHas('_equipment_modal', 'edit')
@@ -846,7 +850,7 @@ class EquipmentTest extends TestCase
         $this->assertDatabaseHas('equipment_types', [
             'id' => $id,
             'name' => 'Bản mới từ cửa sổ B',
-            'category' => 'Âm thanh B',
+            'category_id' => $this->categoryId('Âm thanh B'),
             'specification' => 'Thông số B',
         ]);
 
@@ -860,14 +864,14 @@ class EquipmentTest extends TestCase
         $this->patch('/equipment/'.$id, [
             'token' => $directTokenB,
             'name' => 'Bản mới B trước trực tiếp',
-            'category' => 'Âm thanh B2',
+            'category_id' => $this->categoryId('Âm thanh B2'),
             'specification' => 'Thông số B2',
         ])->assertRedirect('/equipment/'.$id)->assertSessionHasNoErrors();
 
         $this->from('/equipment/'.$id.'/edit')->patch('/equipment/'.$id, [
             'token' => $directTokenA,
             'name' => '',
-            'category' => 'Âm thanh',
+            'category_id' => $this->categoryId('Âm thanh'),
             'specification' => 'Nháp trực tiếp A',
         ])->assertRedirect('/equipment/'.$id.'/edit')
             ->assertSessionHasErrors(['name' => 'Nhập tên loại thiết bị.']);
@@ -883,7 +887,7 @@ class EquipmentTest extends TestCase
         $this->from('/equipment/'.$id.'/edit')->patch('/equipment/'.$id, [
             'token' => $retainedDirectTokenA,
             'name' => 'Tên trực tiếp của A',
-            'category' => 'Âm thanh',
+            'category_id' => $this->categoryId('Âm thanh'),
             'specification' => 'Nháp trực tiếp A',
         ])->assertRedirect('/equipment/'.$id.'/edit')
             ->assertSessionHasErrors(['token' => 'Thông tin đã thay đổi. Mở lại biểu mẫu để xem bản mới nhất.']);
@@ -891,7 +895,7 @@ class EquipmentTest extends TestCase
         $this->assertDatabaseHas('equipment_types', [
             'id' => $id,
             'name' => 'Bản mới B trước trực tiếp',
-            'category' => 'Âm thanh B2',
+            'category_id' => $this->categoryId('Âm thanh B2'),
             'specification' => 'Thông số B2',
         ]);
     }
@@ -1007,7 +1011,7 @@ class EquipmentTest extends TestCase
         $tag = 'PT'.strtoupper(substr((string) Str::ulid(), -8));
         foreach (range(1, 25) as $n) {
             $code = 'TB-'.$tag.sprintf('%02d', $n);
-            $typeId = DB::table('equipment_types')->insertGetId(['code' => $code, 'name' => 'Thiết bị '.$tag.' '.sprintf('%02d', $n), 'category' => $tag, 'qr_code' => $code]);
+            $typeId = DB::table('equipment_types')->insertGetId(['code' => $code, 'name' => 'Thiết bị '.$tag.' '.sprintf('%02d', $n), 'category_id' => $this->categoryId($tag), 'qr_code' => $code]);
             DB::table('stock_balances')->insert(['equipment_type_id' => $typeId, 'location_id' => $this->location, 'physical_condition' => 'good', 'use_state' => 'ready', 'quantity' => 2]);
         }
 
@@ -1019,10 +1023,10 @@ class EquipmentTest extends TestCase
         self::assertCount(5, $second->viewData('rows')->items());
 
         $borrower = $this->user('borrower');
-        $portal = $this->actingAs($borrower)->get('/muon-thiet-bi?category='.$tag)->assertOk();
+        $portal = $this->actingAs($borrower)->get('/muon-thiet-bi?category='.$this->categoryId($tag))->assertOk();
         self::assertCount(18, $portal->viewData('equipmentTypes')->items());
-        $portal->assertSee('category='.$tag.'&amp;page=2', false);
-        $portalNext = $this->get('/muon-thiet-bi?category='.$tag.'&page=2')->assertOk();
+        $portal->assertSee('category='.$this->categoryId($tag).'&amp;page=2', false);
+        $portalNext = $this->get('/muon-thiet-bi?category='.$this->categoryId($tag).'&page=2')->assertOk();
         self::assertCount(7, $portalNext->viewData('equipmentTypes')->items());
         $portalNext->assertSee('Hiển thị 19–25 trong 25 thiết bị');
 
@@ -1055,10 +1059,10 @@ class EquipmentTest extends TestCase
         $tag = 'LG'.strtoupper(substr((string) Str::ulid(), -8));
         foreach (range(1, 19) as $n) {
             $code = 'TB-'.$tag.sprintf('%02d', $n);
-            $typeId = DB::table('equipment_types')->insertGetId(['code' => $code, 'name' => 'Thiết bị '.$tag.' '.sprintf('%02d', $n), 'category' => $tag, 'qr_code' => $code]);
+            $typeId = DB::table('equipment_types')->insertGetId(['code' => $code, 'name' => 'Thiết bị '.$tag.' '.sprintf('%02d', $n), 'category_id' => $this->categoryId($tag), 'qr_code' => $code]);
             DB::table('stock_balances')->insert(['equipment_type_id' => $typeId, 'location_id' => $this->location, 'physical_condition' => 'good', 'use_state' => 'ready', 'quantity' => 1]);
         }
-        $page = $this->actingAs($this->user('borrower'))->get('/muon-thiet-bi?category='.$tag.'&page=2')->assertOk();
+        $page = $this->actingAs($this->user('borrower'))->get('/muon-thiet-bi?category='.$this->categoryId($tag).'&page=2')->assertOk();
         self::assertCount(1, $page->viewData('equipmentTypes')->items());
         $page->assertSee('bp-equip-grid is-three-up', false);
     }

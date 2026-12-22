@@ -9,7 +9,7 @@
     <h1 id="banner-title">Mượn thiết bị</h1>
     <a class="bp-cta" href="{{ route($borrowingRoutePrefix . 'create') }}">Tạo phiếu mượn</a>
 </section>
-@php $hasFilter = $q !== '' || $category !== '' || $onlyReady; @endphp
+@php $hasFilter = $q !== '' || $category !== null || $onlyReady; @endphp
 <div class="bp-home-grid">
     <section class="bp-catalog-col" aria-labelledby="catalog-heading">
         <h2 id="catalog-heading" class="sr-only">Thiết bị có thể mượn</h2>
@@ -21,7 +21,7 @@
             <select name="category" class="bp-search-select" aria-label="Nhóm thiết bị">
                 <option value="">Tất cả nhóm</option>
                 @foreach($categories as $categoryOption)
-                    <option value="{{ $categoryOption }}" @selected($category === $categoryOption)>{{ $categoryOption }}</option>
+                    <option value="{{ $categoryOption->id }}" @selected($category === $categoryOption->id)>{{ $categoryOption->name }}</option>
                 @endforeach
             </select>
             <label class="bp-search-check"><input type="checkbox" name="only_ready" value="1" @checked($onlyReady)><span>Chỉ hiện còn sẵn sàng</span></label>

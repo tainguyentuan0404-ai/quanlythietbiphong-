@@ -8,8 +8,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
+require_once __DIR__.'/CreatesCategories.php';
+
 class InventoryTest extends TestCase
 {
+    use CreatesCategories;
+
     private User $staff;
     private int $roomId;
     private int $locationA;
@@ -57,7 +61,7 @@ class InventoryTest extends TestCase
         $typeId = DB::table('equipment_types')->insertGetId([
             'code' => $code,
             'name' => 'Micro kiểm kê',
-            'category' => 'Âm thanh',
+            'category_id' => $this->categoryId('Âm thanh'),
             'qr_code' => $code,
         ]);
         DB::table('stock_balances')->insert([
@@ -290,7 +294,7 @@ class InventoryTest extends TestCase
         $microId = DB::table('equipment_types')->insertGetId([
             'code' => $code,
             'name' => 'Micro báo cáo tuần 4',
-            'category' => 'Thiết bị âm thanh',
+            'category_id' => $this->categoryId('Thiết bị âm thanh'),
             'qr_code' => $code,
         ]);
         DB::table('stock_balances')->insert([
