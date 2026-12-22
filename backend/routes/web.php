@@ -113,6 +113,8 @@ Route::middleware(['auth', ActiveAccount::class, RequirePasswordChange::class])-
     Route::get('/equipment/create', [EquipmentController::class, 'create']);
     Route::get('/equipment/qr-print', [EquipmentController::class, 'printQr'])->name('equipment.qr.print');
     Route::post('/equipment', [EquipmentController::class, 'store']);
+    Route::post('/equipment/import', [EquipmentController::class, 'import'])->name('equipment.import');
+    Route::get('/equipment/import/template', [EquipmentController::class, 'importTemplate'])->name('equipment.import.template');
     Route::get('/equipment/{id}', [EquipmentController::class, 'show'])->whereNumber('id');
     Route::get('/equipment/{id}/edit', [EquipmentController::class, 'edit'])->whereNumber('id');
     Route::patch('/equipment/{id}', [EquipmentController::class, 'update'])->whereNumber('id');

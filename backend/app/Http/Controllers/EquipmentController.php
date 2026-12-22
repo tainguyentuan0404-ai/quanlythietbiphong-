@@ -3,7 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Support\BorrowRequestScopes;
-use App\Support\StockLedger;
+use App\Support\EquipmentCreator;
+use App\Support\EquipmentImporter;
 use App\Support\ActivityLog;
 use App\EquipmentStock;
 use App\Support\QrCodeSvg;
@@ -100,23 +101,8 @@ class EquipmentController
                 $this->ensureUniqueName($data['name'], fn ($q) => $q->where('code', '!=', $code));
                 $fields = $this->submittedFields($request);
                 $this->ensureUsableCategory($fields['category_id'] ?? null);
-                $id = DB::table('equipment_types')->insertGetId($fields + ['code' => $code, 'qr_code' => $code]);
-                $balanceId = DB::table('stock_balances')->insertGetId([
-                    'equipment_type_id' => $id, 'location_id' => $location->id,
-                    'physical_condition' => 'good', 'use_state' => 'ready', 'quantity' => $data['quantity'],
-                ]);
-                if ($data['quantity'] > 0) {
-                    StockLedger::record([
-                        'to_balance_id' => $balanceId,
-                        'quantity' => $data['quantity'],
-                        'event_kind' => 'opening',
-                        'actor_id' => $request->user()->id,
-                        'idempotency_key' => 'opening-'.$code,
-                        'happened_at' => now('UTC'),
-                    ]);
-                }
-                $this->log($id, $request->user()->id, 'create', ['location_id' => $location->id, 'quantity' => (int) $data['quantity']]);
-                return $id;
+
+                return EquipmentCreator::create($fields, $code, $location->id, (int) $data['quantity'], $request->user()->id);
             });
         } catch (ValidationException $e) {
             if ($isModal) {
@@ -219,6 +205,53 @@ class EquipmentController
         }
 
         return redirect('/equipment/'.$id)->with('status', 'Đã thêm loại thiết bị.');
+    }
+
+    public function import(Request $request)
+    {
+        abort_unless($request->user()->canManageEquipment(), 403);
+        $validator = Validator::make($request->all(), [
+            'lines' => 'nullable|string|max:200000',
+            'file' => 'nullable|file|max:512|mimes:csv,txt|extensions:csv',
+        ], [], ['lines' => 'danh sách', 'file' => 'tệp CSV']);
+        try {
+            if ($validator->fails()) {
+                throw ValidationException::withMessages(['import' => $validator->errors()->all()]);
+            }
+            $text = $request->hasFile('file')
+                ? (string) file_get_contents($request->file('file')->getRealPath())
+                : (string) $request->input('lines', '');
+            $count = EquipmentImporter::import($text, $request->user()->id);
+        } catch (ValidationException $e) {
+            return redirect('/equipment')
+                ->withErrors($e->errors())
+                ->withInput($request->only('lines'))
+                ->with('_equipment_modal', 'import');
+        }
+
+        return redirect('/equipment')->with('status', $count > 0 ? "Đã nhập {$count} loại thiết bị." : 'Danh sách này đã được nhập trước đó.');
+    }
+
+    public function importTemplate(Request $request)
+    {
+        abort_unless($request->user()->canManageEquipment(), 403);
+        $place = DB::table('locations as l')
+            ->join('rooms as r', 'r.id', '=', 'l.room_id')
+            ->where('l.is_active', true)
+            ->where('r.is_active', true)
+            ->orderBy('l.id')
+            ->first(['r.code as room', 'l.code as location']);
+        $category = DB::table('equipment_categories')->where('is_active', true)->orderBy('name')->value('name');
+
+        return response()->streamDownload(function () use ($place, $category): void {
+            $stream = fopen('php://output', 'w');
+            fwrite($stream, "\xEF\xBB\xBF");
+            fputcsv($stream, EquipmentImporter::COLUMNS, ',', '"', '');
+            if ($place) {
+                fputcsv($stream, ['Thiết bị mẫu', $category, 'Thông số mẫu', $place->room, $place->location, 1], ',', '"', '');
+            }
+            fclose($stream);
+        }, 'mau-nhap-thiet-bi.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     public function show(Request $request, int $id)
@@ -454,7 +487,7 @@ class EquipmentController
 
     private function ensureUniqueName(string $name, callable $except): void
     {
-        if (DB::table('equipment_types')->where('name', $name)->where($except)->lockForUpdate()->exists()) {
+        if (EquipmentCreator::nameTaken($name, $except)) {
             throw ValidationException::withMessages(['name' => 'Đã có loại thiết bị cùng tên.']);
         }
     }

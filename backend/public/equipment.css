@@ -580,7 +580,9 @@ a.summary-item:hover { border-color: var(--brand-line); box-shadow: 0 4px 14px r
 .invitation-dialog { max-width: 560px; }
 .invitation-form h3 { margin: 0; font-size: var(--fs-base); }
 .invitation-form + .invitation-form { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--border); }
+.invitation-form.fields { grid-template-columns: minmax(0, 1fr); }
 .invitation-form textarea { width: 100%; font: inherit; }
+.invitation-form input[type="file"] { width: 100%; min-width: 0; }
 .qr-inline { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }
 .qr-inline p { margin: 0 0 10px; }
 .qr-svg { display: block; flex: none; }
