@@ -28,6 +28,7 @@ class BorrowingMaintenanceTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->travelTo(Carbon::parse('2026-12-22 09:00', 'Asia/Ho_Chi_Minh'));
         self::assertTrue(app()->environment('testing'));
         self::assertSame('lvtn_test', DB::selectOne('SELECT DATABASE() AS db')->db);
         DB::beginTransaction();
@@ -4548,5 +4549,41 @@ class BorrowingMaintenanceTest extends TestCase
             ->post(route('borrowing.approve', $newId))
             ->assertRedirect(route('borrowing.show', $newId))
             ->assertSessionHas('status');
+    }
+
+    public function test_requests_cannot_start_or_end_on_sunday(): void
+    {
+        $items = [['equipment_type_id' => $this->equipmentTypeId, 'source_location_id' => $this->locationId, 'quantity' => 1]];
+        $times = fn (string $pickup, string $start, string $end, string $due) => [
+            'pickup_at' => $pickup, 'session_start_at' => $start, 'session_end_at' => $end, 'due_at' => $due,
+        ];
+        $message = 'Không nhận mượn vào Chủ nhật. Chọn từ Thứ Hai đến Thứ Bảy.';
+        $this->actingAs($this->borrower);
+
+        $sunday = $times('2026-12-27T08:00', '2026-12-27T08:30', '2026-12-27T09:30', '2026-12-27T10:00');
+        $this->post('/borrowing', array_replace($this->borrowingPayload($items), $sunday))
+            ->assertSessionHasErrors(array_fill_keys(array_keys($sunday), $message));
+        $this->post('/borrowing', array_replace($this->borrowingPayload($items), $times('2026-12-26T08:00', '2026-12-26T08:30', '2026-12-26T09:30', '2026-12-27T00:00')))
+            ->assertSessionHasErrors(['due_at' => $message]);
+        self::assertSame(0, DB::table('borrow_requests')->count());
+
+        $this->post('/borrowing', array_replace($this->borrowingPayload($items), $times('2026-12-26T08:00', '2026-12-26T08:30', '2026-12-26T09:30', '2026-12-28T08:00')))
+            ->assertSessionHasNoErrors();
+        $id = (int) DB::table('borrow_requests')->value('id');
+        $this->patch("/borrowing/{$id}", array_replace($this->borrowingPayload($items), $sunday))->assertSessionHasErrors('pickup_at');
+        self::assertSame('2026-12-26 01:00:00', DB::table('borrow_requests')->where('id', $id)->value('pickup_at'));
+    }
+
+    public function test_rejection_reason_is_limited_to_one_thousand_characters(): void
+    {
+        $id = $this->createBorrowRequest($this->borrower->id);
+        $this->actingAs($this->staff)->from("/borrowing/{$id}")
+            ->post("/borrowing/{$id}/reject", ['rejection_reason' => str_repeat('ạ', 1001)])
+            ->assertRedirect("/borrowing/{$id}")
+            ->assertSessionHasErrors(['rejection_reason' => 'Lý do từ chối tối đa 1000 ký tự.']);
+        self::assertSame('submitted', DB::table('borrow_requests')->where('id', $id)->value('status'));
+        $this->get("/borrowing/{$id}")->assertOk()->assertSee('maxlength="1000"', false);
+        $this->post("/borrowing/{$id}/reject", ['rejection_reason' => str_repeat('ạ', 1000)])->assertSessionHasNoErrors();
+        self::assertSame('rejected', DB::table('borrow_requests')->where('id', $id)->value('status'));
     }
 }

@@ -682,10 +682,11 @@ class BorrowingController
         $user = $request->user();
         abort_unless($user->canManageEquipment(), 403);
         $data = $request->validate([
-            'rejection_reason' => ['required', 'string'],
+            'rejection_reason' => ['required', 'string', 'max:1000'],
         ], [
             'rejection_reason.required' => 'Vui lòng nhập lý do từ chối phiếu.',
             'rejection_reason.string' => 'Lý do từ chối không hợp lệ.',
+            'rejection_reason.max' => 'Lý do từ chối tối đa 1000 ký tự.',
         ]);
         $reason = trim($data['rejection_reason']);
         if ($reason === '') {
@@ -1894,14 +1895,19 @@ class BorrowingController
         }
 
         $minPickupAt = now('Asia/Ho_Chi_Minh')->subMinutes(15)->format('Y-m-d\TH:i');
+        $notSunday = function (string $attribute, mixed $value, \Closure $fail): void {
+            if (Carbon::createFromFormat('Y-m-d\TH:i', $value, 'Asia/Ho_Chi_Minh')->isSunday()) {
+                $fail('Không nhận mượn vào Chủ nhật. Chọn từ Thứ Hai đến Thứ Bảy.');
+            }
+        };
         $rules = [
-            'pickup_at' => ['bail', 'required', 'date_format:Y-m-d\TH:i', 'after_or_equal:'.$minPickupAt],
-            'due_at' => ['required', 'date_format:Y-m-d\TH:i', 'after:pickup_at'],
+            'pickup_at' => ['bail', 'required', 'date_format:Y-m-d\TH:i', 'after_or_equal:'.$minPickupAt, $notSunday],
+            'due_at' => ['bail', 'required', 'date_format:Y-m-d\TH:i', 'after:pickup_at', $notSunday],
             'purpose' => ['required', 'in:teaching,practice'],
             'purpose_confirmed' => ['accepted'],
             'usage_room_id' => ['required', 'integer', 'min:1'],
-            'session_start_at' => ['bail', 'required', 'date_format:Y-m-d\TH:i', 'after_or_equal:pickup_at'],
-            'session_end_at' => ['bail', 'required', 'date_format:Y-m-d\TH:i', 'after:session_start_at', 'before_or_equal:due_at'],
+            'session_start_at' => ['bail', 'required', 'date_format:Y-m-d\TH:i', 'after_or_equal:pickup_at', $notSunday],
+            'session_end_at' => ['bail', 'required', 'date_format:Y-m-d\TH:i', 'after:session_start_at', 'before_or_equal:due_at', $notSunday],
             'items' => ['required', 'array', 'min:1'],
             'items.*' => ['required', 'array:equipment_type_id,source_location_id,quantity'],
             'items.*.equipment_type_id' => ['required', 'integer', 'min:1'],

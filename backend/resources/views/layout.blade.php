@@ -67,7 +67,7 @@
                 </p>
             @endif
             @if($errors->any() && !$suppressTopErrors)
-                <div role="alert" class="errors"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
+                <div role="alert" class="errors"><ul>@foreach(array_unique($errors->all()) as $error)<li>{{ $error }}</li>@endforeach</ul></div>
             @endif
         @endif
         @yield('content')
