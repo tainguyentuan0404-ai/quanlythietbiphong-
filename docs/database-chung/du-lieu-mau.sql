@@ -13,11 +13,15 @@ SET @a = LAST_INSERT_ID();
 INSERT INTO locations (room_id, code, name) VALUES (@room, 'TU-B', 'Tủ B');
 SET @b = LAST_INSERT_ID();
 
-INSERT INTO equipment_types (code, name, category, qr_code)
-VALUES ('TB-L001', 'Micro không dây cầm tay', 'Thiết bị âm thanh', 'TB-L001');
+INSERT INTO equipment_categories (name) VALUES ('Thiết bị âm thanh');
+SET @audio = LAST_INSERT_ID();
+INSERT INTO equipment_categories (name) VALUES ('Phụ kiện kết nối');
+SET @cable = LAST_INSERT_ID();
+INSERT INTO equipment_types (code, name, category_id, qr_code)
+VALUES ('TB-L001', 'Micro không dây cầm tay', @audio, 'TB-L001');
 SET @mic = LAST_INSERT_ID();
-INSERT INTO equipment_types (code, name, category, qr_code)
-VALUES ('TB-L002', 'Đầu chuyển USB-C sang USB-A', 'Phụ kiện kết nối', 'TB-L002');
+INSERT INTO equipment_types (code, name, category_id, qr_code)
+VALUES ('TB-L002', 'Đầu chuyển USB-C sang USB-A', @cable, 'TB-L002');
 SET @adapter = LAST_INSERT_ID();
 
 INSERT INTO stock_balances (equipment_type_id, location_id, physical_condition, use_state, quantity)
