@@ -19,14 +19,14 @@ class EquipmentController
 {
     private const FIELDS = [
         'name' => 'required|string|max:255',
-        'category' => 'nullable|string|max:120',
+        'category_id' => 'nullable|integer|min:1',
         'specification' => 'nullable|string|max:5000',
     ];
 
     public function index(Request $request)
     {
         abort_unless($request->user()->canManageEquipment(), 403);
-        $filter = $request->validate(['q' => 'nullable|string|max:255', 'room' => 'nullable|integer|min:1']);
+        $filter = $request->validate(['q' => 'nullable|string|max:255', 'room' => 'nullable|integer|min:1', 'category' => 'nullable|integer|min:1']);
         $rows = EquipmentStock::byLocation();
         if (isset($filter['q'])) {
             $rows->where(function ($query) use ($filter) {
@@ -36,6 +36,9 @@ class EquipmentController
         }
         if (isset($filter['room'])) {
             $rows->where('r.id', $filter['room']);
+        }
+        if (isset($filter['category'])) {
+            $rows->where('e.category_id', $filter['category']);
         }
         $items = $rows->get();
         $summary = [
@@ -54,6 +57,8 @@ class EquipmentController
             'rows' => $pageRows,
             'summary' => $summary,
             'rooms' => DB::table('rooms')->orderBy('name')->get(),
+            'filterCategories' => DB::table('equipment_categories')->orderBy('name')->get(['id', 'name']),
+            'categories' => $this->categoryOptions(),
             'locations' => $this->activeLocations(),
             'createToken' => (string) Str::ulid(),
         ]);
@@ -62,7 +67,7 @@ class EquipmentController
     public function create(Request $request)
     {
         abort_unless($request->user()->canManageEquipment(), 403);
-        return view('equipment.form', ['equipment' => null, 'token' => (string) Str::ulid(), 'locations' => $this->activeLocations()]);
+        return view('equipment.form', ['equipment' => null, 'token' => (string) Str::ulid(), 'locations' => $this->activeLocations(), 'categories' => $this->categoryOptions()]);
     }
 
     public function store(Request $request)
@@ -93,7 +98,9 @@ class EquipmentController
                     throw ValidationException::withMessages(['location_id' => 'Vị trí đã ngừng sử dụng hoặc không tồn tại.']);
                 }
                 $this->ensureUniqueName($data['name'], fn ($q) => $q->where('code', '!=', $code));
-                $id = DB::table('equipment_types')->insertGetId($request->only(array_keys(self::FIELDS)) + ['code' => $code, 'qr_code' => $code]);
+                $fields = $this->submittedFields($request);
+                $this->ensureUsableCategory($fields['category_id'] ?? null);
+                $id = DB::table('equipment_types')->insertGetId($fields + ['code' => $code, 'qr_code' => $code]);
                 $balanceId = DB::table('stock_balances')->insertGetId([
                     'equipment_type_id' => $id, 'location_id' => $location->id,
                     'physical_condition' => 'good', 'use_state' => 'ready', 'quantity' => $data['quantity'],
@@ -124,7 +131,7 @@ class EquipmentController
             if (!$existing) {
                 throw $e;
             }
-            $submitted = $request->only(array_keys(self::FIELDS));
+            $submitted = $this->submittedFields($request);
             $initialLocationId = null;
             $initialQuantity = null;
             $createLog = DB::table('activity_logs')
@@ -160,7 +167,7 @@ class EquipmentController
                 }
             }
             $samePayload = $existing->name === ($submitted['name'] ?? null)
-                && $existing->category === ($submitted['category'] ?? null)
+                && $existing->category_id === ($submitted['category_id'] ?? null)
                 && $existing->specification === ($submitted['specification'] ?? null)
                 && $initialLocationId !== null
                 && $initialQuantity !== null
@@ -180,7 +187,8 @@ class EquipmentController
             $returnUrl = $this->modalReturnUrl($request);
             $returnQuery = trim((string) $request->input('return_q', ''));
             $returnRoom = trim((string) $request->input('return_room', ''));
-            $matchesFilter = true;
+            $returnCategory = trim((string) $request->input('return_category', ''));
+            $matchesFilter = $returnCategory === '' || $returnCategory === (string) ($data['category_id'] ?? '');
             if ($returnRoom !== '' && is_numeric($returnRoom)) {
                 $locationRoomId = (int) DB::table('locations')->where('id', (int) $data['location_id'])->value('room_id');
                 if ($locationRoomId !== (int) $returnRoom) {
@@ -216,7 +224,10 @@ class EquipmentController
     public function show(Request $request, int $id)
     {
         abort_unless($request->user()->canManageEquipment(), 403);
-        $equipment = DB::table('equipment_types')->find($id);
+        $equipment = DB::table('equipment_types as e')
+            ->leftJoin('equipment_categories as c', 'c.id', '=', 'e.category_id')
+            ->where('e.id', $id)
+            ->first(['e.*', 'c.name as category']);
         abort_unless($equipment, 404);
         $balanceIds = DB::table('stock_balances')->where('equipment_type_id', $id)->select('id');
         $openings = DB::table('stock_movements')
@@ -288,6 +299,7 @@ class EquipmentController
             'retireToken' => (string) Str::ulid(),
             'receiptToken' => (string) Str::ulid(),
             'transferToken' => (string) Str::ulid(),
+            'categories' => $this->categoryOptions($equipment->category_id),
             'editToken' => $this->revision($equipment),
             'qrSvg' => QrCodeSvg::render((string) $equipment->qr_code, 136),
         ]);
@@ -325,6 +337,7 @@ class EquipmentController
             'equipment_type_id' => 'nullable|integer|min:1',
             'q' => 'nullable|string|max:255',
             'room' => 'nullable|integer|min:1',
+            'category' => 'nullable|integer|min:1',
             'copies' => 'nullable|integer|min:1|max:24',
         ], [
             'copies.max' => 'Mỗi loại in tối đa 24 tem.',
@@ -341,6 +354,9 @@ class EquipmentController
                     $query->whereLike('e.name', '%'.$filter['q'].'%')->orWhereLike('e.code', '%'.$filter['q'].'%')
                         ->orWhere('e.qr_code', $filter['q']);
                 });
+            }
+            if (isset($filter['category'])) {
+                $types->where('e.category_id', $filter['category']);
             }
             if (isset($filter['room'])) {
                 $types->whereExists(function ($query) use ($filter) {
@@ -379,7 +395,7 @@ class EquipmentController
             'labels' => $labels,
             'typeCount' => $types->count(),
             'copies' => $copies,
-            'filter' => array_filter(['equipment_type_id' => $filter['equipment_type_id'] ?? null, 'q' => $filter['q'] ?? null, 'room' => $filter['room'] ?? null]),
+            'filter' => array_filter(['equipment_type_id' => $filter['equipment_type_id'] ?? null, 'q' => $filter['q'] ?? null, 'room' => $filter['room'] ?? null, 'category' => $filter['category'] ?? null]),
         ]);
     }
 
@@ -388,7 +404,7 @@ class EquipmentController
         abort_unless($request->user()->canManageEquipment(), 403);
         $equipment = DB::table('equipment_types')->find($id);
         abort_unless($equipment, 404);
-        return view('equipment.form', ['equipment' => $equipment, 'token' => $this->revision($equipment)]);
+        return view('equipment.form', ['equipment' => $equipment, 'token' => $this->revision($equipment), 'categories' => $this->categoryOptions($equipment->category_id)]);
     }
 
     public function update(Request $request, int $id)
@@ -414,7 +430,10 @@ class EquipmentController
                     throw ValidationException::withMessages(['token' => 'Thông tin đã thay đổi. Mở lại biểu mẫu để xem bản mới nhất.']);
                 }
                 $this->ensureUniqueName($data['name'], fn ($q) => $q->where('id', '!=', $id));
-                $changes = $request->only(array_keys(self::FIELDS));
+                $changes = $this->submittedFields($request);
+                if (($changes['category_id'] ?? null) !== $equipment->category_id) {
+                    $this->ensureUsableCategory($changes['category_id'] ?? null);
+                }
                 $old = array_intersect_key((array) $equipment, $changes);
                 if ($changes != $old) {
                     DB::table('equipment_types')->where('id', $id)->update($changes);
@@ -440,14 +459,39 @@ class EquipmentController
         }
     }
 
+    private function submittedFields(Request $request): array
+    {
+        $fields = $request->only(array_keys(self::FIELDS));
+        if (isset($fields['category_id'])) {
+            $fields['category_id'] = (int) $fields['category_id'];
+        }
+
+        return $fields;
+    }
+
+    private function ensureUsableCategory(?int $categoryId): void
+    {
+        if ($categoryId !== null && !DB::table('equipment_categories')->where('id', $categoryId)->where('is_active', true)->sharedLock()->exists()) {
+            throw ValidationException::withMessages(['category_id' => 'Nhóm thiết bị đã ngừng sử dụng hoặc không tồn tại.']);
+        }
+    }
+
+    private function categoryOptions(?int $currentId = null)
+    {
+        return DB::table('equipment_categories')
+            ->where(fn ($query) => $query->where('is_active', true)->orWhere('id', $currentId))
+            ->orderBy('name')
+            ->get(['id', 'name']);
+    }
+
     private function fieldMessages(): array
     {
         return [
             'name.required' => 'Nhập tên loại thiết bị.',
             'name.string' => 'Tên loại thiết bị không hợp lệ.',
             'name.max' => 'Tên loại thiết bị tối đa 255 ký tự.',
-            'category.string' => 'Nhóm thiết bị không hợp lệ.',
-            'category.max' => 'Nhóm thiết bị tối đa 120 ký tự.',
+            'category_id.integer' => 'Nhóm thiết bị không hợp lệ.',
+            'category_id.min' => 'Nhóm thiết bị không hợp lệ.',
             'specification.string' => 'Thông số không hợp lệ.',
             'specification.max' => 'Thông số tối đa 5000 ký tự.',
             'location_id.required' => 'Chọn vị trí lưu giữ.',
@@ -466,7 +510,7 @@ class EquipmentController
 
     private function revision(object $equipment): string
     {
-        return hash('sha256', json_encode([$equipment->name, $equipment->category, $equipment->specification], JSON_THROW_ON_ERROR));
+        return hash('sha256', json_encode([$equipment->name, $equipment->category_id, $equipment->specification], JSON_THROW_ON_ERROR));
     }
 
     private function log(int $id, int $actorId, string $action, array $details): void
@@ -497,6 +541,7 @@ class EquipmentController
         $params = array_filter([
             'q' => $request->input('return_q'),
             'room' => $request->input('return_room'),
+            'category' => $request->input('return_category'),
         ], fn ($value) => is_string($value) && trim($value) !== '');
 
         return $params === [] ? '/equipment' : '/equipment?'.http_build_query($params);

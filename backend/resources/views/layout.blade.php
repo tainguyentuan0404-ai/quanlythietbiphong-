@@ -25,6 +25,7 @@
             <p class="nav-group-label">Thiết bị &amp; Kiểm kê</p>
             <a class="{{ request()->is('equipment*') ? 'active' : '' }}" href="/equipment">@include('partials.icon', ['name' => 'pc-display-horizontal'])<span>Thiết bị</span></a>
             <a class="{{ request()->is('rooms*') ? 'active' : '' }}" href="{{ route('rooms.index') }}">@include('partials.icon', ['name' => 'boxes'])<span>Phòng và tủ</span></a>
+            <a class="{{ request()->is('categories*') ? 'active' : '' }}" href="{{ route('categories.index') }}">@include('partials.icon', ['name' => 'files'])<span>Nhóm thiết bị</span></a>
             <a class="{{ request()->is('inventory*') ? 'active' : '' }}" href="/inventory-sessions">@include('partials.icon', ['name' => 'clipboard-check'])<span>Kiểm kê</span></a>
             @if(auth()->user()->canAccessBorrowing() || auth()->user()->canManageEquipment())
             <p class="nav-group-label">Mượn trả &amp; Bảo trì</p>

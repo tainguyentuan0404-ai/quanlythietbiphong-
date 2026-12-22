@@ -9,7 +9,7 @@
     <h1>Thiết bị phòng thực hành</h1>
     @if($canManage)
         <div class="heading-actions">
-            <a class="button" href="{{ route('equipment.qr.print', array_filter(['q' => request('q'), 'room' => request('room')])) }}">@include('partials.icon', ['name' => 'printer'])<span>In tem QR</span></a>
+            <a class="button" href="{{ route('equipment.qr.print', array_filter(['q' => request('q'), 'room' => request('room'), 'category' => request('category')])) }}">@include('partials.icon', ['name' => 'printer'])<span>In tem QR</span></a>
             <a class="button primary" href="/equipment/create" data-open-equipment-modal="equipment-create-dialog">Thêm loại thiết bị</a>
         </div>
     @endif
@@ -29,6 +29,10 @@
         <label>Phòng<select name="room">
             <option value="">Tất cả phòng</option>
             @foreach($rooms as $room)<option value="{{ $room->id }}" @selected(request('room') == $room->id)>{{ $room->name }}</option>@endforeach
+        </select></label>
+        <label>Nhóm<select name="category">
+            <option value="">Tất cả nhóm</option>
+            @foreach($filterCategories as $category)<option value="{{ $category->id }}" @selected(request('category') == $category->id)>{{ $category->name }}</option>@endforeach
         </select></label>
         <div class="filter-actions">
             <button class="primary" type="submit">Lọc</button>
@@ -57,6 +61,7 @@
                 <input type="hidden" name="create_mode" value="modal">
                 <input type="hidden" name="return_q" value="{{ request('q') }}">
                 <input type="hidden" name="return_room" value="{{ request('room') }}">
+                <input type="hidden" name="return_category" value="{{ request('category') }}">
                 @include('equipment._fields', [
                     'equipment' => null,
                     'token' => $createToken,

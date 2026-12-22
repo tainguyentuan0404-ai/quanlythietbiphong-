@@ -11,8 +11,13 @@
 </div>
 <div class="equipment-field-group">
     <label for="{{ $prefix }}category">Nhóm</label>
-    <input id="{{ $prefix }}category" name="category" maxlength="120" value="{{ old('category', $equipment->category ?? '') }}" @if($errors->has('category')) aria-invalid="true" aria-describedby="{{ $prefix }}category-error" @endif>
-    @error('category')<p id="{{ $prefix }}category-error" class="field-error" role="alert">{{ $message }}</p>@enderror
+    <select id="{{ $prefix }}category" name="category_id" @if($errors->has('category_id')) aria-invalid="true" aria-describedby="{{ $prefix }}category-error" @endif>
+        <option value="">Chưa phân nhóm</option>
+        @foreach($categories as $category)
+            <option value="{{ $category->id }}" @selected((string) old('category_id', $equipment->category_id ?? '') === (string) $category->id)>{{ $category->name }}</option>
+        @endforeach
+    </select>
+    @error('category_id')<p id="{{ $prefix }}category-error" class="field-error" role="alert">{{ $message }}</p>@enderror
 </div>
 <div class="equipment-field-group">
     <label for="{{ $prefix }}specification">Thông số</label>

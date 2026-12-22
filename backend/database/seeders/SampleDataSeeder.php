@@ -39,11 +39,14 @@ class SampleDataSeeder extends Seeder
             $locationAId = DB::table('locations')->where('room_id', $roomId)->where('code', 'TU-A')->value('id');
             $locationBId = DB::table('locations')->where('room_id', $roomId)->where('code', 'TU-B')->value('id');
 
+            DB::table('equipment_categories')->insertOrIgnore([['name' => 'Thiết bị âm thanh'], ['name' => 'Phụ kiện kết nối']]);
+            $categoryIds = DB::table('equipment_categories')->pluck('id', 'name');
+
             DB::table('equipment_types')->insertOrIgnore([
                 [
                     'code' => 'TB-L001',
                     'name' => 'Micro không dây cầm tay',
-                    'category' => 'Thiết bị âm thanh',
+                    'category_id' => $categoryIds['Thiết bị âm thanh'],
                     'specification' => null,
                     'qr_code' => 'TB-L001',
                     'is_active' => true,
@@ -51,7 +54,7 @@ class SampleDataSeeder extends Seeder
                 [
                     'code' => 'TB-L002',
                     'name' => 'Đầu chuyển USB-C sang USB-A',
-                    'category' => 'Phụ kiện kết nối',
+                    'category_id' => $categoryIds['Phụ kiện kết nối'],
                     'specification' => null,
                     'qr_code' => 'TB-L002',
                     'is_active' => true,

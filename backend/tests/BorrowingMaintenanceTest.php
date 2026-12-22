@@ -11,8 +11,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
+require_once __DIR__.'/CreatesCategories.php';
+
 class BorrowingMaintenanceTest extends TestCase
 {
+    use CreatesCategories;
+
     private User $staff;
     private User $borrower;
     private int $equipmentTypeId;
@@ -3373,18 +3377,18 @@ class BorrowingMaintenanceTest extends TestCase
 
     public function test_borrower_portal_filters_category_and_ready_stock_and_shows_due_alerts(): void
     {
-        DB::table('equipment_types')->where('id', $this->equipmentTypeId)->update(['category' => 'Máy đo']);
+        DB::table('equipment_types')->where('id', $this->equipmentTypeId)->update(['category_id' => $this->categoryId('Máy đo')]);
         $emptyTypeId = DB::table('equipment_types')->insertGetId([
             'code' => 'TB-'.strtoupper((string) Str::ulid()),
             'name' => 'Cảm biến hết hàng',
-            'category' => 'Cảm biến',
+            'category_id' => $this->categoryId('Cảm biến'),
             'qr_code' => (string) Str::ulid(),
         ]);
 
         $this->actingAs($this->borrower)
-            ->get(route('borrower.home', ['category' => 'Máy đo']))
+            ->get(route('borrower.home', ['category' => $this->categoryId('Máy đo')]))
             ->assertOk()
-            ->assertSee('<option value="Cảm biến"', false)
+            ->assertSee('>Cảm biến</option>', false)
             ->assertViewHas('equipmentTypes', fn ($types) => $types->pluck('id')->all() === [$this->equipmentTypeId]);
         $this->get(route('borrower.home', ['only_ready' => '1']))
             ->assertOk()
@@ -3415,7 +3419,7 @@ class BorrowingMaintenanceTest extends TestCase
 
     public function test_borrower_equipment_detail_shows_specification_and_ready_stock_by_location(): void
     {
-        DB::table('equipment_types')->where('id', $this->equipmentTypeId)->update(['category' => 'Máy đo', 'specification' => "Dải đo 0–20 V\nSai số 1%"]);
+        DB::table('equipment_types')->where('id', $this->equipmentTypeId)->update(['category_id' => $this->categoryId('Máy đo'), 'specification' => "Dải đo 0–20 V\nSai số 1%"]);
         DB::table('stock_balances')->where('id', $this->balanceId)->update(['quantity' => 4]);
         $closedLocationId = DB::table('locations')->insertGetId(['room_id' => $this->roomId, 'code' => 'B', 'name' => 'Tủ đã khóa', 'is_active' => false]);
         DB::table('stock_balances')->insert(['equipment_type_id' => $this->equipmentTypeId, 'location_id' => $closedLocationId, 'physical_condition' => 'good', 'use_state' => 'ready', 'quantity' => 9]);
