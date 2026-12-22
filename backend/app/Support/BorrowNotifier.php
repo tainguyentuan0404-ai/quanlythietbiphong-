@@ -48,10 +48,6 @@ final class BorrowNotifier
 
     public static function remind(Carbon $now): int
     {
-        if (!config('notice.enabled')) {
-            return 0;
-        }
-
         $open = fn () => DB::table('borrow_requests as br')
             ->join('handovers as h', 'h.request_id', '=', 'br.id')
             ->leftJoin('return_records as rr', 'rr.handover_id', '=', 'h.id')
@@ -64,6 +60,15 @@ final class BorrowNotifier
                 ->where('br.due_at', '<=', $now->copy()->addHours((int) config('notice.due_soon_hours'))),
             'overdue' => $open()->where('br.due_at', '<=', $now),
         ];
+
+        foreach ($groups as $kind => $query) {
+            foreach ($query->clone()->get(['br.id', 'br.borrower_id', 'br.pickup_at', 'br.due_at']) as $borrowRequest) {
+                WebNotifier::borrowRequest($borrowRequest, $kind);
+            }
+        }
+        if (!config('notice.enabled')) {
+            return 0;
+        }
 
         $sent = 0;
         foreach ($groups as $kind => $query) {

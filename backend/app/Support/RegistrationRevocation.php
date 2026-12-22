@@ -10,7 +10,7 @@ class RegistrationRevocation
     {
         $references = DB::select(
             "SELECT TABLE_NAME AS t, COLUMN_NAME AS c FROM information_schema.KEY_COLUMN_USAGE
-             WHERE REFERENCED_TABLE_SCHEMA = DATABASE() AND REFERENCED_TABLE_NAME = 'users' AND TABLE_NAME <> 'registration_invitations'"
+             WHERE REFERENCED_TABLE_SCHEMA = DATABASE() AND REFERENCED_TABLE_NAME = 'users' AND TABLE_NAME NOT IN ('registration_invitations', 'notifications')"
         );
         $hasHistory = false;
         foreach ($references as $reference) {
