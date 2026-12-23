@@ -65,14 +65,14 @@
                         <td>{{ $session->room }}<small>{{ $session->location }}</small></td>
                         <td>{{ $session->creator ?? 'Hệ thống' }}</td>
                         <td>{{ \App\Support\LocalTime::format($session->started_at) }}</td>
-                        <td>
+                        <td class="col-nowrap">
                             <span class="tag {{ $session->status === 'closed' ? 'tag-closed' : 'tag-draft' }}">
                                 {{ $session->status === 'closed' ? 'Đã hoàn tất' : 'Đang kiểm kê' }}
                             </span>
                         </td>
                         <td class="num">{{ (int) $session->counted_items }} / {{ (int) $session->total_items }}</td>
                         <td class="num">{{ (int) $session->discrepancy_items }}</td>
-                        <td><a href="/inventory-sessions/{{ $session->id }}">{{ $session->status === 'closed' ? 'Xem lại' : 'Nhập số đếm' }}</a></td>
+                        <td class="col-nowrap"><a href="/inventory-sessions/{{ $session->id }}">{{ $session->status === 'closed' ? 'Xem lại' : 'Nhập số đếm' }}</a></td>
                     </tr>
                 @empty
                     <tr><td colspan="8">Chưa có đợt kiểm kê nào.</td></tr>

@@ -306,6 +306,27 @@ class ScheduleTest extends TestCase
         self::assertStringContainsString('--days: 6;', $html);
     }
 
+    public function test_only_overlapping_sessions_share_the_day_width(): void
+    {
+        $room = $this->room('Phòng lịch trùng giờ');
+        $borrower = $this->user('borrower', 'Người Mượn Trùng Giờ', 'DHSV95000009');
+        $first = $this->request($borrower, $room, '2027-02-04 07:00', '2027-02-04 09:00');
+        $second = $this->request($borrower, $room, '2027-02-04 08:00', '2027-02-04 10:00');
+        $touching = $this->request($borrower, $room, '2027-02-04 10:00', '2027-02-04 11:00');
+        $afternoon = $this->request($borrower, $room, '2027-02-04 13:00', '2027-02-04 15:00');
+
+        $response = $this->actingAs($this->staff)->get(route('schedule.index', ['from' => '2027-02-01', 'to' => '2027-02-06', 'room_id' => $room]))->assertOk();
+        $day = $response->viewData('weeks')[0]['days'][3];
+        $layout = [];
+        foreach ($day['segments'] as $segment) {
+            $layout[$segment['session']->id] = [$segment['lane'], $segment['lanes']];
+        }
+
+        self::assertSame([$first => [0, 2], $second => [1, 2], $touching => [0, 1], $afternoon => [0, 1]], $layout);
+        self::assertSame(2, $day['lanes']);
+        $response->assertSee('--cols: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr)', false);
+    }
+
     public function test_sunday_opens_the_coming_week(): void
     {
         $this->travelTo(Carbon::create(2026, 12, 13, 19, 0, 0, self::TZ));
