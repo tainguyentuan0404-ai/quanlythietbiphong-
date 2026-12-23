@@ -126,7 +126,7 @@
             <tbody>
                 @foreach($items as $item)
                     <tr id="item-row-{{ $item->id }}" class="{{ $highlight === (int) $item->equipment_type_id ? 'row-highlight' : '' }}">
-                        <td class="code">{{ $item->code }}</td>
+                        <td class="code col-nowrap">{{ $item->code }}</td>
                         <td>
                             <a href="/equipment/{{ $item->equipment_type_id }}">{{ $item->name }}</a>
                             @if($item->counted_at)
@@ -148,7 +148,7 @@
                                 {{ $item->counted_quantity === null ? 'Chưa đếm' : $item->counted_quantity }}
                             @endif
                         </td>
-                        <td class="num">
+                        <td class="num col-nowrap">
                             @if($item->difference === null)
                                 —
                             @elseif($item->difference > 0)
@@ -159,7 +159,7 @@
                                 0
                             @endif
                         </td>
-                        <td>
+                        <td class="col-nowrap">
                             <span class="tag {{ $item->resolution_status === 'discrepancy' ? 'tag-warn' : ($item->resolution_status === 'matched' ? 'tag-ok' : 'tag-draft') }}">
                                 {{ $resolutionLabels[$item->resolution_status] ?? $item->resolution_status }}
                             </span>

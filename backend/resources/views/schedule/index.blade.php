@@ -33,10 +33,13 @@
     <p class="schedule-empty" role="status">Chưa có lịch mượn thiết bị trong khoảng này.</p>
 @endif
     @foreach($weeks as $week)
-        @php $hours = $week['end_hour'] - $week['start_hour']; @endphp
+        @php
+            $hours = $week['end_hour'] - $week['start_hour'];
+            $cols = implode(' ', array_map(fn ($day) => 'minmax(0, '.$day['lanes'].'fr)', $week['days']));
+        @endphp
         <section class="panel schedule-week" aria-label="{{ $week['label'] }}">
             <h2>{{ $week['label'] }}</h2>
-            <div class="schedule-grid" style="--days: {{ count($week['days']) }}; --hours: {{ $hours }}">
+            <div class="schedule-grid" style="--days: {{ count($week['days']) }}; --hours: {{ $hours }}; --cols: {{ $cols }}">
                 <div class="schedule-corner"></div>
                 @foreach($week['days'] as $day)
                     <div class="schedule-day-head {{ $day['date']->isToday() ? 'is-today' : '' }}">{{ $dayName($day['date']) }}<small>{{ $day['date']->format('d/m') }}</small></div>
@@ -51,7 +54,7 @@
                         @foreach($day['segments'] as $segment)
                             @php $session = $segment['session']; @endphp
                             <a class="schedule-event is-{{ $session->purpose }}" href="{{ route('borrowing.show', $session->id) }}"
-                               style="--top: {{ $segment['start_minute'] - $week['start_hour'] * 60 }}; --len: {{ $segment['end_minute'] - $segment['start_minute'] }}; --lane: {{ $segment['lane'] }}; --lanes: {{ $day['lanes'] }}">
+                               style="--top: {{ $segment['start_minute'] - $week['start_hour'] * 60 }}; --len: {{ $segment['end_minute'] - $segment['start_minute'] }}; --lane: {{ $segment['lane'] }}; --lanes: {{ $segment['lanes'] }}">
                                 <span class="schedule-event-head"><strong>{{ $session->room_name }}</strong><span class="schedule-event-time">{{ $session->start->format('H:i') }}–{{ $session->end->format('H:i') }}</span></span>
                                 <span class="schedule-chip is-{{ $session->purpose }}">{{ $purposeLabels[$session->purpose] ?? $session->purpose }}</span>
                                 <span>{{ $session->borrower_name }}</span>

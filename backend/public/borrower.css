@@ -1080,6 +1080,8 @@ body.borrower-portal {
     color: var(--danger-text);
 }
 .bp-limit-alert {
+    grid-template-columns: 30px minmax(0, 1fr) auto;
+    align-items: center;
     margin-bottom: 18px;
 }
 .bp-due-alert p {
@@ -1100,6 +1102,23 @@ body.borrower-portal {
 .bp-due-alert .bp-return-btn {
     grid-column: 1 / -1;
     width: 100%;
+}
+.bp-limit-alert .bp-return-btn {
+    grid-column: auto;
+    width: auto;
+}
+@media (max-width: 640px) {
+    .bp-limit-alert {
+        grid-template-columns: 30px minmax(0, 1fr);
+        align-items: start;
+    }
+    .bp-limit-alert .bp-return-btn {
+        grid-column: 1 / -1;
+        width: 100%;
+    }
+}
+.bp-profile-activity .summary-item span {
+    white-space: normal;
 }
 .bp-equip-dialog {
     max-width: min(620px, calc(100vw - 24px));

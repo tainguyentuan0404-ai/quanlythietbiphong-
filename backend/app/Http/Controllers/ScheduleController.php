@@ -121,16 +121,28 @@ class ScheduleController
                 ];
             }
             $laneEnds = [];
+            $clusterLanes = [];
+            $cluster = -1;
             foreach ($segments as &$segment) {
+                if ($laneEnds === [] || $segment['start_minute'] >= max($laneEnds)) {
+                    $laneEnds = [];
+                    $cluster++;
+                }
                 $lane = 0;
                 while (isset($laneEnds[$lane]) && $laneEnds[$lane] > $segment['start_minute']) {
                     $lane++;
                 }
                 $laneEnds[$lane] = $segment['end_minute'];
                 $segment['lane'] = $lane;
+                $segment['cluster'] = $cluster;
+                $clusterLanes[$cluster] = count($laneEnds);
             }
             unset($segment);
-            $weeks[$weekKey]['days'][] = ['date' => $day->copy(), 'segments' => $segments, 'lanes' => max(1, count($laneEnds))];
+            foreach ($segments as &$segment) {
+                $segment['lanes'] = $clusterLanes[$segment['cluster']];
+            }
+            unset($segment);
+            $weeks[$weekKey]['days'][] = ['date' => $day->copy(), 'segments' => $segments, 'lanes' => max([1, ...$clusterLanes])];
         }
 
         foreach ($weeks as &$week) {
