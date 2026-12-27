@@ -10,7 +10,7 @@ use App\Support\ActivityLog;
 use App\Support\BorrowActivityFormatter;
 use App\Support\WebNotifier;
 use App\Support\BorrowRequestStatus;
-use App\Support\BorrowNotifier;
+use App\Support\MailQueue;
 use App\Support\ReportableHandoverItems;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
@@ -672,7 +672,7 @@ class BorrowingController
             WebNotifier::borrowRequest($borrowRequest, 'approved');
         });
 
-        defer(fn () => BorrowNotifier::sendSafely($id, 'approved'));
+        MailQueue::push('borrow', [$id, 'approved']);
 
         return redirect()->route('borrowing.show', $id)->with('status', 'Đã duyệt phiếu mượn thiết bị.');
     }
@@ -731,7 +731,7 @@ class BorrowingController
             WebNotifier::borrowRequest($borrowRequest, 'rejected', $reason);
         });
 
-        defer(fn () => BorrowNotifier::sendSafely($id, 'rejected'));
+        MailQueue::push('borrow', [$id, 'rejected']);
 
         return redirect()->route('borrowing.show', $id)->with('status', 'Đã từ chối phiếu mượn.');
     }

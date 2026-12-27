@@ -3,6 +3,7 @@
 namespace App\Support\Otp;
 
 use App\Mail\OtpCodeMail;
+use App\Support\MailQueue;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -11,21 +12,9 @@ use Throwable;
 
 class OtpMailer
 {
-    private static array $dispatchedTokens = [];
-
     public static function dispatchAfterResponse(string $email, string $code, string $purpose): void
     {
-        $token = bin2hex(random_bytes(8));
-        dispatch(static function () use ($token, $email, $code, $purpose): void {
-            if (isset(self::$dispatchedTokens[$token])) {
-                return;
-            }
-            if (count(self::$dispatchedTokens) >= 100) {
-                array_shift(self::$dispatchedTokens);
-            }
-            self::$dispatchedTokens[$token] = true;
-            self::send($email, $code, $purpose);
-        })->afterResponse();
+        MailQueue::push('otp', [$email, $code, $purpose], (int) config('otp.ttl_minutes'));
     }
 
     public static function send(string $email, string $code, string $purpose): void

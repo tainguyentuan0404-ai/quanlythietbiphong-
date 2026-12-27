@@ -119,7 +119,7 @@ final class BorrowLimit
 
             return (int) $appeal->borrower_id;
         });
-        self::mail($borrowerId, $approved ? 'appeal_approved' : 'appeal_rejected', $note);
+        MailQueue::push('limit', [$borrowerId, $approved ? 'appeal_approved' : 'appeal_rejected', $note]);
     }
 
     public static function reopen(int $borrowerId, int $staffId): void
@@ -153,7 +153,7 @@ final class BorrowLimit
 
             return;
         }
-        self::mail($borrowerId, 'appeal_approved', null);
+        MailQueue::push('limit', [$borrowerId, 'appeal_approved', null]);
     }
 
     public static function notifyBlocked(Carbon $now): int
@@ -216,7 +216,7 @@ final class BorrowLimit
         );
     }
 
-    private static function mail(int $userId, string $kind, ?string $note): void
+    public static function mail(int $userId, string $kind, ?string $note): void
     {
         if (!config('notice.enabled')) {
             return;
