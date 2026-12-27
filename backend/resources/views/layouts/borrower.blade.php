@@ -12,7 +12,7 @@
     @php $currentUser = auth()->user(); @endphp
     @php
         $isStaffManager = $currentUser && $currentUser->canManageEquipment();
-        $myRequestsRoute = $isStaffManager ? route('personal.borrowing.index') : route('borrowing.index');
+        $myRequestsRoute = route('personal.borrowing.index');
         $creating = request()->routeIs('personal.borrowing.create', 'borrowing.create');
         $myRequestsActive = $isStaffManager
             ? (request()->routeIs('personal.borrowing.*') || request()->routeIs('personal.maintenance.*')) && !$creating

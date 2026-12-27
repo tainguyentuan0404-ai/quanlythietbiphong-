@@ -14,7 +14,6 @@ class BorrowerPortalController
     {
         $user = $request->user();
         abort_unless($user->canAccessBorrowing(), 403);
-        $usePersonalRoutes = $user->canManageEquipment();
 
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:255'],
@@ -172,8 +171,8 @@ class BorrowerPortalController
             'onlyReady' => $onlyReady,
             'dueAlerts' => $dueAlerts,
             'limitStatus' => BorrowLimit::status($user),
-            'borrowingRoutePrefix' => $usePersonalRoutes ? 'personal.borrowing.' : 'borrowing.',
-            'maintenanceRoutePrefix' => $usePersonalRoutes ? 'personal.maintenance.' : 'maintenance.',
+            'borrowingRoutePrefix' => 'personal.borrowing.',
+            'maintenanceRoutePrefix' => 'personal.maintenance.',
         ]);
     }
 
@@ -206,7 +205,7 @@ class BorrowerPortalController
             'equipment' => $equipment,
             'locations' => $locations,
             'availableQuantity' => (int) $locations->sum('quantity'),
-            'borrowingRoutePrefix' => $user->canManageEquipment() ? 'personal.borrowing.' : 'borrowing.',
+            'borrowingRoutePrefix' => 'personal.borrowing.',
         ]);
     }
 

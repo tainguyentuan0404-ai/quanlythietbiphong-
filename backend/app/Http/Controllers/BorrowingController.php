@@ -520,8 +520,8 @@ class BorrowingController
             'canViewAll' => $canViewAll,
             'pendingReturns' => $pendingReturns,
             'useBorrowerLayout' => $isPersonal || !$user->canManageEquipment(),
-            'borrowingRoutePrefix' => $isPersonal ? 'personal.borrowing.' : 'borrowing.',
-            'maintenanceRoutePrefix' => $isPersonal ? 'personal.maintenance.' : 'maintenance.',
+            'borrowingRoutePrefix' => $isPersonal || !$user->canManageEquipment() ? 'personal.borrowing.' : 'borrowing.',
+            'maintenanceRoutePrefix' => $isPersonal || !$user->canManageEquipment() ? 'personal.maintenance.' : 'maintenance.',
         ]);
     }
 
@@ -1114,8 +1114,8 @@ class BorrowingController
             'borrowRequest' => $borrowRequest,
             'items' => $items,
             'useBorrowerLayout' => $isPersonal || !$user->canManageEquipment(),
-            'borrowingRoutePrefix' => $isPersonal ? 'personal.borrowing.' : 'borrowing.',
-            'maintenanceRoutePrefix' => $isPersonal ? 'personal.maintenance.' : 'maintenance.',
+            'borrowingRoutePrefix' => $isPersonal || !$user->canManageEquipment() ? 'personal.borrowing.' : 'borrowing.',
+            'maintenanceRoutePrefix' => $isPersonal || !$user->canManageEquipment() ? 'personal.maintenance.' : 'maintenance.',
         ]);
     }
 
@@ -1847,8 +1847,8 @@ class BorrowingController
             'returnItems' => $returnItems,
             'activityLogs' => $activityQuery,
             'useBorrowerLayout' => $isPersonal || !$user->canManageEquipment(),
-            'borrowingRoutePrefix' => $isPersonal ? 'personal.borrowing.' : 'borrowing.',
-            'maintenanceRoutePrefix' => $isPersonal ? 'personal.maintenance.' : 'maintenance.',
+            'borrowingRoutePrefix' => $isPersonal || !$user->canManageEquipment() ? 'personal.borrowing.' : 'borrowing.',
+            'maintenanceRoutePrefix' => $isPersonal || !$user->canManageEquipment() ? 'personal.maintenance.' : 'maintenance.',
             'canViewLossCases' => $canViewAll,
             'canEditRequest' => (int) $borrowRequest->borrower_id === (int) $user->id && $borrowRequest->status === 'submitted',
             'canRepeatRequest' => ((int) $borrowRequest->borrower_id === (int) $user->id || $canViewAll)
@@ -2113,8 +2113,8 @@ class BorrowingController
             'editing' => $editing,
             'token' => old('token', (string) Str::ulid()),
             'useBorrowerLayout' => $isPersonal || !$user->canManageEquipment(),
-            'borrowingRoutePrefix' => $isPersonal ? 'personal.borrowing.' : 'borrowing.',
-            'maintenanceRoutePrefix' => $isPersonal ? 'personal.maintenance.' : 'maintenance.',
+            'borrowingRoutePrefix' => $isPersonal || !$user->canManageEquipment() ? 'personal.borrowing.' : 'borrowing.',
+            'maintenanceRoutePrefix' => $isPersonal || !$user->canManageEquipment() ? 'personal.maintenance.' : 'maintenance.',
         ]);
     }
 

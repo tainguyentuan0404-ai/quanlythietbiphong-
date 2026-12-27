@@ -111,7 +111,7 @@
         </div>
     @endif
     <div class="scroll">
-        <table>
+        <table class="table-cards">
             <thead>
                 <tr>
                     <th>Mã loại</th>
@@ -126,16 +126,16 @@
             <tbody>
                 @foreach($items as $item)
                     <tr id="item-row-{{ $item->id }}" class="{{ $highlight === (int) $item->equipment_type_id ? 'row-highlight' : '' }}">
-                        <td class="code col-nowrap">{{ $item->code }}</td>
-                        <td>
+                        <td data-label="Mã loại" class="code col-nowrap">{{ $item->code }}</td>
+                        <td data-label="Loại thiết bị">
                             <a href="/equipment/{{ $item->equipment_type_id }}">{{ $item->name }}</a>
                             @if($item->counted_at)
                                 <small>Đếm bởi {{ $item->counter_name ?? 'Hệ thống' }} lúc {{ \App\Support\LocalTime::format($item->counted_at) }}</small>
                             @endif
                         </td>
-                        <td>{{ $conditionLabels[$item->physical_condition] ?? $item->physical_condition }}</td>
-                        <td class="num">{{ $item->expected_quantity }}</td>
-                        <td>
+                        <td data-label="Tình trạng">{{ $conditionLabels[$item->physical_condition] ?? $item->physical_condition }}</td>
+                        <td data-label="Hồ sơ" class="num">{{ $item->expected_quantity }}</td>
+                        <td data-label="Thực đếm">
                             @if($canEdit)
                                 <form class="inline-count" method="post" action="/inventory-sessions/{{ $session->id }}/items/{{ $item->id }}">
                                     @csrf
@@ -148,7 +148,7 @@
                                 {{ $item->counted_quantity === null ? 'Chưa đếm' : $item->counted_quantity }}
                             @endif
                         </td>
-                        <td class="num col-nowrap">
+                        <td data-label="Chênh lệch" class="num col-nowrap">
                             @if($item->difference === null)
                                 —
                             @elseif($item->difference > 0)
@@ -159,7 +159,7 @@
                                 0
                             @endif
                         </td>
-                        <td class="col-nowrap">
+                        <td data-label="Trạng thái" class="col-nowrap">
                             <span class="tag {{ $item->resolution_status === 'discrepancy' ? 'tag-warn' : ($item->resolution_status === 'matched' ? 'tag-ok' : 'tag-draft') }}">
                                 {{ $resolutionLabels[$item->resolution_status] ?? $item->resolution_status }}
                             </span>

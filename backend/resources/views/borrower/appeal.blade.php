@@ -10,7 +10,7 @@
             <tbody>
                 @foreach($limitStatus['violations'] as $violation)
                     <tr>
-                        <td data-label="Phiếu"><a href="{{ route('borrowing.show', $violation->id) }}">#{{ $violation->id }}</a></td>
+                        <td data-label="Phiếu"><a href="{{ route('personal.borrowing.show', $violation->id) }}">#{{ $violation->id }}</a></td>
                         <td data-label="Lý do">{{ $violation->label }}</td>
                         <td data-label="Hạn trả">{{ \App\Support\LocalTime::format($violation->due_at) }}</td>
                     </tr>

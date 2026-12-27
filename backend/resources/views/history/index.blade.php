@@ -23,7 +23,7 @@
 <section class="panel">
     <form class="filters filters-grid" method="get" action="{{ route('history.index') }}">
         <label>Tìm kiếm
-            <input type="search" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Mã phiếu, thiết bị, người dùng, nội dung">
+            <input type="search" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Mã phiếu, thiết bị, người dùng">
         </label>
         <label>Thiết bị
             <select name="equipment_type_id">

@@ -45,7 +45,7 @@
 <section class="panel">
     <h2>Danh sách đợt kiểm kê</h2>
     <div class="scroll">
-        <table>
+        <table class="table-cards">
             <thead>
                 <tr>
                     <th>Đợt</th>
@@ -61,17 +61,17 @@
             <tbody>
                 @forelse($sessions as $session)
                     <tr>
-                        <td class="code">#{{ $session->id }}</td>
-                        <td>{{ $session->room }}<small>{{ $session->location }}</small></td>
-                        <td>{{ $session->creator ?? 'Hệ thống' }}</td>
-                        <td>{{ \App\Support\LocalTime::format($session->started_at) }}</td>
-                        <td class="col-nowrap">
+                        <td data-label="Đợt" class="code">#{{ $session->id }}</td>
+                        <td data-label="Phòng / vị trí">{{ $session->room }}<small>{{ $session->location }}</small></td>
+                        <td data-label="Người lập">{{ $session->creator ?? 'Hệ thống' }}</td>
+                        <td data-label="Bắt đầu">{{ \App\Support\LocalTime::format($session->started_at) }}</td>
+                        <td data-label="Trạng thái" class="col-nowrap">
                             <span class="tag {{ $session->status === 'closed' ? 'tag-closed' : 'tag-draft' }}">
                                 {{ $session->status === 'closed' ? 'Đã hoàn tất' : 'Đang kiểm kê' }}
                             </span>
                         </td>
-                        <td class="num">{{ (int) $session->counted_items }} / {{ (int) $session->total_items }}</td>
-                        <td class="num">{{ (int) $session->discrepancy_items }}</td>
+                        <td data-label="Đã đếm" class="num">{{ (int) $session->counted_items }} / {{ (int) $session->total_items }}</td>
+                        <td data-label="Dòng lệch" class="num">{{ (int) $session->discrepancy_items }}</td>
                         <td class="col-nowrap"><a href="/inventory-sessions/{{ $session->id }}">{{ $session->status === 'closed' ? 'Xem lại' : 'Nhập số đếm' }}</a></td>
                     </tr>
                 @empty

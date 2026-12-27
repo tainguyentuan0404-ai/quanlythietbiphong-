@@ -25,7 +25,7 @@
             <p class="empty-state dashboard-empty">Đã xử lý hết phiếu đang chờ</p>
         @else
             <div class="scroll">
-                <table class="dashboard-queue-table">
+                <table class="dashboard-queue-table table-cards">
                     <thead>
                         <tr>
                             <th>Mã phiếu</th>
@@ -38,15 +38,15 @@
                     <tbody>
                         @foreach($pendingQueue as $row)
                             <tr>
-                                <td><a class="code" href="{{ route('borrowing.show', $row->request_id) }}">#{{ $row->request_id }}</a></td>
-                                <td class="dashboard-borrower-cell">
+                                <td data-label="Mã phiếu"><a class="code" href="{{ route('borrowing.show', $row->request_id) }}">#{{ $row->request_id }}</a></td>
+                                <td data-label="Người mượn &amp; thiết bị" class="dashboard-borrower-cell">
                                     <div class="entity-stack">
                                         <strong @class(['borrower-name-staff' => ($row->borrower_role_code ?? null) === 'staff'])>{{ $row->borrower_name }}</strong>
                                         @if($row->items_summary)<small>{{ $row->items_summary }}</small>@endif
                                     </div>
                                 </td>
-                                <td><span class="tag tag-task-{{ $row->task_tone }}">{{ $row->task_label }}</span></td>
-                                <td class="dashboard-time-cell">
+                                <td data-label="Việc cần làm"><span class="tag tag-task-{{ $row->task_tone }}">{{ $row->task_label }}</span></td>
+                                <td data-label="Mốc thời gian" class="dashboard-time-cell">
                                     <span>{{ $row->time_label }}</span>
                                     <small @class(['is-past-due' => $row->is_past_due])>{{ $row->time_display }}</small>
                                 </td>

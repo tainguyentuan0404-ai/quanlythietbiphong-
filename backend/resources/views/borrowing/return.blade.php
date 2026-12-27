@@ -23,18 +23,18 @@
 <section class="panel">
     <h2>Danh sách thiết bị đã nhận</h2>
     <div class="scroll">
-        <table>
+        <table class="table-cards">
             <thead>
                 <tr><th>Mã thiết bị</th><th>Thiết bị</th><th>Phòng / vị trí</th><th class="num">Số lượng đã nhận</th><th>Tình trạng lúc giao</th></tr>
             </thead>
             <tbody>
                 @foreach($items as $item)
                     <tr>
-                        <td class="code">{{ $item->code }}</td>
-                        <td>{{ $item->equipment_name }}</td>
-                        <td>{{ $item->room_name }} / {{ $item->location_name }}</td>
-                        <td class="num">{{ $item->quantity }}</td>
-                        <td>{{ $item->condition_at_handover }}</td>
+                        <td data-label="Mã thiết bị" class="code">{{ $item->code }}</td>
+                        <td data-label="Thiết bị">{{ $item->equipment_name }}</td>
+                        <td data-label="Phòng / vị trí">{{ $item->room_name }} / {{ $item->location_name }}</td>
+                        <td data-label="Số lượng đã nhận" class="num">{{ $item->quantity }}</td>
+                        <td data-label="Tình trạng lúc giao">{{ $item->condition_at_handover }}</td>
                     </tr>
                 @endforeach
             </tbody>

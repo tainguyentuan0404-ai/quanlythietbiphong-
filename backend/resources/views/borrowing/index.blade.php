@@ -79,8 +79,8 @@
                     <th>Thiết bị</th>
                     <th>Thời gian nhận</th>
                     <th>Hạn trả</th>
-                    <th class="col-nowrap">Mục đích</th>
-                    <th>Thông tin bàn giao / nhận trả</th>
+                    <th class="col-nowrap col-detail">Mục đích</th>
+                    <th class="col-detail">Thông tin bàn giao / nhận trả</th>
                 </tr>
             </thead>
             <tbody>
@@ -95,7 +95,7 @@
                             @forelse($borrowRequest->items as $item)
                                 <div class="entity-stack">
                                     <span>{{ $item->name }}</span>
-                                    <span class="meta-strip"><span class="code">{{ $item->code }}</span><span>{{ $item->quantity }} chiếc</span><span>{{ $item->room_name }} / {{ $item->location_name }}</span></span>
+                                    <span class="meta-strip"><span class="code">{{ $item->code }}</span><span>{{ $item->quantity }} chiếc</span><span class="col-detail">{{ $item->room_name }} / {{ $item->location_name }}</span></span>
                                 </div>
                             @empty
                                 <span class="muted">Chưa có dòng thiết bị</span>
@@ -115,8 +115,8 @@
                                 <small><span class="tag tag-pending">Đã yêu cầu đúng hạn (chờ tiếp nhận)</span></small>
                             @endif
                         </td>
-                        <td data-label="Mục đích" class="col-nowrap">{{ ['teaching' => 'Dạy học', 'practice' => 'Thực hành'][$borrowRequest->purpose] ?? $borrowRequest->purpose }}</td>
-                        <td data-label="Thông tin bàn giao / nhận trả">
+                        <td data-label="Mục đích" class="col-nowrap col-detail">{{ ['teaching' => 'Dạy học', 'practice' => 'Thực hành'][$borrowRequest->purpose] ?? $borrowRequest->purpose }}</td>
+                        <td data-label="Thông tin bàn giao / nhận trả" class="col-detail">
                             @if($borrowRequest->handed_at)
                                 Giao: {{ $borrowRequest->handed_by_name ?? '—' }}<br>
                                 <small>{{ \App\Support\LocalTime::format($borrowRequest->handed_at) }}</small>
@@ -164,7 +164,7 @@
                     <tr>
                         <th>Mã phiếu</th>
                         <th>Người mượn</th>
-                        <th>Người gửi yêu cầu</th>
+                        <th class="col-detail">Người gửi yêu cầu</th>
                         <th>Thiết bị đã nhận</th>
                         <th>Hạn trả</th>
                         <th>Yêu cầu lúc</th>
@@ -179,12 +179,12 @@
                                 <small>Phiếu trả #{{ $returnRequest->id }}</small>
                             </td>
                             <td data-label="Người mượn" @class(['borrower-name-staff' => ($returnRequest->borrower_role_code ?? null) === 'staff'])>{{ $returnRequest->borrower_name }}</td>
-                            <td data-label="Người gửi yêu cầu">{{ $returnRequest->requester_name }}</td>
+                            <td data-label="Người gửi yêu cầu" class="col-detail">{{ $returnRequest->requester_name }}</td>
                             <td data-label="Thiết bị đã nhận">
                                 @forelse($returnRequest->items as $item)
                                     <div class="entity-stack">
                                         <span>{{ $item->equipment_name }}</span>
-                                        <span class="meta-strip"><span>{{ $item->quantity }} chiếc</span><span>{{ $item->location_name }}</span></span>
+                                        <span class="meta-strip"><span>{{ $item->quantity }} chiếc</span><span class="col-detail">{{ $item->location_name }}</span></span>
                                     </div>
                                 @empty
                                     <span class="muted">Không có chi tiết thiết bị</span>

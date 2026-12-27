@@ -35,15 +35,15 @@
             <a class="button" href="{{ route('accounts.index', ['tab' => $tab]) }}">Đặt lại</a>
         </div>
     </form>
-    <div class="scroll"><table class="accounts-table">
+    <div class="scroll"><table class="accounts-table table-cards">
         <thead><tr><th>Gmail</th><th>{{ $tab === 'lecturer' ? 'Mã giảng viên' : 'MSSV' }}</th><th>Trạng thái</th></tr></thead>
         <tbody>
             @forelse($rows as $row)
                 @php [$statusLabel, $statusClass] = $statusOf($row); @endphp
                 <tr>
-                    <td><a class="equip-name accounts-email" href="{{ route('accounts.show', $row->id) }}" data-account-link aria-haspopup="dialog">{{ $row->email }}</a></td>
-                    <td><span class="code">{{ $row->school_code }}</span></td>
-                    <td><span class="tag status-tag {{ $statusClass }}">{{ $statusLabel }}</span></td>
+                    <td data-label="Gmail"><a class="equip-name accounts-email" href="{{ route('accounts.show', $row->id) }}" data-account-link aria-haspopup="dialog">{{ $row->email }}</a></td>
+                    <td data-label="{{ $tab === 'lecturer' ? 'Mã giảng viên' : 'MSSV' }}"><span class="code">{{ $row->school_code }}</span></td>
+                    <td data-label="Trạng thái"><span class="tag status-tag {{ $statusClass }}">{{ $statusLabel }}</span></td>
                 </tr>
             @empty
                 <tr><td colspan="3">Chưa có Gmail phù hợp.</td></tr>

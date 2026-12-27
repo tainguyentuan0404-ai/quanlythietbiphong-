@@ -15,7 +15,7 @@
 <section class="panel">
     <form class="filters" method="get" action="{{ route('maintenance.jobs.index') }}">
         <label>Tìm kiếm
-            <input type="search" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Mã công việc, báo cáo, thiết bị, kỹ thuật viên">
+            <input type="search" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Mã, thiết bị, kỹ thuật viên">
         </label>
         <label>Trạng thái
             <select name="status">

@@ -3871,10 +3871,10 @@ class BorrowingMaintenanceTest extends TestCase
         $this->actingAs($this->borrower)
             ->get(route('personal.borrowing.index'))
             ->assertOk()
-            ->assertSee('<a class="active" href="'.route('borrowing.index').'">', false);
+            ->assertSee('<a class="active" href="'.route('personal.borrowing.index').'">', false);
         $this->get(route('borrower.home'))
             ->assertOk()
-            ->assertDontSee('<a class="active" href="'.route('borrowing.index').'">', false);
+            ->assertDontSee('<a class="active" href="'.route('personal.borrowing.index').'">', false);
         $this->actingAs($this->staff)
             ->get(route('personal.borrowing.index'))
             ->assertOk()
@@ -3887,7 +3887,7 @@ class BorrowingMaintenanceTest extends TestCase
             ->get(route('personal.borrowing.create'))
             ->assertOk()
             ->assertSee('<a class="active" href="'.route('borrower.home').'">', false)
-            ->assertDontSee('<a class="active" href="'.route('borrowing.index').'">', false);
+            ->assertDontSee('<a class="active" href="'.route('personal.borrowing.index').'">', false);
     }
 
     public function test_repeat_button_only_on_finished_requests(): void
@@ -4585,5 +4585,31 @@ class BorrowingMaintenanceTest extends TestCase
         $this->get("/borrowing/{$id}")->assertOk()->assertSee('maxlength="1000"', false);
         $this->post("/borrowing/{$id}/reject", ['rejection_reason' => str_repeat('ạ', 1000)])->assertSessionHasNoErrors();
         self::assertSame('rejected', DB::table('borrow_requests')->where('id', $id)->value('status'));
+    }
+
+    public function test_borrower_pages_link_only_to_the_portal_addresses(): void
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id);
+        $links = fn (string $html): array => preg_match_all('#(?:href|action)="(?:https?://[^/"]+)?(/(?:borrowing|maintenance)(?:[/?\#][^"]*)?)"#', $html, $found) ? $found[1] : [];
+
+        $this->actingAs($this->borrower);
+        foreach (['/muon-thiet-bi', '/borrowing', '/borrowing/create', '/muon-thiet-bi/phieu', "/muon-thiet-bi/phieu/{$requestId}", "/borrowing/{$requestId}/edit", '/maintenance', '/maintenance/reports/create', '/muon-thiet-bi/bao-hong', '/tai-khoan'] as $path) {
+            self::assertSame([], $links($this->get($path)->assertOk()->getContent()), $path);
+        }
+        $this->get('/muon-thiet-bi')->assertSee(route('personal.borrowing.index'), false);
+
+        $this->actingAs($this->staff);
+        self::assertNotSame([], $links($this->get('/borrowing')->assertOk()->getContent()));
+        self::assertSame([], $links($this->get('/muon-thiet-bi/phieu')->assertOk()->getContent()));
+    }
+
+    public function test_wide_tables_become_cards_on_small_screens(): void
+    {
+        foreach (glob(resource_path('views').'/*/*.blade.php') as $file) {
+            preg_match_all('/<table[^>]*>/', file_get_contents($file), $tables);
+            foreach ($tables[0] as $table) {
+                self::assertMatchesRegularExpression('/table-cards|stock-list-table/', $table, $file);
+            }
+        }
     }
 }

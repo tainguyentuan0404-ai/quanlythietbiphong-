@@ -150,17 +150,17 @@
 <section class="panel">
     <h2>Thiết bị đăng ký mượn</h2>
     <div class="scroll">
-        <table>
+        <table class="table-cards">
             <thead>
                 <tr><th>Mã thiết bị</th><th>Tên thiết bị</th><th>Phòng / vị trí</th><th class="num">Số lượng</th></tr>
             </thead>
             <tbody>
                 @forelse($items as $item)
                     <tr>
-                        <td class="code">{{ $item->code }}</td>
-                        <td>{{ $item->equipment_name }}</td>
-                        <td>{{ $item->room_name }} / {{ $item->location_name }}</td>
-                        <td class="num">{{ $item->quantity }}</td>
+                        <td data-label="Mã thiết bị" class="code">{{ $item->code }}</td>
+                        <td data-label="Tên thiết bị">{{ $item->equipment_name }}</td>
+                        <td data-label="Phòng / vị trí">{{ $item->room_name }} / {{ $item->location_name }}</td>
+                        <td data-label="Số lượng" class="num">{{ $item->quantity }}</td>
                     </tr>
                 @empty
                     <tr><td colspan="4"><span class="muted">Phiếu chưa có dòng thiết bị.</span></td></tr>
@@ -180,17 +180,17 @@
             <div><span class="detail-label">Người nhận</span><strong>{{ $borrowRequest->handover_received_by_name ?? '—' }}</strong></div>
         </div>
         <div class="scroll">
-            <table>
+            <table class="table-cards">
                 <thead>
                     <tr><th>Thiết bị</th><th>Phòng / vị trí</th><th class="num">Số lượng giao</th><th>Tình trạng lúc giao</th></tr>
                 </thead>
                 <tbody>
                     @forelse($handoverItems as $item)
                         <tr>
-                            <td><div class="entity-stack"><span>{{ $item->equipment_name }}</span><span class="code">{{ $item->code }}</span></div></td>
-                            <td>{{ $item->room_name }} / {{ $item->location_name }}</td>
-                            <td class="num">{{ $item->quantity }}</td>
-                            <td>{{ $item->condition_at_handover }}</td>
+                            <td data-label="Thiết bị"><div class="entity-stack"><span>{{ $item->equipment_name }}</span><span class="code">{{ $item->code }}</span></div></td>
+                            <td data-label="Phòng / vị trí">{{ $item->room_name }} / {{ $item->location_name }}</td>
+                            <td data-label="Số lượng giao" class="num">{{ $item->quantity }}</td>
+                            <td data-label="Tình trạng lúc giao">{{ $item->condition_at_handover }}</td>
                         </tr>
                     @empty
                         <tr><td colspan="4"><span class="muted">Chưa có chi tiết bàn giao.</span></td></tr>
@@ -220,25 +220,25 @@
             </div>
         </div>
         <div class="scroll">
-            <table>
+            <table class="table-cards">
                 <thead>
                     <tr><th>Thiết bị</th><th class="num">Tốt</th><th class="num">Hỏng</th><th class="num">Mất</th><th>Vị trí nhập lại</th><th>Báo hỏng</th><th>Hồ sơ thất lạc</th></tr>
                 </thead>
                 <tbody>
                     @forelse($returnItems as $item)
                         <tr>
-                            <td><div class="entity-stack"><span>{{ $item->equipment_name }}</span><span class="code">{{ $item->code }}</span></div></td>
-                            <td class="num">{{ $item->good_quantity }}</td>
-                            <td class="num">{{ $item->damaged_quantity }}</td>
-                            <td class="num">{{ $item->missing_quantity }}</td>
-                            <td>
+                            <td data-label="Thiết bị"><div class="entity-stack"><span>{{ $item->equipment_name }}</span><span class="code">{{ $item->code }}</span></div></td>
+                            <td data-label="Tốt" class="num">{{ $item->good_quantity }}</td>
+                            <td data-label="Hỏng" class="num">{{ $item->damaged_quantity }}</td>
+                            <td data-label="Mất" class="num">{{ $item->missing_quantity }}</td>
+                            <td data-label="Vị trí nhập lại">
                                 @if($item->destination_location_name)
                                     {{ $item->destination_room_name }} / {{ $item->destination_location_name }}
                                 @else
                                     —
                                 @endif
                             </td>
-                            <td>
+                            <td data-label="Báo hỏng">
                                 @forelse($item->damage_reports as $report)
                                     <div class="meta-strip"><strong>#{{ $report->id }}</strong><span>{{ $report->quantity }} chiếc</span><span @class(['tag', 'status-tag', 'tag-pending' => in_array($report->status, ['open', 'in_progress'], true)])>{{ ['open' => 'Chờ tiếp nhận', 'in_progress' => 'Đang xử lý', 'closed' => 'Đã xử lý'][$report->status] ?? $report->status }}</span></div>
                                     <div class="activity-meta"><span>Người báo: {{ $report->reporter_name }}</span><span>{{ \App\Support\LocalTime::format($report->reported_at) }}</span></div>
@@ -247,7 +247,7 @@
                                     <span class="muted">{{ (int) $item->damaged_quantity > 0 ? 'Chưa có báo cáo hỏng' : '—' }}</span>
                                 @endforelse
                             </td>
-                            <td>
+                            <td data-label="Hồ sơ thất lạc">
                                 @if($item->loss_case_id)
                                     @if($canViewLossCases)
                                         <a href="{{ route('maintenance.loss-cases.show', $item->loss_case_id) }}">Hồ sơ #{{ $item->loss_case_id }}</a>

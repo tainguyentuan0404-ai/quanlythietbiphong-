@@ -51,18 +51,18 @@
     <section class="panel">
         <h2>Các lần thu hồi đã nhập kho</h2>
         <div class="scroll">
-            <table>
+            <table class="table-cards">
                 <thead>
                     <tr><th>Thời điểm</th><th>Số lượng</th><th>Tình trạng / nhóm</th><th>Vị trí nhập kho</th><th>Người xử lý</th></tr>
                 </thead>
                 <tbody>
                     @foreach($recoveries as $recovery)
                         <tr>
-                            <td>{{ \App\Support\LocalTime::format($recovery->happened_at) }}</td>
-                            <td class="num">{{ $recovery->quantity }}</td>
-                            <td>{{ $stockState($recovery->physical_condition, $recovery->use_state) }}</td>
-                            <td>{{ $recovery->room_name }} / {{ $recovery->location_name }}</td>
-                            <td>{{ $recovery->actor_name }}</td>
+                            <td data-label="Thời điểm">{{ \App\Support\LocalTime::format($recovery->happened_at) }}</td>
+                            <td data-label="Số lượng" class="num">{{ $recovery->quantity }}</td>
+                            <td data-label="Tình trạng / nhóm">{{ $stockState($recovery->physical_condition, $recovery->use_state) }}</td>
+                            <td data-label="Vị trí nhập kho">{{ $recovery->room_name }} / {{ $recovery->location_name }}</td>
+                            <td data-label="Người xử lý">{{ $recovery->actor_name }}</td>
                         </tr>
                     @endforeach
                 </tbody>
