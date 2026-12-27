@@ -37,15 +37,6 @@ final class BorrowNotifier
         return true;
     }
 
-    public static function sendSafely(int $requestId, string $kind): void
-    {
-        try {
-            self::send($requestId, $kind);
-        } catch (Throwable $e) {
-            report($e);
-        }
-    }
-
     public static function remind(Carbon $now): int
     {
         $open = fn () => DB::table('borrow_requests as br')

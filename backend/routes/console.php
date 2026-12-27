@@ -3,10 +3,14 @@
 use App\Support\BorrowLimit;
 use App\Support\BorrowNotifier;
 use App\Support\InvitationIssuer;
+use App\Support\MailQueue;
 use App\Support\RegistrationRevocation;
 use App\Support\WebNotifier;
+use Illuminate\Queue\Events\Looping;
+use Illuminate\Queue\Events\WorkerStopping;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Facades\Validator;
@@ -172,3 +176,10 @@ Artisan::command('notifications:prune', function () {
 
 Schedule::command('notifications:prune')->daily();
 Schedule::command('borrowing:remind')->everyFifteenMinutes()->withoutOverlapping();
+
+Event::listen(Looping::class, fn () => MailQueue::beat());
+Event::listen(WorkerStopping::class, fn () => MailQueue::stop());
+Schedule::command('queue:work database --queue='.MailQueue::QUEUE.' --sleep=1 --max-time=600')
+    ->everyMinute()
+    ->skip(fn () => MailQueue::alive())
+    ->runInBackground();
