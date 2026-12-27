@@ -369,8 +369,8 @@ class MaintenanceController
                 'handoverItems' => ReportableHandoverItems::for($user->id, $canManage),
                 'returnItems' => $canManage ? $this->reportableReturnItems($user->id, true) : collect(),
                 'useBorrowerLayout' => $isPersonal || !$user->canManageEquipment(),
-                'maintenanceRoutePrefix' => $isPersonal ? 'personal.maintenance.' : 'maintenance.',
-                'borrowingRoutePrefix' => $isPersonal ? 'personal.borrowing.' : 'borrowing.',
+                'maintenanceRoutePrefix' => $isPersonal || !$user->canManageEquipment() ? 'personal.maintenance.' : 'maintenance.',
+                'borrowingRoutePrefix' => $isPersonal || !$user->canManageEquipment() ? 'personal.borrowing.' : 'borrowing.',
         ]);
     }
 
@@ -517,8 +517,8 @@ class MaintenanceController
                 'canManage' => $canManage,
                 'activityLogs' => $activityLogs,
                 'useBorrowerLayout' => $isPersonal || !$user->canManageEquipment(),
-                'maintenanceRoutePrefix' => $isPersonal ? 'personal.maintenance.' : 'maintenance.',
-                'borrowingRoutePrefix' => $isPersonal ? 'personal.borrowing.' : 'borrowing.',
+                'maintenanceRoutePrefix' => $isPersonal || !$user->canManageEquipment() ? 'personal.maintenance.' : 'maintenance.',
+                'borrowingRoutePrefix' => $isPersonal || !$user->canManageEquipment() ? 'personal.borrowing.' : 'borrowing.',
         ]);
     }
 
@@ -1376,8 +1376,8 @@ class MaintenanceController
                 'retiredQuantity' => $retiredQuantity,
                 'canManage' => $canManage,
                 'useBorrowerLayout' => $isPersonal || !$user->canManageEquipment(),
-                'maintenanceRoutePrefix' => $isPersonal ? 'personal.maintenance.' : 'maintenance.',
-                'borrowingRoutePrefix' => $isPersonal ? 'personal.borrowing.' : 'borrowing.',
+                'maintenanceRoutePrefix' => $isPersonal || !$user->canManageEquipment() ? 'personal.maintenance.' : 'maintenance.',
+                'borrowingRoutePrefix' => $isPersonal || !$user->canManageEquipment() ? 'personal.borrowing.' : 'borrowing.',
         ]);
     }
 

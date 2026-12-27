@@ -376,9 +376,6 @@ a.summary-item:hover { border-color: var(--brand-line); box-shadow: 0 4px 14px r
 @media (max-width: 1180px) {
     .dashboard-main-grid { grid-template-columns: 1fr; }
     .summary-grid-borrowing, .summary-strip:not([style*="--kpi-cols"]) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .scroll .borrowing-list-table { min-width: 1100px; }
-    .borrower-portal .scroll .borrowing-list-table { min-width: 0; }
-    .scroll .history-list-table { min-width: 780px; }
     .filters.filters-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 900px) {
@@ -414,9 +411,6 @@ a.summary-item:hover { border-color: var(--brand-line); box-shadow: 0 4px 14px r
     .panel { padding: 14px; }
     .summary-grid, .summary-grid-borrowing { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     .dashboard-stock-legend { grid-template-columns: 1fr; }
-    .dashboard-queue-table th, .dashboard-queue-table td { padding: 10px 5px; font-size: var(--fs-sm); }
-    .dashboard-queue-table .tag { font-size: var(--fs-xs); padding: 2px 7px; }
-    .dashboard-queue-table { min-width: 600px; }
     .filters { flex-direction: column; align-items: stretch; }
     .filters label { width: 100%; }
     .filters input, .filters select { width: 100%; min-width: 0; }
@@ -438,7 +432,6 @@ a.summary-item:hover { border-color: var(--brand-line); box-shadow: 0 4px 14px r
     .heading-actions.request-heading-actions > * { width: auto; padding-left: 8px; padding-right: 8px; }
     .request-heading-actions [data-print-report] { display: none; }
     .summary-group dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .scroll .accounts-table { min-width: 520px; }
     .accounts-table .code, .accounts-table .tag { white-space: nowrap; }
     button, .button, input:not([type="checkbox"]):not([type="radio"]), select, .account button { min-height: 40px; }
     .sidebar-close { width: 40px; height: 40px; }
@@ -627,12 +620,11 @@ a.summary-item:hover { border-color: var(--brand-line); box-shadow: 0 4px 14px r
 }
 @media (min-width: 641px) { .filters.qr-lookup > label:has(> input[type="search"]) { flex: 0 1 420px; } }
 @media (max-width: 640px) {
-    .scroll .table-cards { min-width: 0; }
     .table-cards thead { display: none; }
     .table-cards, .table-cards tbody, .table-cards tr, .table-cards td { display: block; width: 100%; }
     .table-cards tr { padding: 12px 0; border-bottom: 1px solid var(--border); }
-    .table-cards td { border: 0; padding: 4px 0; white-space: normal; }
-    .table-cards td[data-label]::before { content: attr(data-label); display: block; color: var(--muted); font-size: var(--fs-xs); }
+    .table-cards td, .table-cards td.num { border: 0; padding: 4px 0; white-space: normal; text-align: left; }
+    .table-cards td[data-label]::before { content: attr(data-label); display: block; font-family: "Be Vietnam Pro", "Segoe UI", sans-serif; color: var(--muted); font-size: var(--fs-xs); }
     .borrower-portal .borrowing-list-table tr { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; }
     .borrower-portal .borrowing-list-table td { width: auto; grid-column: 1 / -1; }
     .borrower-portal .borrowing-list-table td[data-label="Mã phiếu"] { grid-column: 1; align-self: center; }
@@ -641,6 +633,11 @@ a.summary-item:hover { border-color: var(--brand-line); box-shadow: 0 4px 14px r
     .borrower-portal .borrowing-list-table td[data-label="Hạn trả"] { grid-column: 2; }
     .borrower-portal .borrowing-list-table td[data-label="Mã phiếu"]::before, .borrower-portal .borrowing-list-table td[data-label="Trạng thái"]::before, .borrower-portal .borrowing-list-table td[data-label="Thiết bị"]::before { display: none; }
     .borrower-portal .borrowing-list-table td[data-label="Mục đích"], .borrower-portal .borrowing-list-table td[data-label="Thông tin bàn giao / nhận trả"] { display: none; }
+}
+@media (min-width: 641px) and (max-width: 1180px) {
+    body:not(.borrower-portal) .borrowing-list-table .col-detail { display: none; }
+    body:not(.borrower-portal) .borrowing-list-table .status-tag { min-width: 96px; border-radius: var(--r-md); white-space: normal; text-align: center; }
+    body:not(.borrower-portal) .borrowing-list-table td[data-label^="Thiết bị"] { width: 34%; }
 }
 @media (min-width: 641px) {
     .history-list-table th:nth-child(1) { width: 20%; }

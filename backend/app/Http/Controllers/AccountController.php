@@ -247,7 +247,6 @@ class AccountController
                 $row->due_display = Carbon::parse($row->due_at, 'UTC')->tz('Asia/Ho_Chi_Minh')->format('d/m/Y H:i');
             });
         }
-        $isStaff = $user->canManageEquipment();
 
         return view('account.profile', [
             'user' => $user,
@@ -256,8 +255,8 @@ class AccountController
             'registeredAt' => $registeredAt,
             'borrowStats' => $borrowStats,
             'recentRequests' => $recentRequests,
-            'borrowingRoutePrefix' => $isStaff ? 'personal.borrowing.' : 'borrowing.',
-            'maintenanceRoutePrefix' => $isStaff ? 'personal.maintenance.' : 'maintenance.',
+            'borrowingRoutePrefix' => 'personal.borrowing.',
+            'maintenanceRoutePrefix' => 'personal.maintenance.',
         ]);
     }
 
