@@ -3667,6 +3667,28 @@ class BorrowingMaintenanceTest extends TestCase
         $this->assertLessThan(strpos($html, 'name="pickup_at"'), strpos($html, '<h2>Thiết bị cần mượn</h2>'));
     }
 
+    public function test_borrow_form_can_remove_added_equipment_rows(): void
+    {
+        $this->actingAs($this->borrower)->get(route('personal.borrowing.create'))->assertOk()
+            ->assertSee('class="button-cancel borrowing-item-remove"', false)
+            ->assertSee('aria-label="Xóa thiết bị khỏi phiếu"', false);
+
+        $payload = $this->borrowingPayload([[
+            'equipment_type_id' => $this->equipmentTypeId,
+            'source_location_id' => $this->locationId,
+            'quantity' => 2,
+        ]]);
+        $payload['items'] = [2 => $payload['items'][0]];
+
+        $this->from(route('personal.borrowing.create'))
+            ->post(route('personal.borrowing.store'), $payload)
+            ->assertSessionHasErrors('items.2.quantity');
+
+        $payload['items'][2]['quantity'] = 1;
+        $this->post(route('personal.borrowing.store'), $payload)->assertSessionHasNoErrors();
+        $this->assertSame(1, DB::table('borrow_request_items')->where('equipment_type_id', $this->equipmentTypeId)->count());
+    }
+
     public function test_my_requests_page_is_compact_for_borrowers_only(): void
     {
         $this->createBorrowRequest($this->borrower->id);

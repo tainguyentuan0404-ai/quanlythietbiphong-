@@ -61,6 +61,7 @@
                 <input class="quantity-choice" type="number" name="items[__INDEX__][quantity]" min="1" step="1" value="1">
                 <span class="field-error" data-field-error="quantity" hidden></span>
             </label>
+            <button class="button-cancel borrowing-item-remove" type="button" aria-label="Xóa thiết bị khỏi phiếu" hidden>Xóa</button>
             <small class="available-count" aria-live="polite" hidden></small>
         </div>
     </template>
@@ -268,6 +269,14 @@
         });
     }
 
+    function syncRemoveButtons() {
+        const several = list.children.length > 1;
+        list.classList.toggle('has-several', several);
+        list.querySelectorAll('.borrowing-item-remove').forEach((button) => {
+            button.hidden = !several;
+        });
+    }
+
     function applyRowErrors(row, rowIndex) {
         if (!fieldErrors || Array.isArray(fieldErrors)) return;
         [
@@ -303,6 +312,7 @@
         list.appendChild(fragment);
         updateAvailability(list.lastElementChild, true);
         syncRowConstraints();
+        syncRemoveButtons();
     }
 
     function clearControlError(target) {
@@ -333,6 +343,17 @@
             updateAvailability(event.target.closest('.borrowing-item-row'));
             syncRowConstraints();
         }
+    });
+
+    list.addEventListener('click', (event) => {
+        const button = event.target.closest('.borrowing-item-remove');
+        if (!button || list.children.length < 2) return;
+        const row = button.closest('.borrowing-item-row');
+        const neighbour = row.nextElementSibling || row.previousElementSibling;
+        row.remove();
+        syncRowConstraints();
+        syncRemoveButtons();
+        neighbour.querySelector('.equipment-choice').focus();
     });
 
     document.getElementById('add-borrow-item').addEventListener('click', () => addRow());
