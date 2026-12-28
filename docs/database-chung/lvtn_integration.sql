@@ -328,6 +328,34 @@ INSERT INTO `equipment_types` VALUES (1,'TB-L001','Micro không dây cầm tay',
 UNLOCK TABLES;
 
 --
+-- Table structure for table `failed_jobs`
+--
+
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `failed_jobs` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `uuid` varchar(255) NOT NULL,
+  `connection` text NOT NULL,
+  `queue` text NOT NULL,
+  `payload` longtext NOT NULL,
+  `exception` longtext NOT NULL,
+  `failed_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `failed_jobs_uuid_unique` (`uuid`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `failed_jobs`
+--
+
+LOCK TABLES `failed_jobs` WRITE;
+/*!40000 ALTER TABLE `failed_jobs` DISABLE KEYS */;
+/*!40000 ALTER TABLE `failed_jobs` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
 -- Table structure for table `handover_items`
 --
 
@@ -469,6 +497,34 @@ INSERT INTO `inventory_sessions` VALUES (1,1,2,'2026-12-01 19:22:15','2026-12-01
 UNLOCK TABLES;
 
 --
+-- Table structure for table `jobs`
+--
+
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `jobs` (
+  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `queue` varchar(255) NOT NULL,
+  `payload` longtext NOT NULL,
+  `attempts` tinyint unsigned NOT NULL,
+  `reserved_at` int unsigned DEFAULT NULL,
+  `available_at` int unsigned NOT NULL,
+  `created_at` int unsigned NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `jobs_queue_index` (`queue`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `jobs`
+--
+
+LOCK TABLES `jobs` WRITE;
+/*!40000 ALTER TABLE `jobs` DISABLE KEYS */;
+/*!40000 ALTER TABLE `jobs` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
 -- Table structure for table `locations`
 --
 
@@ -590,7 +646,7 @@ CREATE TABLE `migrations` (
   `migration` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `batch` int NOT NULL,
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB AUTO_INCREMENT=17 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=18 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -599,7 +655,7 @@ CREATE TABLE `migrations` (
 
 LOCK TABLES `migrations` WRITE;
 /*!40000 ALTER TABLE `migrations` DISABLE KEYS */;
-INSERT INTO `migrations` VALUES (1,'2026_11_26_000001_create_foundation_tables',1),(2,'2026_11_26_000002_create_equipment_and_stock_tables',1),(3,'2026_11_26_000003_create_borrowing_and_return_tables',1),(4,'2026_11_26_000004_create_maintenance_tables',1),(5,'2026_11_26_000005_create_inventory_and_audit_tables',1),(6,'2026_12_03_000001_add_email_to_users',2),(7,'2026_12_05_000001_create_registration_invitations_table',3),(8,'2026_12_05_000002_make_registration_activation_hash_nullable',4),(9,'2026_12_05_000003_add_usage_session_to_borrow_requests',5),(10,'2026_12_10_000001_create_email_otps_tables',6),(11,'2026_12_09_000001_add_list_page_indexes',7),(12,'2026_12_21_000001_create_borrow_reminders_table',8),(13,'2026_12_22_000001_create_equipment_categories_table',9),(14,'2026_12_22_000002_add_must_change_password_to_users',10),(15,'2026_12_22_000003_create_notifications_table',11),(16,'2026_12_22_000004_create_borrow_appeals_table',12);
+INSERT INTO `migrations` VALUES (1,'2026_11_26_000001_create_foundation_tables',1),(2,'2026_11_26_000002_create_equipment_and_stock_tables',1),(3,'2026_11_26_000003_create_borrowing_and_return_tables',1),(4,'2026_11_26_000004_create_maintenance_tables',1),(5,'2026_11_26_000005_create_inventory_and_audit_tables',1),(6,'2026_12_03_000001_add_email_to_users',2),(7,'2026_12_05_000001_create_registration_invitations_table',3),(8,'2026_12_05_000002_make_registration_activation_hash_nullable',4),(9,'2026_12_05_000003_add_usage_session_to_borrow_requests',5),(10,'2026_12_10_000001_create_email_otps_tables',6),(11,'2026_12_09_000001_add_list_page_indexes',7),(12,'2026_12_21_000001_create_borrow_reminders_table',8),(13,'2026_12_22_000001_create_equipment_categories_table',9),(14,'2026_12_22_000002_add_must_change_password_to_users',10),(15,'2026_12_22_000003_create_notifications_table',11),(16,'2026_12_22_000004_create_borrow_appeals_table',12),(17,'2026_12_28_000001_create_jobs_tables',13);
 /*!40000 ALTER TABLE `migrations` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -957,4 +1013,4 @@ UNLOCK TABLES;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-12-27 21:54:19
+-- Dump completed on 2026-12-28 13:35:04
