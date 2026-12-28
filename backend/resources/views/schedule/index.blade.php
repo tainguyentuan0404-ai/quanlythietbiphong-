@@ -42,7 +42,7 @@
             <div class="schedule-grid" style="--days: {{ count($week['days']) }}; --hours: {{ $hours }}; --cols: {{ $cols }}">
                 <div class="schedule-corner"></div>
                 @foreach($week['days'] as $day)
-                    <div class="schedule-day-head {{ $day['date']->isToday() ? 'is-today' : '' }}">{{ $dayName($day['date']) }}<small>{{ $day['date']->format('d/m') }}</small></div>
+                    <div class="schedule-day-head {{ $day['date']->isToday() ? 'is-today' : '' }} {{ $loop->last ? 'is-last' : '' }}">{{ $dayName($day['date']) }}<small>{{ $day['date']->format('d/m') }}</small></div>
                 @endforeach
                 <div class="schedule-hours" aria-hidden="true">
                     @for($hour = $week['start_hour']; $hour < $week['end_hour']; $hour++)
@@ -52,9 +52,12 @@
                 @foreach($week['days'] as $day)
                     <div class="schedule-day">
                         @foreach($day['segments'] as $segment)
-                            @php $session = $segment['session']; @endphp
-                            <a class="schedule-event is-{{ $session->purpose }}" href="{{ route('borrowing.show', $session->id) }}"
-                               style="--top: {{ $segment['start_minute'] - $week['start_hour'] * 60 }}; --len: {{ $segment['end_minute'] - $segment['start_minute'] }}; --lane: {{ $segment['lane'] }}; --lanes: {{ $segment['lanes'] }}">
+                            @php
+                                $session = $segment['session'];
+                                $length = $segment['end_minute'] - $segment['start_minute'];
+                            @endphp
+                            <a class="schedule-event is-{{ $session->purpose }} {{ $length < 120 ? 'is-short' : ($length < 180 ? 'is-medium' : '') }} {{ $segment['start_minute'] + $segment['end_minute'] > ($week['start_hour'] + $week['end_hour']) * 60 ? 'is-low' : '' }}" href="{{ route('borrowing.show', $session->id) }}"
+                               style="--top: {{ $segment['start_minute'] - $week['start_hour'] * 60 }}; --len: {{ $length }}; --lane: {{ $segment['lane'] }}; --lanes: {{ $segment['lanes'] }}">
                                 <span class="schedule-event-head"><strong>{{ $session->room_name }}</strong><span class="schedule-event-time">{{ $session->start->format('H:i') }}–{{ $session->end->format('H:i') }}</span></span>
                                 <span class="schedule-chip is-{{ $session->purpose }}">{{ $purposeLabels[$session->purpose] ?? $session->purpose }}</span>
                                 <span>{{ $session->borrower_name }}</span>
