@@ -327,6 +327,31 @@ class ScheduleTest extends TestCase
         $response->assertSee('--cols: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr)', false);
     }
 
+    public function test_short_and_late_sessions_are_marked_in_the_grid(): void
+    {
+        $room = $this->room('Phòng lịch ngắn');
+        $borrower = $this->user('borrower', 'Người Mượn Buổi Ngắn', 'DHSV95000010');
+        $expected = [
+            $this->request($borrower, $room, '2027-02-01 07:00', '2027-02-01 08:59') => 'schedule-event is-practice is-short',
+            $this->request($borrower, $room, '2027-02-02 07:00', '2027-02-02 09:00') => 'schedule-event is-practice is-medium',
+            $this->request($borrower, $room, '2027-02-03 09:00', '2027-02-03 11:59') => 'schedule-event is-practice is-medium',
+            $this->request($borrower, $room, '2027-02-03 12:00', '2027-02-03 12:30') => 'schedule-event is-practice is-short is-low',
+            $this->request($borrower, $room, '2027-02-01 09:00', '2027-02-01 12:00') => 'schedule-event is-practice',
+            $this->request($borrower, $room, '2027-02-04 12:00', '2027-02-04 14:00') => 'schedule-event is-practice is-medium is-low',
+            $this->request($borrower, $room, '2027-02-05 15:00', '2027-02-05 16:00') => 'schedule-event is-practice is-short is-low',
+            $this->request($borrower, $room, '2027-02-06 11:00', '2027-02-06 17:00') => 'schedule-event is-practice is-low',
+        ];
+
+        $html = $this->actingAs($this->staff)->get(route('schedule.index', ['from' => '2027-02-01', 'to' => '2027-02-06', 'room_id' => $room]))->assertOk()->getContent();
+        $grid = strstr($html, '<ol class="schedule-agenda">', true);
+        foreach ($expected as $id => $class) {
+            self::assertSame(1, preg_match('#<a class="([^"]*)" href="'.preg_quote(route('borrowing.show', $id), '#').'"#', $grid, $found));
+            self::assertSame($class, trim(preg_replace('/\s+/', ' ', $found[1])));
+        }
+        self::assertSame(1, substr_count($grid, 'is-last'));
+        self::assertMatchesRegularExpression('#<div class="schedule-day-head[^"]* is-last">Thứ Bảy#u', $grid);
+    }
+
     public function test_sunday_opens_the_coming_week(): void
     {
         $this->travelTo(Carbon::create(2026, 12, 13, 19, 0, 0, self::TZ));
