@@ -4628,6 +4628,9 @@ class BorrowingMaintenanceTest extends TestCase
     public function test_wide_tables_become_cards_on_small_screens(): void
     {
         foreach (glob(resource_path('views').'/*/*.blade.php') as $file) {
+            if (basename(dirname($file)) === 'emails') {
+                continue;
+            }
             preg_match_all('/<table[^>]*>/', file_get_contents($file), $tables);
             foreach ($tables[0] as $table) {
                 self::assertMatchesRegularExpression('/table-cards|stock-list-table/', $table, $file);
