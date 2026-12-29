@@ -225,6 +225,7 @@ small { display: block; color: var(--muted); }
 .summary-value.accent { color: var(--brand); }
 .summary-value.is-warn { color: var(--danger-text); }
 .meta-strip { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 20px; margin: 0; font-size: var(--fs-base); color: var(--muted); }
+.request-status-note { margin-bottom: 16px; }
 .meta-item { min-width: 0; overflow-wrap: anywhere; }
 .meta-item strong { color: var(--text); font-weight: 500; }
 .metric-inline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; font-variant-numeric: tabular-nums; }
@@ -715,7 +716,18 @@ a.summary-item:hover { border-color: var(--brand-line); box-shadow: 0 4px 14px r
 .inline-edit summary { list-style: none; cursor: pointer; }
 .inline-edit summary::-webkit-details-marker { display: none; }
 .inline-edit form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.inline-edit input { flex: 1 1 160px; min-width: 0; }
+.inline-edit input { flex: 1 1 280px; width: 280px; min-width: 0; }
+.inline-edit[open]:not(.add-location) > summary { display: flex; width: fit-content; margin-left: auto; }
+.inline-edit:not(.add-location) form { justify-content: flex-end; }
+.heading-actions:has(> .inline-edit[open]) { align-items: flex-start; }
+.row-actions { position: relative; }
+.row-actions:has(> .inline-edit[open]) { padding-bottom: 48px; }
+.row-actions > .inline-edit > form { position: absolute; right: 0; bottom: 0; flex-wrap: nowrap; width: 340px; max-width: 100%; margin: 0; }
+.row-actions > .inline-edit select { flex: 1 1 auto; width: 0; min-width: 0; }
+@media (min-width: 641px) {
+    .row-actions { flex-wrap: nowrap; white-space: nowrap; }
+    .row-actions:has(> .inline-edit[open]) { min-width: 340px; }
+}
 .add-location { margin-top: 12px; }
 .borrowing-filter-toggle { margin-bottom: 12px; }
 .borrowing-filter-toggle > summary { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 1px solid var(--border-ctrl); border-radius: var(--r-pill); background: var(--surface); color: var(--text); font-weight: 600; cursor: pointer; list-style: none; }

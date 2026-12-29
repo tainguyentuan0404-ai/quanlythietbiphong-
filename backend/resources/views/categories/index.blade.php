@@ -22,7 +22,7 @@
                 <td data-label="Trạng thái">{{ $category->is_active ? 'Đang dùng' : 'Ngừng sử dụng' }}</td>
                 <td>
                     <div class="row-actions">
-                        <details class="inline-edit">
+                        <details class="inline-edit" name="category-{{ $category->id }}">
                             <summary class="button">Đổi tên</summary>
                             <form method="post" action="{{ route('categories.rename', $category->id) }}">
                                 @csrf
@@ -31,7 +31,7 @@
                             </form>
                         </details>
                         @if($targets->isNotEmpty())
-                        <details class="inline-edit">
+                        <details class="inline-edit" name="category-{{ $category->id }}">
                             <summary class="button">Gộp</summary>
                             <form method="post" action="{{ route('categories.merge', $category->id) }}" data-confirm="Gộp {{ $category->name }} vào nhóm đã chọn? Nhóm {{ $category->name }} sẽ bị xóa.">
                                 @csrf

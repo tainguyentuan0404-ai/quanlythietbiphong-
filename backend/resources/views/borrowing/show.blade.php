@@ -24,9 +24,9 @@
     </div>
 </div>
 @if($borrowRequest->is_overdue)
-    <p class="meta-strip"><span class="tag tag-warn">Đã quá hạn {{ $borrowRequest->overdue_duration }}</span><span>Chưa có xác nhận trả.</span></p>
+    <p class="meta-strip request-status-note"><span class="tag tag-warn">Đã quá hạn {{ $borrowRequest->overdue_duration }}</span><span>Chưa có xác nhận trả.</span></p>
 @elseif($borrowRequest->return_requested_on_time)
-    <p class="meta-strip"><span class="tag tag-pending">Yêu cầu trả đã gửi đúng hạn</span><span>Đang chờ nhân viên tiếp nhận, chưa tính quá hạn.</span></p>
+    <p class="meta-strip request-status-note"><span class="tag tag-pending">Yêu cầu trả đã gửi đúng hạn</span><span>Đang chờ nhân viên tiếp nhận, chưa tính quá hạn.</span></p>
 @endif
 
 @php

@@ -2478,6 +2478,20 @@ class BorrowingMaintenanceTest extends TestCase
             ->assertNotFound();
     }
 
+    public function test_request_status_note_is_spaced_from_the_panel_below(): void
+    {
+        $overdueId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over', dueAt: now('UTC')->subHours(2));
+        $this->createHandover($overdueId, $this->borrower->id);
+        $returnedOnTimeId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over', dueAt: now('UTC')->addHours(2));
+        $this->createReturnRequest($this->createHandover($returnedOnTimeId, $this->borrower->id));
+        DB::table('borrow_requests')->where('id', $returnedOnTimeId)->update(['due_at' => now('UTC')->addMinute()]);
+
+        $this->actingAs($this->staff);
+        $this->get(route('borrowing.show', $overdueId))->assertOk()->assertSee('Chưa có xác nhận trả.')->assertSee('<p class="meta-strip request-status-note">', false);
+        $this->travel(5)->minutes();
+        $this->get(route('borrowing.show', $returnedOnTimeId))->assertOk()->assertSee('Yêu cầu trả đã gửi đúng hạn')->assertSee('<p class="meta-strip request-status-note">', false);
+    }
+
     public function test_staff_wording_and_centered_damage_form(): void
     {
         $note = 'Các thông tin trên do trường quản lý.';
