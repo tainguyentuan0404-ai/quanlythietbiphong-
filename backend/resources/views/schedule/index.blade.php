@@ -11,7 +11,7 @@
 </div>
 <section class="panel">
     <form class="filters schedule-filters" method="get" action="{{ route('schedule.index') }}">
-        <label>Mã người mượn<input type="search" name="code" value="{{ $code }}" placeholder="MSSV hoặc mã giảng viên" maxlength="32" autocapitalize="characters" spellcheck="false"></label>
+        <label>Mã người mượn<input type="search" name="code" value="{{ $code }}" placeholder="MSSV hoặc mã GV" maxlength="32" autocapitalize="characters" spellcheck="false"></label>
         <label>Phòng sử dụng
             <select name="room_id">
                 <option value="">Tất cả phòng</option>

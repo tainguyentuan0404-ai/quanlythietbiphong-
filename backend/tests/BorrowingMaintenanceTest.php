@@ -2506,6 +2506,28 @@ class BorrowingMaintenanceTest extends TestCase
         $this->get(route('personal.maintenance.reports.create'))->assertOk()->assertSee('<div class="page-narrow">', false);
     }
 
+    public function test_damage_form_hides_its_fields_when_there_is_nothing_to_report(): void
+    {
+        $hidden = ['<div class="damage-report-row" hidden>', '<div class="damage-description-field" hidden>', '<button class="primary" type="submit" hidden disabled>Gửi báo hỏng</button>'];
+        $shown = ['<div class="damage-report-row">', '<div class="damage-description-field">', '<button class="primary" type="submit">Gửi báo hỏng</button>'];
+        $message = 'Hiện không có thiết bị thuộc phạm vi của bạn để chọn báo hỏng.';
+
+        $this->actingAs($this->borrower);
+        $page = $this->get(route('personal.maintenance.reports.create'))->assertOk()->assertSee($message)->assertSee('>Hủy</a>', false);
+        $html = preg_replace(['/\s+/', '/ >/'], [' ', '>'], $page->getContent());
+        foreach ($hidden as $part) {
+            $this->assertStringContainsString($part, $html);
+        }
+
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over');
+        $this->createHandoverItem($this->createHandover($requestId, $this->borrower->id), $requestId);
+        $page = $this->get(route('personal.maintenance.reports.create'))->assertOk()->assertDontSee($message);
+        $html = preg_replace(['/\s+/', '/ >/'], [' ', '>'], $page->getContent());
+        foreach ($shown as $part) {
+            $this->assertStringContainsString($part, $html);
+        }
+    }
+
     public function test_personal_damage_reports_link_to_a_request_the_staff_can_open(): void
     {
         $reports = [];

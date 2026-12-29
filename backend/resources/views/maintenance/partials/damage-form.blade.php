@@ -36,7 +36,7 @@
     @csrf
     <input type="hidden" name="submission_token" value="{{ old('submission_token', $submissionToken) }}">
 
-    <div class="damage-report-row">
+    <div class="damage-report-row" @if($hasNoSources) hidden @endif>
         <div class="damage-source-field">
             <label for="damage-source">Thiết bị</label>
             <select id="damage-source" name="source" required data-damage-source>
@@ -84,13 +84,13 @@
         <p class="empty-state">Hiện không có thiết bị thuộc phạm vi của bạn để chọn báo hỏng.</p>
     @endif
 
-    <div class="damage-description-field">
+    <div class="damage-description-field" @if($hasNoSources) hidden @endif>
         <label for="damage-description">Mô tả sự cố</label>
         <textarea id="damage-description" name="description" rows="3" maxlength="5000" required @if($errors->has('description')) aria-invalid="true" @endif>{{ old('description') }}</textarea>
     </div>
 
     <div class="borrowing-form-actions">
-        <button class="primary" type="submit" @disabled($hasNoSources)>Gửi báo hỏng</button>
+        <button class="primary" type="submit" @if($hasNoSources) hidden @endif @disabled($hasNoSources)>Gửi báo hỏng</button>
         @if($inPanel)
             <button type="button" data-damage-close>Hủy</button>
         @else
