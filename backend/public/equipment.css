@@ -432,6 +432,8 @@ a.summary-item:hover { border-color: var(--brand-line); box-shadow: 0 4px 14px r
     header .account-profile-link span { display: none; }
     main .heading-actions, main .request-action-bar { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; }
     .heading-actions > *, .request-action-bar > *, .heading-actions > form > button, .request-action-bar > form > button { width: 100%; }
+    .heading-actions > .inline-edit > summary, .heading-actions > .inline-edit[open]:not(.add-location) > summary { width: 100%; }
+    main .heading > .button { width: 100%; }
     .filters.filters-grid { grid-template-columns: minmax(0, 1fr); }
     .request-action-primary { display: grid; grid-template-columns: minmax(0, 1fr); grid-column: 1 / -1; }
     .request-action-primary > *, .request-action-primary > form > button { width: 100%; }
@@ -495,6 +497,12 @@ a.summary-item:hover { border-color: var(--brand-line); box-shadow: 0 4px 14px r
 .schedule-event .code { font-size: var(--fs-xs); color: var(--neutral-text); }
 .schedule-empty[role="status"] { margin: 0 0 14px; padding: 10px 14px; border: 1px dashed var(--border); border-radius: var(--r-md); background: var(--bg); }
 .schedule-filters select { min-height: 40px; }
+@media (min-width: 641px) {
+    .filters.schedule-filters > label:has(> input[type="search"]) { flex: 1 1 180px; min-width: 0; }
+    .filters.schedule-filters > label > input[type="search"] { min-width: 0; }
+    .schedule-filters > label:has(> select) { flex: 0 1 180px; min-width: 0; }
+    .schedule-filters select { width: 100%; min-width: 0; }
+}
 .schedule-pop { display: none; }
 .schedule-day .schedule-event:hover, .schedule-day .schedule-event:focus-visible { overflow: visible; z-index: 4; }
 .schedule-day .schedule-event:hover .schedule-pop, .schedule-day .schedule-event:focus-visible .schedule-pop { display: grid; gap: 2px; position: absolute; top: calc(100% + 4px); left: 0; z-index: 5; width: max(220px, 100%); padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface); box-shadow: 0 8px 22px rgba(16, 35, 68, 0.2); font-size: var(--fs-xs); color: var(--text); pointer-events: none; }
@@ -727,6 +735,8 @@ a.summary-item:hover { border-color: var(--brand-line); box-shadow: 0 4px 14px r
 @media (min-width: 641px) {
     .row-actions { flex-wrap: nowrap; white-space: nowrap; }
     .row-actions:has(> .inline-edit[open]) { min-width: 340px; }
+    .heading-actions:has(> .inline-edit[open]) { position: relative; padding-bottom: 48px; }
+    .heading-actions > .inline-edit > form { position: absolute; right: 0; bottom: 0; flex-wrap: nowrap; width: 340px; margin: 0; }
 }
 .add-location { margin-top: 12px; }
 .borrowing-filter-toggle { margin-bottom: 12px; }
