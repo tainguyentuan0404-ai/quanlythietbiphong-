@@ -2478,6 +2478,20 @@ class BorrowingMaintenanceTest extends TestCase
             ->assertNotFound();
     }
 
+    public function test_staff_wording_and_centered_damage_form(): void
+    {
+        $note = 'Các thông tin trên do trường quản lý.';
+
+        $this->actingAs($this->staff);
+        $this->get('/borrowing')->assertOk()->assertSee('<span>Chờ bàn giao</span>', false)->assertDontSee('<span>Chờ nhận</span>', false);
+        $this->get('/tai-khoan')->assertOk()->assertDontSee($note);
+        $this->get(route('maintenance.reports.create'))->assertOk()->assertSee('<div class="page-narrow">', false);
+
+        $this->actingAs($this->borrower);
+        $this->get('/tai-khoan')->assertOk()->assertSee($note);
+        $this->get(route('personal.maintenance.reports.create'))->assertOk()->assertSee('<div class="page-narrow">', false);
+    }
+
     public function test_personal_damage_reports_link_to_a_request_the_staff_can_open(): void
     {
         $reports = [];

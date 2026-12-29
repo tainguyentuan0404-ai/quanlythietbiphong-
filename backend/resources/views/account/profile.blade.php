@@ -43,7 +43,9 @@
                 @endif
                 <div><dt>Ngày kích hoạt</dt><dd>{{ $registeredAt ?? '—' }}</dd></div>
             </dl>
+            @unless($user->canManageEquipment())
             <p class="bp-profile-note">Các thông tin trên do trường quản lý. Cần sửa, hãy liên hệ nhân viên phụ trách.</p>
+            @endunless
         </div>
     </section>
 

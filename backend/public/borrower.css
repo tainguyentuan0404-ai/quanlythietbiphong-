@@ -611,8 +611,8 @@ body.borrower-portal {
 }
 .bp-equip-media {
     flex: none;
-    width: 56px;
-    height: 56px;
+    width: 88px;
+    height: 88px;
     background: var(--bg);
     display: flex;
     align-items: center;
