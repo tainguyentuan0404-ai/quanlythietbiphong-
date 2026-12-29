@@ -200,7 +200,7 @@ body.borrower-portal {
 }
 .bp-menu-separator {
     height: 1px;
-    margin: 6px 4px;
+    margin: 6px 0;
     background: var(--border);
 }
 .bp-profile-shell {
