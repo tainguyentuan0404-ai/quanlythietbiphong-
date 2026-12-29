@@ -2478,6 +2478,45 @@ class BorrowingMaintenanceTest extends TestCase
             ->assertNotFound();
     }
 
+    public function test_personal_damage_reports_link_to_a_request_the_staff_can_open(): void
+    {
+        $reports = [];
+        foreach ([$this->borrower, $this->staff] as $owner) {
+            foreach (['handover_item_id', 'return_item_id'] as $source) {
+                $requestId = $this->createBorrowRequest($owner->id, status: 'handed_over');
+                $handoverId = $this->createHandover($requestId, $owner->id);
+                $sourceId = $this->createHandoverItem($handoverId, $requestId);
+                if ($source === 'return_item_id') {
+                    $sourceId = DB::table('return_items')->insertGetId([
+                        'return_record_id' => $this->createReturnRequest($handoverId, $owner->id),
+                        'handover_item_id' => $sourceId,
+                        'good_quantity' => 0,
+                        'damaged_quantity' => 1,
+                        'missing_quantity' => 0,
+                        'destination_location_id' => $this->locationId,
+                    ]);
+                }
+                $reportId = DB::table('damage_reports')->insertGetId([
+                    'equipment_type_id' => $this->equipmentTypeId,
+                    'quantity' => 1,
+                    $source => $sourceId,
+                    'reporter_id' => $this->staff->id,
+                    'description' => 'Không lên nguồn',
+                    'status' => 'open',
+                    'reported_at' => now('UTC'),
+                ]);
+                $reports[$reportId] = route($owner->is($this->staff) ? 'personal.borrowing.show' : 'borrowing.show', $requestId);
+            }
+        }
+
+        $this->actingAs($this->staff);
+        foreach ($reports as $reportId => $url) {
+            $this->get(route('personal.maintenance.index'))->assertOk()->assertSee('href="'.$url.'"', false);
+            $this->get(route('personal.maintenance.reports.show', $reportId))->assertOk()->assertSee('href="'.$url.'"', false);
+            $this->get($url)->assertOk();
+        }
+    }
+
     public function test_staff_can_report_warehouse_damage_and_retry_without_double_counting(): void
     {
         $token = (string) Str::ulid();

@@ -38,7 +38,7 @@
             <div><span class="detail-label">Nguồn báo hỏng</span><strong>Thiết bị đang mượn</strong></div>
         @endif
         @if($report->request_id)
-            <div><span class="detail-label">Phiếu mượn liên quan</span><strong><a href="{{ route($canManage ? 'borrowing.show' : $borrowingRoutePrefix . 'show', $report->request_id) }}">#{{ $report->request_id }}</a></strong></div>
+            <div><span class="detail-label">Phiếu mượn liên quan</span><strong><a href="{{ route($canManage || (int) $report->borrower_id !== (int) auth()->id() ? 'borrowing.show' : $borrowingRoutePrefix . 'show', $report->request_id) }}">#{{ $report->request_id }}</a></strong></div>
             <div><span class="detail-label">Người mượn</span><strong @class(['borrower-name-staff' => ($report->borrower_role_code ?? null) === 'staff'])>{{ $report->borrower_name ?? '—' }}</strong></div>
         @endif
         @if($report->return_item_id)

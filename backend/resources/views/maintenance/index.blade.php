@@ -84,12 +84,12 @@
                             @if($report->handover_item_id)
                                 Thiết bị đang mượn
                                 @if($report->request_id)
-                                    <small class="meta-strip"><a href="{{ route($canManage ? 'borrowing.show' : $borrowingRoutePrefix . 'show', $report->request_id) }}">Phiếu #{{ $report->request_id }}</a><span @class(['borrower-name-staff' => ($report->borrower_role_code ?? null) === 'staff'])>{{ $report->borrower_name }}</span></small>
+                                    <small class="meta-strip"><a href="{{ route($canManage || (int) $report->borrower_id !== (int) auth()->id() ? 'borrowing.show' : $borrowingRoutePrefix . 'show', $report->request_id) }}">Phiếu #{{ $report->request_id }}</a><span @class(['borrower-name-staff' => ($report->borrower_role_code ?? null) === 'staff'])>{{ $report->borrower_name }}</span></small>
                                 @endif
                             @elseif($report->return_item_id)
                                 Ghi nhận khi nhận trả
                                 @if($report->request_id)
-                                    <small class="meta-strip"><a href="{{ route($canManage ? 'borrowing.show' : $borrowingRoutePrefix . 'show', $report->request_id) }}">Phiếu #{{ $report->request_id }}</a><span @class(['borrower-name-staff' => ($report->borrower_role_code ?? null) === 'staff'])>{{ $report->borrower_name }}</span></small>
+                                    <small class="meta-strip"><a href="{{ route($canManage || (int) $report->borrower_id !== (int) auth()->id() ? 'borrowing.show' : $borrowingRoutePrefix . 'show', $report->request_id) }}">Phiếu #{{ $report->request_id }}</a><span @class(['borrower-name-staff' => ($report->borrower_role_code ?? null) === 'staff'])>{{ $report->borrower_name }}</span></small>
                                 @endif
                                 @if($report->location_name)
                                     <small>{{ $report->room_name }} / {{ $report->location_name }}</small>
