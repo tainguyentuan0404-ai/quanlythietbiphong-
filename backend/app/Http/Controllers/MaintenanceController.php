@@ -1337,6 +1337,7 @@ class MaintenanceController
                     'l.name as location_name',
                     'r.name as room_name',
                     DB::raw('COALESCE(br.id, return_br.id) as request_id'),
+                    DB::raw('COALESCE(br.borrower_id, return_br.borrower_id) as borrower_id'),
                     DB::raw('COALESCE(borrower.full_name, return_borrower.full_name) as borrower_name'),
                     DB::raw('COALESCE(borrower_role.code, return_borrower_role.code) as borrower_role_code'),
                     'mj.id as maintenance_job_id',

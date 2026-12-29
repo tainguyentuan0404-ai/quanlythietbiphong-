@@ -21,7 +21,7 @@
 @if($canViewAll)
 <div class="summary-strip" aria-label="Thống kê mượn trả">
     <div class="summary-item"><strong>{{ $pendingCount }}</strong><span>Chờ duyệt</span></div>
-    <div class="summary-item"><strong>{{ $approvedCount }}</strong><span>Chờ nhận</span></div>
+    <div class="summary-item"><strong>{{ $approvedCount }}</strong><span>Chờ bàn giao</span></div>
     <div class="summary-item"><strong>{{ $activeCount }}</strong><span>Đang mượn</span></div>
     <div class="summary-item"><strong>{{ $returnedCount }}</strong><span>Đã trả</span></div>
     <div @class(['summary-item', 'is-warn' => $overdueCount > 0])><strong>{{ $overdueCount }}</strong><span>Quá hạn</span></div>

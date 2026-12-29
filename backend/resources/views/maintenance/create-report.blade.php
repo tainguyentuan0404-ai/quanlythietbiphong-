@@ -5,6 +5,7 @@
 @extends($useBorrowerLayout ? 'layouts.borrower' : 'layout')
 @section('title', 'Báo hỏng thiết bị')
 @section('content')
+<div class="page-narrow">
 <div class="heading">
     <h1>Báo hỏng thiết bị</h1>
     <a class="button" href="{{ route($maintenanceRoutePrefix . 'index') }}">Quay lại danh sách</a>
@@ -18,5 +19,6 @@
     'maintenanceRoutePrefix' => $maintenanceRoutePrefix,
     'inPanel' => false,
 ])
+</div>
 <script src="/damage-report.js?v={{ filemtime(public_path('damage-report.js')) }}" defer></script>
 @endsection
