@@ -14,9 +14,19 @@
         @include('partials.icon', ['name' => 'exclamation-triangle'])
         <p>
             <strong>Chưa tạo được phiếu mới</strong>
-            <span>Bạn đã vi phạm hạn mượn {{ $limitStatus['count'] }} lần trong học kỳ này.{{ $limitStatus['pending'] ? ' Đơn xin mở lại đang chờ xử lý.' : '' }}</span>
+            <span>Bạn đã vi phạm hạn mượn {{ $limitStatus['count'] }} lần trong học kỳ này.{{ $limitStatus['pending'] ? ' Đơn xin mở tài khoản đang chờ xử lý.' : '' }}</span>
         </p>
-        <a class="bp-return-btn" href="{{ route('appeals.create') }}">{{ $limitStatus['pending'] ? 'Xem đơn' : 'Gửi đơn xin mở lại' }}</a>
+        <a class="bp-return-btn" href="{{ route('appeals.create') }}">{{ $limitStatus['pending'] ? 'Xem đơn' : 'Gửi đơn xin mở tài khoản' }}</a>
+    </div>
+@endif
+@if($debtRequestIds !== [])
+    <div class="bp-due-alert is-overdue bp-limit-alert" role="alert">
+        @include('partials.icon', ['name' => 'exclamation-triangle'])
+        <p>
+            <strong>Còn nợ thiết bị</strong>
+            <span>{{ \App\Support\BorrowLimit::debtMessage($debtRequestIds) }}</span>
+        </p>
+        <a class="bp-return-btn" href="{{ route($borrowingRoutePrefix . 'show', $debtRequestIds[0]) }}">Xem phiếu</a>
     </div>
 @endif
 @php $hasFilter = $q !== '' || $category !== null || $onlyReady; @endphp
@@ -89,7 +99,7 @@
                             <a href="{{ route($borrowingRoutePrefix . 'show', $alert->id) }}">Phiếu #{{ $alert->id }}</a>
                             <span>{{ $alert->is_overdue ? 'Hạn '.$alert->due_at_label.', đã trễ '.$alert->overdue_duration.'.' : 'Hạn trả '.$alert->due_at_label.'.' }}</span>
                         </p>
-                        <a class="bp-return-btn" href="{{ route($borrowingRoutePrefix . 'return.create', $alert->id) }}">Yêu cầu trả</a>
+                        <form class="bp-return-form" method="post" action="{{ route($borrowingRoutePrefix . 'return.store', $alert->id) }}" onsubmit="return confirm('Gửi yêu cầu trả thiết bị cho phiếu này?')">@csrf<button class="bp-return-btn" type="submit">Yêu cầu trả</button></form>
                     </div>
                 @endforeach
             </section>
@@ -118,7 +128,7 @@
                                 <span class="bp-req-due">Hạn trả {{ $borrowRequest->due_at_label }}</span>
                             </div>
                             @if($borrowRequest->can_request_return)
-                                <a class="bp-return-btn" href="{{ route($borrowingRoutePrefix . 'return.create', $borrowRequest->id) }}">Yêu cầu trả</a>
+                                <form class="bp-return-form" method="post" action="{{ route($borrowingRoutePrefix . 'return.store', $borrowRequest->id) }}" onsubmit="return confirm('Gửi yêu cầu trả thiết bị cho phiếu này?')">@csrf<button class="bp-return-btn" type="submit">Yêu cầu trả</button></form>
                             @endif
                         </div>
                     </article>

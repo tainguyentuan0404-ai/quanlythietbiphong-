@@ -164,7 +164,7 @@ class InventoryController
 
         $message = $alreadyCreated
             ? 'Đợt kiểm kê này đã được tạo trước đó.'
-            : 'Đã lập đợt kiểm kê và chụp số hồ sơ tại vị trí.';
+            : 'Đã lập đợt kiểm kê và ghi lại số trên sổ tại vị trí.';
 
         return redirect('/inventory-sessions/'.$sessionId)->with('status', $message);
     }
@@ -266,7 +266,7 @@ class InventoryController
             abort_unless($session, 404);
 
             if ($session->status !== 'draft') {
-                throw ValidationException::withMessages(['counted_quantity' => 'Đợt kiểm kê đã hoàn tất nên không thể chỉnh sửa số thực đếm.']);
+                throw ValidationException::withMessages(['counted_quantity' => 'Đợt kiểm kê đã hoàn tất nên không thể chỉnh sửa số đếm được.']);
             }
 
             $item = DB::table('inventory_items')
@@ -301,7 +301,7 @@ class InventoryController
             ]);
         });
 
-        return redirect('/inventory-sessions/'.$id)->with('status', 'Đã lưu số thực đếm.');
+        return redirect('/inventory-sessions/'.$id)->with('status', 'Đã lưu số đếm được.');
     }
 
     public function close(Request $request, int $id)
@@ -324,7 +324,7 @@ class InventoryController
             $uncounted = $items->whereNull('counted_quantity')->count();
             if ($uncounted > 0) {
                 throw ValidationException::withMessages([
-                    'session' => 'Còn '.$uncounted.' dòng chưa nhập số thực đếm. Nhập 0 nếu không thấy chiếc nào trước khi hoàn tất.',
+                    'session' => 'Còn '.$uncounted.' mục chưa nhập số đếm được. Nhập 0 nếu không thấy chiếc nào trước khi hoàn tất.',
                 ]);
             }
 
@@ -393,7 +393,7 @@ class InventoryController
             }
 
             return redirect('/inventory-sessions/'.$sessionId.'?highlight='.$equipment->id)
-                ->with('status', 'Đã định vị loại "'.$equipment->name.'" ('.$equipment->code.').');
+                ->with('status', 'Đã tìm thấy "'.$equipment->name.'" ('.$equipment->code.').');
         }
 
         return redirect('/equipment/'.$equipment->id);

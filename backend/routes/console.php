@@ -132,7 +132,7 @@ Artisan::command('registration:revoke {email} {--staff=} {--yes}', function () {
     }
     $user = DB::table('users')->where('id', $invitation->user_id)->first();
     $this->line("Suất {$invitation->school_code} ({$email}) đang gắn tài khoản {$user->login} - {$user->full_name}.");
-    if (!$this->option('yes') && !$this->confirm('Thu hồi tài khoản này và mở lại suất Gmail?')) {
+    if (!$this->option('yes') && !$this->confirm('Xóa tài khoản này và mở lại suất Gmail?')) {
         $this->info('Đã hủy, chưa thay đổi gì.');
         return 1;
     }
@@ -145,7 +145,7 @@ Artisan::command('registration:revoke {email} {--staff=} {--yes}', function () {
     if ($result['history']) {
         $this->info("Đã khóa tài khoản {$result['login']}, giữ lịch sử phiếu và mở lại suất {$email}.");
         if ($result['open_borrowings'] > 0) {
-            $this->warn("Tài khoản cũ còn {$result['open_borrowings']} phiếu chưa kết thúc, cần đối soát riêng.");
+            $this->warn("Tài khoản cũ còn {$result['open_borrowings']} phiếu đang mở, cần xử lý riêng.");
         }
     } else {
         $this->info("Đã xóa tài khoản {$result['login']} chưa có lịch sử và mở lại suất {$email}.");

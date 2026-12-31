@@ -73,7 +73,7 @@ class HistoryReportTest extends TestCase
             ->assertSee('Mất: <strong>0</strong>', false)
             ->assertSee('<span class="code">'.$code.'</span>', false)
             ->assertSee($code.' - =Máy đo lịch sử')
-            ->assertDontSee('Lịch sử mượn trả, báo hỏng, bảo trì và hồ sơ thất lạc từ dữ liệu nghiệp vụ.')
+            ->assertDontSee('Lịch sử mượn trả, báo hỏng, bảo trì và thiết bị bị mất từ dữ liệu nghiệp vụ.')
             ->assertDontSee('Thử thay đổi từ khóa hoặc bộ lọc.')
             ->assertDontSee('·');
 

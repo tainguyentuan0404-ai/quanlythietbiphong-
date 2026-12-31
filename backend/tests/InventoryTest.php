@@ -428,7 +428,7 @@ class InventoryTest extends TestCase
             ->assertDontSee('class="panel no-print"', false)
             ->assertSee('Người lập biên bản')
             ->assertSee('Nhân viên kiểm kê')
-            ->assertSeeInOrder(['Tổng dòng', 'Đã đếm', 'Khớp hồ sơ', 'Chênh lệch'])
+            ->assertSeeInOrder(['Số mục', 'Đã đếm', 'Đủ', 'Thừa thiếu'])
             ->assertSee('class="meta-strip"', false)
             ->assertDontSee('Phạm vi đếm')
             ->assertDontSee('·');

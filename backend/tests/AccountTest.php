@@ -117,8 +117,8 @@ class AccountTest extends TestCase
             ->assertDontSee('<html', false)
             ->assertSee('<h2 id="account-dialog-title">giangvien.trong@gmail.com</h2>', false)
             ->assertSee('Mã giảng viên')
-            ->assertDontSee('Thu hồi tài khoản');
-        $this->get('/accounts/'.$freeId)->assertOk()->assertSee('<h1>Tài khoản</h1>', false)->assertSee('Chưa đăng ký')->assertDontSee('Suất trường cấp')->assertDontSee('Thu hồi tài khoản');
+            ->assertDontSee('Xóa tài khoản');
+        $this->get('/accounts/'.$freeId)->assertOk()->assertSee('<h1>Tài khoản</h1>', false)->assertSee('Chưa đăng ký')->assertDontSee('Suất trường cấp')->assertDontSee('Xóa tài khoản');
 
         $this->actingAs($student);
         $this->get('/accounts')->assertForbidden();
@@ -144,21 +144,21 @@ class AccountTest extends TestCase
             ->assertSee('Gmail sinh viên')
             ->assertSee('MSSV')
             ->assertSee('data-revoke-open', false)
-            ->assertSee('Xác nhận thu hồi')
+            ->assertSee('Xác nhận xóa')
             ->assertDontSee('Còn 0 phiếu')
             ->assertDontSee('confirm(', false);
         $this->get('/accounts/'.$usedInvitation)
             ->assertOk()
             ->assertSee('đã có lịch sử nghiệp vụ')
-            ->assertSee('Còn 1 phiếu chưa kết thúc.');
+            ->assertSee('Còn 1 phiếu đang mở.');
         $this->get('/accounts/'.$usedInvitation, ['X-Requested-With' => 'XMLHttpRequest'])
             ->assertOk()
             ->assertSee('<h2 id="account-dialog-title">Người Có Phiếu</h2>', false)
             ->assertSee('Phiếu mượn: <strong>1</strong>', false)
             ->assertSee('Chưa kết thúc: <strong>1</strong>', false)
             ->assertSee('data-account-revoke-start', false)
-            ->assertSee('Xác nhận thu hồi')
-            ->assertSee('Còn 1 phiếu chưa kết thúc.')
+            ->assertSee('Xác nhận xóa')
+            ->assertSee('Còn 1 phiếu đang mở.')
             ->assertSee('name="return_tab" value="student"', false);
 
         $this->post('/accounts/'.$freshInvitation.'/revoke', ['user_id' => $used->id])
@@ -168,14 +168,14 @@ class AccountTest extends TestCase
 
         $this->post('/accounts/'.$freshInvitation.'/revoke', ['user_id' => $fresh->id])
             ->assertRedirect('/accounts/'.$freshInvitation)
-            ->assertSessionHas('status', 'Đã xóa tài khoản Người Chưa Phiếu và mở lại suất dhsv94000002@gmail.com.');
+            ->assertSessionHas('status', 'Đã xóa tài khoản Người Chưa Phiếu và mở lại Gmail dhsv94000002@gmail.com.');
         self::assertFalse(User::whereKey($fresh->id)->exists());
         self::assertNull(DB::table('registration_invitations')->where('id', $freshInvitation)->value('user_id'));
         $this->post('/accounts/'.$freshInvitation.'/revoke', ['user_id' => $fresh->id])->assertSessionHasErrors(['user_id']);
 
         $this->post('/accounts/'.$usedInvitation.'/revoke', ['user_id' => $used->id])
             ->assertRedirect('/accounts/'.$usedInvitation);
-        self::assertStringContainsString('còn 1 phiếu chưa kết thúc', session('status'));
+        self::assertStringContainsString('còn 1 phiếu đang mở', session('status'));
         $used->refresh();
         self::assertFalse((bool) $used->is_active);
         self::assertNull($used->email);
@@ -452,7 +452,7 @@ class AccountTest extends TestCase
 
         $this->post('/accounts/invitations', ['account_type' => 'lecturer', 'school_code' => ' dhgv9500001 ', 'email' => ' GV.Moi@Gmail.com '])
             ->assertRedirect(route('accounts.index', ['tab' => 'lecturer']))
-            ->assertSessionHas('status', 'Đã cấp 1 suất mới.');
+            ->assertSessionHas('status', 'Đã thêm 1 tài khoản mới.');
         $this->assertDatabaseHas('registration_invitations', ['school_code' => 'DHGV9500001', 'email' => 'gv.moi@gmail.com', 'account_type' => 'lecturer', 'user_id' => null]);
         $id = DB::table('registration_invitations')->where('school_code', 'DHGV9500001')->value('id');
         $this->assertDatabaseHas('activity_logs', ['actor_id' => $staff->id, 'subject_type' => 'registration_invitation', 'subject_id' => $id, 'action' => 'registration_issue']);
@@ -471,15 +471,15 @@ class AccountTest extends TestCase
 
         $this->post('/accounts/invitations/import', ['lines' => "sv\tDHSV95000002\tb@gmail.com\r\ngv,DHGV9500001,gv.moi@gmail.com\n", 'return_tab' => 'student'])
             ->assertSessionHasNoErrors()
-            ->assertSessionHas('status', 'Đã cấp 1 suất mới.');
+            ->assertSessionHas('status', 'Đã thêm 1 tài khoản mới.');
         $this->assertDatabaseHas('registration_invitations', ['school_code' => 'DHSV95000002', 'email' => 'b@gmail.com']);
 
         $csv = \Illuminate\Http\UploadedFile::fake()->createWithContent('danh-sach.csv', "\xEF\xBB\xBFnhom,ma,email\nsv,DHSV95000003,c@gmail.com\ngv,DHGV9500004,d@gmail.com\n");
         $this->post('/accounts/invitations/import', ['file' => $csv, 'return_tab' => 'lecturer'])
             ->assertRedirect(route('accounts.index', ['tab' => 'lecturer']))
-            ->assertSessionHas('status', 'Đã cấp 2 suất mới.');
+            ->assertSessionHas('status', 'Đã thêm 2 tài khoản mới.');
         $this->post('/accounts/invitations/import', ['file' => \Illuminate\Http\UploadedFile::fake()->createWithContent('danh-sach.csv', "sv,DHSV95000003,c@gmail.com\n")])
-            ->assertSessionHas('status', 'Tất cả suất trong danh sách đã được cấp trước đó.');
+            ->assertSessionHas('status', 'Tất cả tài khoản trong danh sách đã được thêm trước đó.');
         $this->post('/accounts/invitations/import', [])->assertSessionHasErrors('invitation');
         $this->post('/accounts/invitations/import', ['file' => \Illuminate\Http\UploadedFile::fake()->create('anh.png', 10, 'image/png')])->assertSessionHasErrors('file');
         $this->post('/accounts/invitations/import', ['lines' => str_repeat("sv,DHSV95000009,z@gmail.com\n", 501)])->assertSessionHasErrors('invitation');

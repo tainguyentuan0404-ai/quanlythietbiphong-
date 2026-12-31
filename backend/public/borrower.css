@@ -795,6 +795,9 @@ body.borrower-portal {
     text-decoration: none;
     white-space: nowrap;
 }
+.bp-return-form {
+    display: contents;
+}
 .bp-return-btn:hover {
     background: var(--brand-soft);
     border-color: var(--brand);

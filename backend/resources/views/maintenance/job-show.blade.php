@@ -2,20 +2,14 @@
 @section('title', 'Chi tiết công việc bảo trì')
 @section('content')
 @php
-    $stockState = fn ($condition, $use) => (['good' => 'Tốt', 'damaged' => 'Hỏng', 'unknown' => 'Chưa rõ'][$condition] ?? 'Không rõ').', '.(['ready' => 'sẵn sàng', 'blocked' => 'chờ xử lý', 'maintenance' => 'đang bảo trì', 'retired' => 'thanh lý'][$use] ?? 'không rõ');
+    $stockState = fn ($condition, $use) => (['good' => 'Tốt', 'damaged' => 'Hỏng', 'unknown' => 'Chưa rõ'][$condition] ?? 'Không rõ').', '.(['ready' => 'sẵn sàng', 'blocked' => 'chờ xử lý', 'maintenance' => 'đang bảo trì', 'retired' => 'bỏ luôn'][$use] ?? 'không rõ');
 @endphp
 <div class="heading">
     <div class="heading-title">
         <h1>Công việc bảo trì #{{ $job->id }}</h1>
-        <span @class(['tag', 'status-tag', 'tag-pending' => $job->status === 'in_progress'])>{{ ['scheduled' => 'Đã lập lịch', 'in_progress' => 'Đang bảo trì', 'accepted' => 'Đã nghiệm thu'][$job->status] ?? $job->status }}</span>
+        <span @class(['tag', 'status-tag', 'tag-pending' => $job->status === 'in_progress'])>{{ ['scheduled' => 'Đã lập lịch', 'in_progress' => 'Đang bảo trì', 'accepted' => 'Đã sửa xong'][$job->status] ?? $job->status }}</span>
     </div>
     <div class="heading-actions">
-        @if($canStart && $job->status === 'scheduled')
-            <form method="post" action="{{ route('maintenance.jobs.start', $job->id) }}" onsubmit="return confirm('Bắt đầu bảo trì và chuyển thiết bị sang trạng thái đang bảo trì?')">
-                @csrf
-                <button class="primary" type="submit">Bắt đầu bảo trì</button>
-            </form>
-        @endif
         <a class="button" href="{{ route('maintenance.jobs.index') }}">Danh sách công việc</a>
     </div>
 </div>
@@ -26,14 +20,14 @@
         <div><span class="detail-label">Báo cáo hư hỏng</span><strong><a href="{{ route('maintenance.reports.show', $job->damage_report_id) }}">#{{ $job->damage_report_id }}</a></strong></div>
         <div><span class="detail-label">Thiết bị</span><span class="entity-stack"><strong>{{ $job->equipment_name }}</strong><span class="code">{{ $job->equipment_code }}</span></span></div>
         <div><span class="detail-label">Số lượng công việc</span><strong>{{ $job->quantity }} / {{ $job->report_quantity }} chiếc được báo hỏng</strong></div>
-        <div><span class="detail-label">Người phụ trách</span><strong>{{ $job->technician_name ?? 'Chưa phân công' }}</strong></div>
+        <div><span class="detail-label">Người phụ trách</span><strong>{{ $job->technician_name ?? 'Chưa giao' }}</strong></div>
         <div><span class="detail-label">Thời gian dự kiến</span><strong>{{ $job->planned_at ? \App\Support\LocalTime::format($job->planned_at) : 'Chưa đặt lịch' }}</strong></div>
         <div><span class="detail-label">Thời điểm bắt đầu</span><strong>{{ $job->started_at ? \App\Support\LocalTime::format($job->started_at) : 'Chưa bắt đầu' }}</strong></div>
-        <div><span class="detail-label">Thời điểm nghiệm thu</span><strong>{{ $job->accepted_at ? \App\Support\LocalTime::format($job->accepted_at) : 'Chưa nghiệm thu' }}</strong></div>
+        <div><span class="detail-label">Thời điểm sửa xong</span><strong>{{ $job->accepted_at ? \App\Support\LocalTime::format($job->accepted_at) : 'Chưa sửa xong' }}</strong></div>
         <div><span class="detail-label">Thời lượng thực hiện</span><strong>{{ $executionDuration ?? 'Chưa bắt đầu' }}</strong></div>
-        <div><span class="detail-label">Vị trí nguồn</span><strong>{{ $job->room_name ? $job->room_name.' / '.$job->location_name : 'Thiết bị chưa có trong kho' }}</strong></div>
-        <div><span class="detail-label">Tiến độ kết quả</span><strong>{{ $job->repaired_quantity + $job->damaged_quantity + $job->retired_quantity }} / {{ $job->quantity }} thiết bị đã phân loại</strong></div>
-        <div><span class="detail-label">Kết quả hiện tại</span><span class="metric-inline"><span class="metric-pair">Đã sửa <strong>{{ $job->repaired_quantity }}</strong></span><span class="metric-pair">Còn hỏng <strong>{{ $job->damaged_quantity }}</strong></span><span class="metric-pair">Không thể sửa <strong>{{ $job->retired_quantity }}</strong></span></span></div>
+        <div><span class="detail-label">Tủ đang để</span><strong>{{ $job->room_name ? $job->room_name.' / '.$job->location_name : 'Thiết bị chưa có trong kho' }}</strong></div>
+        <div><span class="detail-label">Tiến độ kết quả</span><strong>{{ $job->repaired_quantity + $job->damaged_quantity + $job->retired_quantity }} / {{ $job->quantity }} thiết bị đã có kết quả</strong></div>
+        <div><span class="detail-label">Kết quả hiện tại</span><span class="metric-inline"><span class="metric-pair">Đã sửa <strong>{{ $job->repaired_quantity }}</strong></span><span class="metric-pair">Chưa sửa được <strong>{{ $job->damaged_quantity }}</strong></span><span class="metric-pair">Bỏ luôn <strong>{{ $job->retired_quantity }}</strong></span></span></div>
         <div><span class="detail-label">Chi phí bảo trì</span><strong>{{ $job->cost_amount !== null ? number_format((float) $job->cost_amount, fmod((float) $job->cost_amount, 1.0) == 0.0 ? 0 : 2, ',', '.').' đ' : 'Chưa ghi nhận' }}</strong></div>
         @if($job->request_id)
             <div><span class="detail-label">Phiếu mượn liên quan</span><strong><a href="{{ route('borrowing.show', $job->request_id) }}">#{{ $job->request_id }}</a></strong></div>
@@ -43,20 +37,20 @@
     <p>{{ $job->report_description }}</p>
 </section>
 
-@if($canUpdateProgress && $job->status === 'in_progress')
+@if($canUpdateProgress && in_array($job->status, ['scheduled', 'in_progress'], true))
     <form class="panel borrowing-form" method="post" action="{{ route('maintenance.jobs.progress', $job->id) }}">
         @csrf
-        <h2>Cập nhật tiến độ bảo trì</h2>
+        <h2>Kết quả sửa</h2>
         <div class="detail-grid">
             <label for="repaired-quantity">Số lượng sửa thành công
                 <input id="repaired-quantity" type="number" name="repaired_quantity"@error('repaired_quantity') aria-invalid="true"@enderror min="0" max="{{ $job->quantity }}" step="1" value="{{ old('repaired_quantity', $job->repaired_quantity) }}" required>
                 @error('repaired_quantity')<small class="field-error" role="alert">{{ $message }}</small>@enderror
             </label>
-            <label for="damaged-quantity">Số lượng vẫn hỏng
+            <label for="damaged-quantity">Số lượng chưa sửa được
                 <input id="damaged-quantity" type="number" name="damaged_quantity"@error('damaged_quantity') aria-invalid="true"@enderror min="0" max="{{ $job->quantity }}" step="1" value="{{ old('damaged_quantity', $job->damaged_quantity) }}" required>
                 @error('damaged_quantity')<small class="field-error" role="alert">{{ $message }}</small>@enderror
             </label>
-            <label for="retired-quantity">Số lượng không thể sửa
+            <label for="retired-quantity">Số lượng bỏ luôn
                 <input id="retired-quantity" type="number" name="retired_quantity"@error('retired_quantity') aria-invalid="true"@enderror min="0" max="{{ $job->quantity }}" step="1" value="{{ old('retired_quantity', $job->retired_quantity) }}" required>
                 @error('retired_quantity')<small class="field-error" role="alert">{{ $message }}</small>@enderror
             </label>
@@ -69,7 +63,7 @@
         <div class="borrowing-form-actions">
             <button @class(['primary' => !$canAccept]) type="submit">Lưu tiến độ</button>
             @if($canAccept)
-                <button class="primary" type="submit" name="accept" value="1" onclick="return confirm('Lưu kết quả, nghiệm thu và cập nhật tồn kho?')">Lưu và nghiệm thu</button>
+                <button class="primary" type="submit" name="accept" value="1" onclick="return confirm('Lưu kết quả, xác nhận sửa xong và cập nhật tồn kho?')">Lưu và xác nhận sửa xong</button>
             @endif
         </div>
     </form>
@@ -77,21 +71,21 @@
 
 @if($canAccept && $job->status === 'in_progress')
     <section class="panel">
-        <h2>Nghiệm thu</h2>
+        <h2>Xác nhận sửa xong</h2>
         @if((int) $job->repaired_quantity + (int) $job->damaged_quantity + (int) $job->retired_quantity === (int) $job->quantity)
-            <form method="post" action="{{ route('maintenance.jobs.accept', $job->id) }}" onsubmit="return confirm('Xác nhận nghiệm thu và cập nhật tồn kho theo kết quả bảo trì?')">
+            <form method="post" action="{{ route('maintenance.jobs.accept', $job->id) }}" onsubmit="return confirm('Xác nhận sửa xong và cập nhật tồn kho theo kết quả bảo trì?')">
                 @csrf
                 @error('job')<p class="field-error" role="alert">{{ $message }}</p>@enderror
-                <button class="primary" type="submit">Hoàn tất nghiệm thu</button>
+                <button class="primary" type="submit">Xác nhận sửa xong</button>
             </form>
         @else
-            <p class="hint">Cần phân loại đủ {{ $job->quantity }} thiết bị trước khi nghiệm thu. Hiện đã phân loại {{ $job->repaired_quantity + $job->damaged_quantity + $job->retired_quantity }}.</p>
+            <p class="hint">Cần nhập kết quả cho đủ {{ $job->quantity }} thiết bị trước khi xác nhận sửa xong. Hiện đã có kết quả {{ $job->repaired_quantity + $job->damaged_quantity + $job->retired_quantity }}.</p>
         @endif
     </section>
 @endif
 
 <section class="panel">
-    <h2>Biến động tồn kho</h2>
+    <h2>Đồ chuyển đi đâu</h2>
     @if($movements->isNotEmpty())
         @foreach($movements as $movement)
             <article class="activity-entry">
@@ -100,7 +94,7 @@
             </article>
         @endforeach
     @else
-        <p class="muted">Chưa có biến động tồn kho.</p>
+        <p class="muted">Chưa chuyển đi đâu.</p>
     @endif
 </section>
 

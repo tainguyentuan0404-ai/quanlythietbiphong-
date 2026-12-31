@@ -84,6 +84,7 @@ class BorrowerPortalController
         $recentRequests = DB::table('borrow_requests as br')
             ->leftJoin('handovers as h', 'h.request_id', '=', 'br.id')
             ->leftJoin('return_records as rr', 'rr.handover_id', '=', 'h.id')
+            ->leftJoin('borrow_debts as bd', 'bd.return_record_id', '=', 'rr.id')
             ->where('br.borrower_id', $user->id)
             ->orderByDesc('br.submitted_at')
             ->orderByDesc('br.id')
@@ -99,6 +100,8 @@ class BorrowerPortalController
                 'rr.id as return_record_id',
                 'rr.status as return_status',
                 'rr.requested_at as return_requested_at',
+                'bd.due_date as debt_due_date',
+                'bd.settled_at as debt_settled_at',
             ]);
 
         $requestIds = $recentRequests->pluck('id');
@@ -171,6 +174,7 @@ class BorrowerPortalController
             'onlyReady' => $onlyReady,
             'dueAlerts' => $dueAlerts,
             'limitStatus' => BorrowLimit::status($user),
+            'debtRequestIds' => BorrowLimit::openDebtRequestIds((int) $user->id),
             'borrowingRoutePrefix' => 'personal.borrowing.',
             'maintenanceRoutePrefix' => 'personal.maintenance.',
         ]);

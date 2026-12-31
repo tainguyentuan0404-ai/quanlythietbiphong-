@@ -1,7 +1,7 @@
 @extends('layout')
-@section('title', 'Đơn xin mở lại')
+@section('title', 'Đơn xin mở tài khoản')
 @section('content')
-<div class="heading"><h1>Đơn xin mở lại</h1><a class="button" href="{{ route('borrowing.index') }}">Quay lại</a></div>
+<div class="heading"><h1>Đơn xin mở tài khoản</h1><a class="button" href="{{ route('borrowing.index') }}">Quay lại</a></div>
 @forelse($appeals as $appeal)
     <section class="panel appeal-card">
         <div class="heading-title">

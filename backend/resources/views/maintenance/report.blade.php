@@ -30,19 +30,19 @@
         <div><span class="detail-label">Thời điểm báo</span><strong>{{ \App\Support\LocalTime::format($report->reported_at) }}</strong></div>
         @if($report->source_balance_id)
             <div>
-                <span class="detail-label">Vị trí / nguồn tồn kho</span>
+                <span class="detail-label">Tủ đang để</span>
                 <strong>{{ $report->room_name ?? '—' }} / {{ $report->location_name ?? '—' }}</strong>
             </div>
         @endif
         @if($report->handover_item_id)
-            <div><span class="detail-label">Nguồn báo hỏng</span><strong>Thiết bị đang mượn</strong></div>
+            <div><span class="detail-label">Nguồn</span><strong>Thiết bị đang mượn</strong></div>
         @endif
         @if($report->request_id)
             <div><span class="detail-label">Phiếu mượn liên quan</span><strong><a href="{{ route($canManage || (int) $report->borrower_id !== (int) auth()->id() ? 'borrowing.show' : $borrowingRoutePrefix . 'show', $report->request_id) }}">#{{ $report->request_id }}</a></strong></div>
             <div><span class="detail-label">Người mượn</span><strong @class(['borrower-name-staff' => ($report->borrower_role_code ?? null) === 'staff'])>{{ $report->borrower_name ?? '—' }}</strong></div>
         @endif
         @if($report->return_item_id)
-            <div><span class="detail-label">Nguồn báo hỏng</span><strong>Ghi nhận khi nhận trả</strong></div>
+            <div><span class="detail-label">Nguồn</span><strong>Ghi nhận khi nhận trả</strong></div>
             <div><span class="detail-label">Tình trạng xác nhận khi trả</span><strong>{{ $report->returned_damaged_quantity ?? 0 }} chiếc hỏng</strong></div>
             @if($report->return_received_at)
                 <div><span class="detail-label">Thời điểm xác nhận trả</span><strong>{{ \App\Support\LocalTime::format($report->return_received_at) }}</strong></div>
@@ -64,13 +64,13 @@
                     @else
                         Công việc #{{ $job->id }}
                     @endif
-                    <span @class(['tag', 'status-tag', 'tag-pending' => $job->status === 'in_progress'])>{{ ['scheduled' => 'Đã lập lịch', 'in_progress' => 'Đang bảo trì', 'accepted' => 'Đã nghiệm thu'][$job->status] ?? $job->status }}</span>
+                    <span @class(['tag', 'status-tag', 'tag-pending' => $job->status === 'in_progress'])>{{ ['scheduled' => 'Đã lập lịch', 'in_progress' => 'Đang bảo trì', 'accepted' => 'Đã sửa xong'][$job->status] ?? $job->status }}</span>
                 </strong>
-                <span class="muted">Kỹ thuật viên: {{ $job->technician_name ?? 'Chưa phân công' }}</span>
+                <span class="muted">Kỹ thuật viên: {{ $job->technician_name ?? 'Chưa giao' }}</span>
             </div>
-            <p class="metric-inline"><span class="metric-pair">Số lượng <strong>{{ $job->quantity }}</strong></span><span class="metric-pair">Đã sửa <strong>{{ $job->repaired_quantity }}</strong></span><span class="metric-pair">Còn hỏng <strong>{{ $job->damaged_quantity }}</strong></span><span class="metric-pair">Thanh lý <strong>{{ $job->retired_quantity }}</strong></span></p>
+            <p class="metric-inline"><span class="metric-pair">Số lượng <strong>{{ $job->quantity }}</strong></span><span class="metric-pair">Đã sửa <strong>{{ $job->repaired_quantity }}</strong></span><span class="metric-pair">Chưa sửa được <strong>{{ $job->damaged_quantity }}</strong></span><span class="metric-pair">Bỏ luôn <strong>{{ $job->retired_quantity }}</strong></span></p>
             @if($job->room_name || $job->location_name)
-                <small>Vị trí đang phân công: {{ $job->room_name ?? '—' }} / {{ $job->location_name ?? '—' }}</small>
+                <small>Tủ đang để: {{ $job->room_name ?? '—' }} / {{ $job->location_name ?? '—' }}</small>
             @endif
             @if($job->planned_at)
                 <small>Dự kiến: {{ \App\Support\LocalTime::format($job->planned_at) }}</small>
@@ -79,7 +79,7 @@
                 <small>Bắt đầu: {{ \App\Support\LocalTime::format($job->started_at) }}</small>
             @endif
             @if($job->accepted_at)
-                <small>Nghiệm thu: {{ \App\Support\LocalTime::format($job->accepted_at) }}</small>
+                <small>Sửa xong: {{ \App\Support\LocalTime::format($job->accepted_at) }}</small>
             @endif
         </article>
     @empty

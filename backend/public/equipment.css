@@ -116,10 +116,6 @@ h1, h2 { margin: 0 0 14px; }
 .damage-return-reminder { margin: 2px 0 0; font-size: var(--fs-sm); color: var(--brand); line-height: 1.45; font-weight: 400; }
 .damage-description-field textarea { resize: vertical; }
 .damage-report-form .borrowing-form-actions button, .damage-report-form .borrowing-form-actions .button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 7px 16px; line-height: 1.25; }
-.return-request-form { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; max-width: 720px; }
-.return-confirm-check { display: inline-flex; align-items: center; gap: 10px; font-weight: 500; cursor: pointer; }
-.return-confirm-check input[type="checkbox"] { width: 18px; height: 18px; flex-shrink: 0; }
-.return-submit-button { width: fit-content; min-height: 44px; padding: 10px 18px; }
 .reject-panel { margin-top: 14px; width: 100%; max-width: 560px; padding: 16px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--r-md); }
 .reject-field { display: grid; gap: 8px; }
 .reject-field label { display: block; font-weight: 600; color: var(--text); }
@@ -284,6 +280,7 @@ small { display: block; color: var(--muted); }
 .filters.filters-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .filters-grid > label, .filters-grid > label:has(> input[type="search"]) { min-width: 0; }
 .filters-grid input, .filters-grid select { width: 100%; min-width: 0; }
+.summary-strip.is-seven { --kpi-cols: 7; }
 .summary-strip { display: grid; grid-template-columns: repeat(var(--kpi-cols, 6), minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
 .summary-item { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 12px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); color: var(--text); text-decoration: none; }
 .summary-item span { order: -1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); color: var(--muted); }
@@ -320,6 +317,12 @@ a.summary-item:hover { border-color: var(--brand-line); box-shadow: 0 4px 14px r
 .pagination .is-disabled { color: var(--border-ctrl); background: var(--bg); }
 .pagination .pagination-gap { border-color: transparent; background: transparent; color: var(--muted); padding: 0 4px; min-width: 0; }
 .borrowing-form { display: grid; gap: 20px; }
+.debt-fields { display: grid; gap: 14px; min-width: 0; margin: 0; padding: 14px 16px 16px; border: 1px solid var(--warn-bd, var(--border)); border-radius: var(--r-md); }
+.debt-settle { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
+.debt-settle .detail-grid { align-items: start; }
+.debt-fields[hidden] { display: none; }
+.debt-fields legend { padding: 0 6px; font-weight: 600; }
+.debt-fields input { max-width: 220px; }
 .borrowing-schedule { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .borrowing-items-heading { margin: 0; }
 .borrowing-items-heading h2 { margin-bottom: 4px; }
@@ -382,6 +385,7 @@ a.summary-item:hover { border-color: var(--brand-line); box-shadow: 0 4px 14px r
 @media (max-width: 1180px) {
     .dashboard-main-grid { grid-template-columns: 1fr; }
     .summary-grid-borrowing, .summary-strip:not([style*="--kpi-cols"]) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .summary-strip.is-seven:not([style*="--kpi-cols"]) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .filters.filters-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 900px) {
@@ -451,8 +455,7 @@ a.summary-item:hover { border-color: var(--brand-line); box-shadow: 0 4px 14px r
     .handover-item-card { padding: 14px; }
     .damage-report-row { grid-template-columns: 1fr; gap: 14px; }
     .damage-quantity-field input { width: 120px; }
-    .return-submit-button { width: fit-content; min-height: 44px; }
-    .equipment-location-qty-row { grid-template-columns: 1fr; }
+        .equipment-location-qty-row { grid-template-columns: 1fr; }
     .equipment-modal-card { padding: 16px; }
     .borrowing-item-row, .detail-grid { grid-template-columns: minmax(0, 1fr); }
     .borrowing-item-row { gap: 12px; padding: 14px; }

@@ -437,7 +437,7 @@ class RegistrationTest extends TestCase
         self::assertSame($intruderId, (int) DB::table('registration_invitations')->where('email', $email)->value('user_id'));
 
         self::assertSame(0, Artisan::call('registration:revoke', ['email' => $email, '--staff' => 'staff.thuhoi', '--yes' => true]));
-        self::assertStringContainsString('1 phiếu chưa kết thúc', Artisan::output());
+        self::assertStringContainsString('1 phiếu đang mở', Artisan::output());
         $old = User::findOrFail($intruderId);
         self::assertFalse((bool) $old->is_active);
         self::assertNull($old->email);

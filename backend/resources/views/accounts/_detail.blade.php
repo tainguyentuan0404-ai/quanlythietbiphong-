@@ -23,20 +23,20 @@
     </div>
     @if($user)
         @include('accounts._manage', ['returnToList' => true])
-        <button type="button" class="button-link-danger" data-account-revoke-start>Thu hồi tài khoản</button>
+        <button type="button" class="button-link-danger" data-account-revoke-start>Xóa tài khoản</button>
     @endif
 </div>
 @if($user)
     <div data-account-step="confirm" hidden>
-        <h3 class="account-confirm-title">Thu hồi tài khoản?</h3>
+        <h3 class="account-confirm-title">Xóa tài khoản?</h3>
         <p class="revoke-who"><strong>{{ $user->full_name }}</strong><span class="accounts-email">{{ $invitation->email }}</span></p>
         @if($usage['history'])
-            <p class="account-confirm-text">Tài khoản đã có lịch sử nghiệp vụ. Thu hồi sẽ khóa đăng nhập, các phiếu cũ vẫn thuộc tài khoản này và Gmail được mở lại để đăng ký tài khoản mới.</p>
+            <p class="account-confirm-text">Tài khoản đã có lịch sử nghiệp vụ. Xóa sẽ khóa đăng nhập, các phiếu cũ vẫn thuộc tài khoản này và Gmail được mở lại để đăng ký tài khoản mới.</p>
         @else
-            <p class="account-confirm-text">Tài khoản chưa có phiếu hay lịch sử. Thu hồi sẽ xóa tài khoản này và mở lại Gmail để chủ Gmail đăng ký lại.</p>
+            <p class="account-confirm-text">Tài khoản chưa có phiếu hay lịch sử. Xóa sẽ gỡ hẳn tài khoản này và mở lại Gmail để chủ Gmail đăng ký lại.</p>
         @endif
         @if($usage['open_borrowings'] > 0)
-            <p class="account-confirm-text revoke-open">Còn {{ $usage['open_borrowings'] }} phiếu chưa kết thúc.</p>
+            <p class="account-confirm-text revoke-open">Còn {{ $usage['open_borrowings'] }} phiếu đang mở.</p>
         @endif
         <form method="post" action="{{ route('accounts.revoke', $invitation->id) }}" class="equipment-modal-actions account-confirm-actions" data-account-revoke-form>
             @csrf
@@ -45,7 +45,7 @@
             <input type="hidden" name="return_q" value="">
             <input type="hidden" name="return_status" value="">
             <button type="button" data-account-revoke-back>Quay lại</button>
-            <button type="submit" class="button-danger">Xác nhận thu hồi</button>
+            <button type="submit" class="button-danger">Xác nhận xóa</button>
         </form>
     </div>
 @endif

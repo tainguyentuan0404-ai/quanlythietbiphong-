@@ -98,7 +98,7 @@
                             <input type="number" name="quantity" min="1" max="4294967295" step="1" value="{{ $isTransferOld ? old('quantity', 1) : 1 }}" required>
                         </label>
                         <label>Lý do (tùy chọn)
-                            <input type="text" name="reason" maxlength="500" value="{{ $isTransferOld ? old('reason') : '' }}" placeholder="Ví dụ: Điều phối phục vụ ca thực hành">
+                            <input type="text" name="reason" maxlength="500" value="{{ $isTransferOld ? old('reason') : '' }}" placeholder="Ví dụ: Chuyển đồ phục vụ ca thực hành">
                         </label>
                         <button class="primary" type="submit">Xác nhận chuyển tủ</button>
                     </form>

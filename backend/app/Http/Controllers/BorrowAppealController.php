@@ -31,7 +31,7 @@ class BorrowAppealController
         $user = $request->user();
         abort_unless($user->canAccessBorrowing(), 403);
         $data = $request->validate(['reason' => 'required|string|max:1000'], [
-            'reason.required' => 'Nhập lý do xin mở lại.',
+            'reason.required' => 'Nhập lý do xin mở tài khoản.',
             'reason.max' => 'Lý do tối đa 1000 ký tự.',
         ]);
 
@@ -49,11 +49,11 @@ class BorrowAppealController
             ActivityLog::record($user->id, 'borrow_appeal', $id, 'submit', [], $now);
             $staffIds = DB::table('users as u')->join('roles as r', 'r.id', '=', 'u.role_id')->where('r.code', 'staff')->where('u.is_active', true)->pluck('u.id');
             foreach ($staffIds as $staffId) {
-                WebNotifier::push((int) $staffId, 'appeal_submitted', 'Đơn xin mở lại quyền mượn', route('appeals.index', [], false), $user->full_name, "appeal-{$id}-staff-{$staffId}");
+                WebNotifier::push((int) $staffId, 'appeal_submitted', 'Đơn xin mở tài khoản', route('appeals.index', [], false), $user->full_name, "appeal-{$id}-staff-{$staffId}");
             }
         });
 
-        return redirect()->route('appeals.create')->with('status', 'Đã gửi đơn xin mở lại.');
+        return redirect()->route('appeals.create')->with('status', 'Đã gửi đơn xin mở tài khoản.');
     }
 
     public function index(Request $request)

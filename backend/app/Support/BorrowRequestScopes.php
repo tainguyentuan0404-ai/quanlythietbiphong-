@@ -16,6 +16,20 @@ final class BorrowRequestScopes
             ->where('confirmed_record.status', 'confirmed');
     }
 
+    public static function finishedReturnExists(Builder $query): Builder
+    {
+        return self::confirmedReturnExists($query)
+            ->leftJoin('borrow_debts as finished_debt', 'finished_debt.return_record_id', '=', 'confirmed_record.id')
+            ->where(fn ($finished) => $finished->whereNull('finished_debt.id')->orWhereNotNull('finished_debt.settled_at'));
+    }
+
+    public static function openDebtExists(Builder $query): Builder
+    {
+        return self::confirmedReturnExists($query)
+            ->join('borrow_debts as open_debt', 'open_debt.return_record_id', '=', 'confirmed_record.id')
+            ->whereNull('open_debt.settled_at');
+    }
+
     public static function overdue(Builder $query, Carbon $now): Builder
     {
         return $query

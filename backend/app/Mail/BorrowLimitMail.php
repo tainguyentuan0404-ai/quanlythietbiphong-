@@ -11,7 +11,7 @@ class BorrowLimitMail extends Mailable
     private const SUBJECTS = [
         'borrow_blocked' => 'Tạm dừng quyền mượn thiết bị',
         'appeal_approved' => 'Đã mở lại quyền mượn thiết bị',
-        'appeal_rejected' => 'Đơn xin mở lại bị từ chối',
+        'appeal_rejected' => 'Đơn xin mở tài khoản bị từ chối',
     ];
 
     public function __construct(
