@@ -17,7 +17,7 @@
     <div class="summary-item"><strong>{{ number_format($stats['maintenance_cost'], 0, ',', '.') }} đ</strong><span>Chi phí sửa</span></div>
 </div>
 @if($stats['discrepancy'] !== null)
-<p class="metric-inline"><span class="metric-pair">Dòng lệch kiểm kê: <strong>{{ $stats['discrepancy'] }}</strong></span></p>
+<p class="metric-inline"><span class="metric-pair">Mục bị lệch khi kiểm kê: <strong>{{ $stats['discrepancy'] }}</strong></span></p>
 @endif
 
 <section class="panel">

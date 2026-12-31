@@ -10,7 +10,7 @@
 <div class="heading">
     <div class="heading-title">
         <h1>Chi tiết phiếu mượn #{{ $borrowRequest->id }}</h1>
-        <span @class(['tag', 'status-tag', 'tag-warn' => $borrowRequest->is_overdue, 'tag-pending' => !$borrowRequest->is_overdue && ($borrowRequest->status === 'submitted' || $borrowRequest->return_requested_on_time), 'tag-active' => $borrowRequest->badge_tone === 'active'])>{{ $borrowRequest->status_label }}</span>
+        <span @class(['tag', 'status-tag', 'tag-warn' => $borrowRequest->is_overdue || $borrowRequest->debt_overdue, 'tag-pending' => $borrowRequest->has_debt && !$borrowRequest->debt_overdue || !$borrowRequest->is_overdue && ($borrowRequest->status === 'submitted' || $borrowRequest->return_requested_on_time), 'tag-active' => $borrowRequest->badge_tone === 'active'])>{{ $borrowRequest->status_label }}</span>
     </div>
     <div class="heading-actions request-heading-actions no-print">
         @if($canEditRequest)
@@ -43,12 +43,14 @@
                     @if($canRequestReturn && $canViewLossCases)
                         <form class="inline-action-form" method="post" action="{{ route('borrowing.return.store', $borrowRequest->id) }}">
                             @csrf
-                            <input type="hidden" name="confirm_return" value="1">
                             <input type="hidden" name="then" value="receive">
                             <button class="primary" type="submit">Nhận trả</button>
                         </form>
                     @elseif($canRequestReturn)
-                        <a class="button primary" href="{{ route($borrowingRoutePrefix . 'return.create', $borrowRequest->id) }}">Yêu cầu trả thiết bị</a>
+                        <form class="inline-action-form" method="post" action="{{ route($borrowingRoutePrefix . 'return.store', $borrowRequest->id) }}" onsubmit="return confirm('Gửi yêu cầu trả thiết bị cho phiếu này?')">
+                            @csrf
+                            <button class="primary" type="submit">Yêu cầu trả thiết bị</button>
+                        </form>
                     @endif
                     @if($canReportBorrowingDamage)
                         <button type="button" data-damage-toggle aria-expanded="{{ $damagePanelOpen ? 'true' : 'false' }}" aria-controls="damage-report-panel">Báo hỏng thiết bị</button>
@@ -102,6 +104,58 @@
                     'inPanel' => true,
                 ])
             </div>
+        @endif
+    </section>
+@endif
+
+@if($borrowRequest->debt_due_date)
+    <section class="panel">
+        <div class="heading">
+            <h2>{{ $borrowRequest->has_debt ? 'Nợ thiết bị' : 'Nợ thiết bị đã hoàn tất' }}</h2>
+            @if($canViewLossCases)
+                <a class="button no-print" href="{{ route('borrowing.debt.print', $borrowRequest->id) }}">In cam kết</a>
+            @endif
+        </div>
+        <div class="detail-grid">
+            <div><span class="detail-label">Ngày hẹn</span><strong>{{ \Illuminate\Support\Carbon::parse($borrowRequest->debt_due_date)->format('d/m/Y') }}</strong></div>
+            <div><span class="detail-label">Nội dung cam kết</span><strong>{{ $borrowRequest->commitment_note }}</strong></div>
+            @if(!$borrowRequest->has_debt)
+                <div><span class="detail-label">Tiền bồi thường</span><strong>{{ $borrowRequest->compensation_amount === null ? 'Không có' : number_format((float) $borrowRequest->compensation_amount, 0, ',', '.').' đ' }}</strong></div>
+                <div><span class="detail-label">Người hoàn tất</span><strong>{{ $borrowRequest->debt_settled_by_name }}</strong></div>
+                <div><span class="detail-label">Thời điểm hoàn tất</span><strong>{{ \App\Support\LocalTime::format($borrowRequest->debt_settled_at) }}</strong></div>
+                @if($borrowRequest->settle_note)
+                    <div><span class="detail-label">Ghi chú</span><strong>{{ $borrowRequest->settle_note }}</strong></div>
+                @endif
+            @endif
+        </div>
+        @if($canSettleDebt)
+            @error('debt')<p class="field-error" role="alert">{{ $message }}</p>@enderror
+            @if($openLossCaseIds !== [])
+                <div class="heading-actions debt-settle no-print">
+                    @foreach($openLossCaseIds as $lossCaseId)
+                        <a class="button primary" href="{{ route('maintenance.loss-cases.show', $lossCaseId) }}">Xử lý thiết bị bị mất #{{ $lossCaseId }}</a>
+                    @endforeach
+                </div>
+            @else
+                <form class="borrowing-form debt-settle no-print" method="post" action="{{ route('borrowing.debt.settle', $borrowRequest->id) }}" onsubmit="return confirm('Hoàn tất nợ của phiếu này?')">
+                    @csrf
+                    <div class="detail-grid">
+                        @if($debtNeedsMoney)
+                            <label for="compensation-amount">Tiền bồi thường (đồng)
+                                <input id="compensation-amount" type="number" name="compensation_amount" min="0" max="9999999999" step="1" value="{{ old('compensation_amount') }}" required @error('compensation_amount') aria-invalid="true" @enderror>
+                                @error('compensation_amount')<span class="field-error" role="alert">{{ $message }}</span>@enderror
+                            </label>
+                        @endif
+                        <label for="settle-note">Ghi chú
+                            <input id="settle-note" type="text" name="settle_note" maxlength="1000" value="{{ old('settle_note') }}" @error('settle_note') aria-invalid="true" @enderror>
+                            @error('settle_note')<span class="field-error" role="alert">{{ $message }}</span>@enderror
+                        </label>
+                    </div>
+                    <div class="borrowing-form-actions">
+                        <button class="primary" type="submit">Hoàn tất nợ</button>
+                    </div>
+                </form>
+            @endif
         @endif
     </section>
 @endif
@@ -222,15 +276,15 @@
         <div class="scroll">
             <table class="table-cards">
                 <thead>
-                    <tr><th>Thiết bị</th><th class="num">Tốt</th><th class="num">Hỏng</th><th class="num">Mất</th><th>Vị trí nhập lại</th><th>Báo hỏng</th><th>Hồ sơ thất lạc</th></tr>
+                    <tr><th>Thiết bị</th><th class="num">Trả</th><th class="num">Hỏng</th><th class="num">Thiếu</th><th>Vị trí nhập lại</th><th>Báo hỏng</th><th>Thiết bị bị mất</th></tr>
                 </thead>
                 <tbody>
                     @forelse($returnItems as $item)
                         <tr>
                             <td data-label="Thiết bị"><div class="entity-stack"><span>{{ $item->equipment_name }}</span><span class="code">{{ $item->code }}</span></div></td>
-                            <td data-label="Tốt" class="num">{{ $item->good_quantity }}</td>
+                            <td data-label="Trả" class="num">{{ $item->good_quantity }}</td>
                             <td data-label="Hỏng" class="num">{{ $item->damaged_quantity }}</td>
-                            <td data-label="Mất" class="num">{{ $item->missing_quantity }}</td>
+                            <td data-label="Thiếu" class="num">{{ $item->missing_quantity }}</td>
                             <td data-label="Vị trí nhập lại">
                                 @if($item->destination_location_name)
                                     {{ $item->destination_room_name }} / {{ $item->destination_location_name }}
@@ -247,17 +301,17 @@
                                     <span class="muted">{{ (int) $item->damaged_quantity > 0 ? 'Chưa có báo cáo hỏng' : '—' }}</span>
                                 @endforelse
                             </td>
-                            <td data-label="Hồ sơ thất lạc">
+                            <td data-label="Thiết bị bị mất">
                                 @if($item->loss_case_id)
                                     @if($canViewLossCases)
-                                        <a href="{{ route('maintenance.loss-cases.show', $item->loss_case_id) }}">Hồ sơ #{{ $item->loss_case_id }}</a>
+                                        <a href="{{ route('maintenance.loss-cases.show', $item->loss_case_id) }}">Mã #{{ $item->loss_case_id }}</a>
                                     @else
-                                        Hồ sơ #{{ $item->loss_case_id }}
+                                        Mã #{{ $item->loss_case_id }}
                                     @endif
                                     <small>Trạng thái: {{ ['open' => 'Đang xử lý', 'closed' => 'Đã xử lý'][$item->loss_status] ?? $item->loss_status }}</small>
-                                    <span class="metric-inline"><span class="metric-pair">Thu hồi <strong>{{ $item->loss_recovered_quantity }} / {{ $item->loss_quantity }}</strong></span><span class="metric-pair">Ghi giảm <strong>{{ $item->loss_written_off_quantity }}</strong></span><span class="metric-pair">Còn <strong>{{ $item->loss_quantity - $item->loss_recovered_quantity - $item->loss_written_off_quantity }}</strong></span></span>
+                                    <span class="metric-inline"><span class="metric-pair">Tìm lại <strong>{{ $item->loss_recovered_quantity }} / {{ $item->loss_quantity }}</strong></span><span class="metric-pair">Mất hẳn <strong>{{ $item->loss_written_off_quantity }}</strong></span><span class="metric-pair">Còn <strong>{{ $item->loss_quantity - $item->loss_recovered_quantity - $item->loss_written_off_quantity }}</strong></span></span>
                                 @else
-                                    <span class="muted">{{ (int) $item->missing_quantity > 0 ? 'Chưa có hồ sơ thất lạc' : '—' }}</span>
+                                    <span class="muted">{{ (int) $item->missing_quantity > 0 ? 'Chưa ghi nhận' : '—' }}</span>
                                 @endif
                             </td>
                         </tr>

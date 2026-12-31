@@ -167,7 +167,7 @@ class BorrowLimitTest extends TestCase
         $this->loan($this->daysAgo(8), 40);
         $this->submit()->assertSessionHasErrors(['limit' => 'Bạn đã vi phạm hạn mượn 3 lần trong học kỳ này nên chưa tạo được phiếu mới.']);
         self::assertSame($before + 1, DB::table('borrow_requests')->count());
-        $this->get('/muon-thiet-bi')->assertOk()->assertSee('Gửi đơn xin mở lại');
+        $this->get('/muon-thiet-bi')->assertOk()->assertSee('Gửi đơn xin mở tài khoản');
         $this->get('/muon-thiet-bi/phieu/tao')->assertRedirect(route('appeals.create'));
         $this->get('/borrowing/create')->assertRedirect(route('appeals.create'));
         $this->get(route('appeals.create'))->assertOk()->assertSee('Trả quá hạn')->assertSee('Gửi đơn');
@@ -193,7 +193,7 @@ class BorrowLimitTest extends TestCase
 
         $this->get("/muon-thiet-bi/phieu/{$pending}/sua")->assertOk();
         $this->get("/muon-thiet-bi/phieu/{$kept}")->assertOk();
-        $this->post("/muon-thiet-bi/phieu/{$kept}/tra", ['confirm_return' => '1'])->assertSessionHasNoErrors();
+        $this->post("/muon-thiet-bi/phieu/{$kept}/tra")->assertSessionHasNoErrors();
         self::assertSame(1, DB::table('return_records')->where('requested_by', $this->borrower->id)->where('status', 'requested')->count());
         self::assertSame('submitted', DB::table('borrow_requests')->where('id', $pending)->value('status'));
         self::assertSame(3, $this->violationCount());
@@ -233,7 +233,7 @@ class BorrowLimitTest extends TestCase
         self::assertSame(1, DB::table('borrow_appeals')->where('borrower_id', $this->borrower->id)->count());
         self::assertSame(1, DB::table('notifications')->where('user_id', $this->staff->id)->where('kind', 'appeal_submitted')->count());
         $this->get(route('appeals.create'))->assertOk()->assertSee('Đang chờ xử lý')->assertDontSee('name="reason"', false);
-        $this->get('/muon-thiet-bi')->assertSee('Đơn xin mở lại đang chờ xử lý');
+        $this->get('/muon-thiet-bi')->assertSee('Đơn xin mở tài khoản đang chờ xử lý');
     }
 
     private function appeal(): int
@@ -254,7 +254,7 @@ class BorrowLimitTest extends TestCase
         }
         $this->actingAs($this->user('borrower', null))->get(route('appeals.create'))->assertRedirect(route('borrower.home'));
         $this->actingAs($this->staff)->get('/borrowing/appeals')->assertOk()->assertSee('Em bị ốm nên trả trễ.')->assertSee('Trả quá hạn');
-        $this->get('/borrowing')->assertOk()->assertSee('Đơn mở lại (1)');
+        $this->get('/borrowing')->assertOk()->assertSee('Đơn mở tài khoản (1)');
     }
 
     public function test_approval_resets_the_count_and_tells_the_borrower(): void
@@ -315,5 +315,22 @@ class BorrowLimitTest extends TestCase
         self::assertSame(1, DB::table('notifications')->where('user_id', $this->borrower->id)->where('kind', 'borrow_blocked')->count());
         Mail::assertSentCount(1);
         Mail::assertSent(BorrowLimitMail::class, fn (BorrowLimitMail $mail) => $mail->kind === 'borrow_blocked' && str_contains($mail->render(), 'Lê Minh Thư'));
+    }
+
+    public function test_open_debt_blocks_new_requests_until_settled(): void
+    {
+        $loanId = $this->loan($this->daysAgo(2), -1);
+        $returnId = DB::table('return_records')->value('id');
+        DB::table('borrow_debts')->insert(['return_record_id' => $returnId, 'due_date' => '2026-12-29', 'commitment_note' => 'Mua trả.']);
+
+        $this->submit()->assertSessionHasErrors(['limit' => "Bạn còn nợ thiết bị ở phiếu #{$loanId} nên chưa tạo được phiếu mới."]);
+        $this->get(route('personal.borrowing.create'))->assertRedirect(route('personal.borrowing.show', $loanId))->assertSessionHasErrors('request');
+        $this->get(route('borrower.home'))->assertOk()->assertSee('Bạn còn nợ thiết bị ở phiếu');
+        self::assertSame(1, DB::table('borrow_requests')->count());
+
+        DB::table('borrow_debts')->update(['settled_by' => $this->staff->id, 'settled_at' => now('UTC')]);
+        $this->get(route('personal.borrowing.create'))->assertOk();
+        $this->submit()->assertSessionHasNoErrors();
+        self::assertSame(2, DB::table('borrow_requests')->count());
     }
 }

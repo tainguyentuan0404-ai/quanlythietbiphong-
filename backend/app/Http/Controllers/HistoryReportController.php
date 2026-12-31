@@ -29,7 +29,7 @@ class HistoryReportController
         'repairing' => 'Đang bảo trì',
         'closed' => 'Đã xử lý',
         'scheduled' => 'Đã lập lịch',
-        'accepted' => 'Đã nghiệm thu',
+        'accepted' => 'Đã sửa xong',
     ];
 
     public function index(Request $request)
@@ -113,7 +113,7 @@ class HistoryReportController
             ->whereNotExists(fn ($confirmed) => BorrowRequestScopes::confirmedReturnExists($confirmed))
             ->count('br.id');
         $returned = (clone $requests)
-            ->whereExists(fn ($confirmed) => BorrowRequestScopes::confirmedReturnExists($confirmed))
+            ->whereExists(fn ($finished) => BorrowRequestScopes::finishedReturnExists($finished))
             ->count('br.id');
         $overdue = BorrowRequestScopes::overdue(clone $requests, now('UTC'))->count('br.id');
 
@@ -257,7 +257,7 @@ class HistoryReportController
             if (in_array($filters['status'], $requestStatuses, true)) {
                 $requests->where('br.status', $filters['status']);
             } elseif ($filters['status'] === 'returned') {
-                $requests->whereExists(fn ($confirmed) => BorrowRequestScopes::confirmedReturnExists($confirmed));
+                $requests->whereExists(fn ($finished) => BorrowRequestScopes::finishedReturnExists($finished));
             } elseif ($filters['status'] === 'overdue') {
                 BorrowRequestScopes::overdue($requests, now('UTC'));
             } else {
@@ -403,11 +403,11 @@ class HistoryReportController
             'maintenance_schedule' => 'Lập lịch bảo trì',
             'maintenance_start' => 'Bắt đầu bảo trì',
             'maintenance_progress' => 'Cập nhật tiến độ bảo trì',
-            'maintenance_accept' => 'Nghiệm thu bảo trì',
-            'loss_case_open' => 'Mở hồ sơ thất lạc',
-            'loss_case_recover' => 'Thu hồi thiết bị thất lạc',
-            'loss_case_write_off' => 'Ghi giảm thiết bị thất lạc',
-            'loss_case_close' => 'Đóng hồ sơ thất lạc',
+            'maintenance_accept' => 'Xác nhận sửa xong',
+            'loss_case_open' => 'Ghi nhận thiết bị bị mất',
+            'loss_case_recover' => 'Tìm lại thiết bị bị mất',
+            'loss_case_write_off' => 'Xác nhận thiết bị mất hẳn',
+            'loss_case_close' => 'Xử lý xong thiết bị bị mất',
         ];
         $event->event_label = $eventLabels[$event->event_type] ?? $event->event_type;
         $event->status_label = self::STATUS_LABELS[$event->status] ?? $event->status;
@@ -422,8 +422,8 @@ class HistoryReportController
             if (isset($result['repaired_quantity'], $result['damaged_quantity'], $result['retired_quantity'])) {
                 $event->detail_items = [
                     ['Sửa được', $result['repaired_quantity']],
-                    ['Còn hỏng', $result['damaged_quantity']],
-                    ['Không thể sửa', $result['retired_quantity']],
+                    ['Chưa sửa được', $result['damaged_quantity']],
+                    ['Bỏ luôn', $result['retired_quantity']],
                 ];
                 if (isset($result['cost_amount']) && $result['cost_amount'] !== null) {
                     $cost = (float) $result['cost_amount'];
@@ -438,14 +438,14 @@ class HistoryReportController
         if (str_starts_with($event->event_type, 'loss_case_') && $event->detail !== null) {
             $details = json_decode($event->detail, true, 512, JSON_THROW_ON_ERROR);
             $event->detail_items = match ($event->event_type) {
-                'loss_case_open' => [['Số lượng thất lạc', $details['quantity'] ?? $event->quantity]],
-                'loss_case_recover' => [['Thu hồi thêm', $details['recovered_delta'] ?? 0], ['Tổng đã thu hồi', $details['recovered_total'] ?? 0]],
-                'loss_case_write_off' => [['Ghi giảm thêm', $details['written_off_delta'] ?? 0], ['Tổng đã ghi giảm', $details['written_off_total'] ?? 0]],
-                'loss_case_close' => [['Thu hồi', $details['recovered_quantity'] ?? 0], ['Ghi giảm', $details['written_off_quantity'] ?? 0]],
+                'loss_case_open' => [['Số lượng mất', $details['quantity'] ?? $event->quantity]],
+                'loss_case_recover' => [['Tìm lại thêm', $details['recovered_delta'] ?? 0], ['Tổng đã tìm lại', $details['recovered_total'] ?? 0]],
+                'loss_case_write_off' => [['Mất hẳn thêm', $details['written_off_delta'] ?? 0], ['Tổng đã mất hẳn', $details['written_off_total'] ?? 0]],
+                'loss_case_close' => [['Tìm lại', $details['recovered_quantity'] ?? 0], ['Mất hẳn', $details['written_off_quantity'] ?? 0]],
                 default => [],
             };
             if ($event->detail_items === []) {
-                $event->detail = 'Cập nhật hồ sơ thất lạc';
+                $event->detail = 'Cập nhật thiết bị bị mất';
             }
         }
         if ($event->detail_items !== []) {

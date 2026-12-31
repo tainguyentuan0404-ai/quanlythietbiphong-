@@ -9,7 +9,7 @@
 <div class="summary-strip is-odd-count" style="--kpi-cols: 3" aria-label="Thống kê công việc bảo trì">
     <div class="summary-item"><strong>{{ $scheduledCount }}</strong><span>Đã lập lịch</span></div>
     <div class="summary-item"><strong>{{ $inProgressCount }}</strong><span>Đang bảo trì</span></div>
-    <div class="summary-item"><strong>{{ $completedCount }}</strong><span>Đã nghiệm thu</span></div>
+    <div class="summary-item"><strong>{{ $completedCount }}</strong><span>Đã sửa xong</span></div>
 </div>
 
 <section class="panel">
@@ -21,7 +21,7 @@
             <select name="status">
                 <option value="">Tất cả trạng thái</option>
                 @foreach($statuses as $status)
-                    <option value="{{ $status }}" @selected(($filters['status'] ?? '') === $status)>{{ ['scheduled' => 'Đã lập lịch', 'in_progress' => 'Đang bảo trì', 'accepted' => 'Đã nghiệm thu'][$status] ?? $status }}</option>
+                    <option value="{{ $status }}" @selected(($filters['status'] ?? '') === $status)>{{ ['scheduled' => 'Đã lập lịch', 'in_progress' => 'Đang bảo trì', 'accepted' => 'Đã sửa xong'][$status] ?? $status }}</option>
                 @endforeach
             </select>
         </label>
@@ -55,15 +55,15 @@
                             <small>{{ $job->report_description }}</small>
                         </td>
                         <td data-label="Số lượng" class="num">{{ $job->quantity }} / {{ $job->report_quantity }}</td>
-                        <td data-label="Kỹ thuật viên">{{ $job->technician_name ?? 'Chưa phân công' }}</td>
+                        <td data-label="Kỹ thuật viên">{{ $job->technician_name ?? 'Chưa giao' }}</td>
                         <td data-label="Dự kiến">{{ $job->planned_at ? \App\Support\LocalTime::format($job->planned_at) : 'Chưa đặt lịch' }}</td>
                         <td data-label="Tiến độ / thực hiện">
-                            <small>Đã phân loại: {{ $job->repaired_quantity + $job->damaged_quantity + $job->retired_quantity }} / {{ $job->quantity }}</small>
+                            <small>Đã có kết quả: {{ $job->repaired_quantity + $job->damaged_quantity + $job->retired_quantity }} / {{ $job->quantity }}</small>
                             @if($job->started_at)
                                 <small>Bắt đầu: {{ \App\Support\LocalTime::format($job->started_at) }}</small>
                             @endif
                             @if($job->accepted_at)
-                                <small>Nghiệm thu: {{ \App\Support\LocalTime::format($job->accepted_at) }}</small>
+                                <small>Sửa xong: {{ \App\Support\LocalTime::format($job->accepted_at) }}</small>
                             @endif
                         </td>
                         <td data-label="Vị trí / tồn kho">
@@ -73,7 +73,7 @@
                                 <span class="muted">Chờ thiết bị được trả về</span>
                             @endif
                         </td>
-                        <td data-label="Trạng thái"><span @class(['tag', 'status-tag', 'tag-pending' => $job->status === 'in_progress'])>{{ ['scheduled' => 'Đã lập lịch', 'in_progress' => 'Đang bảo trì', 'accepted' => 'Đã nghiệm thu'][$job->status] ?? $job->status }}</span></td>
+                        <td data-label="Trạng thái"><span @class(['tag', 'status-tag', 'tag-pending' => $job->status === 'in_progress'])>{{ ['scheduled' => 'Đã lập lịch', 'in_progress' => 'Đang bảo trì', 'accepted' => 'Đã sửa xong'][$job->status] ?? $job->status }}</span></td>
                     </tr>
                 @empty
                     <tr>

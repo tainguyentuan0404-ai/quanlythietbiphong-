@@ -106,10 +106,10 @@ class MaintenanceController
                 $activity->details = is_array($details) ? $details : [];
                 $activity->summary_items = MaintenanceActivityFormatter::items($activity->details);
                 $activity->action_label = [
-                    'open' => 'Mở hồ sơ thất lạc',
-                    'recover' => 'Thu hồi thiết bị thất lạc',
-                    'write_off' => 'Ghi giảm thiết bị thất lạc',
-                    'close' => 'Đóng hồ sơ thất lạc',
+                    'open' => 'Ghi nhận thiết bị bị mất',
+                    'recover' => 'Tìm lại thiết bị bị mất',
+                    'write_off' => 'Xác nhận thiết bị mất hẳn',
+                    'close' => 'Xử lý xong thiết bị bị mất',
                 ][$activity->action] ?? $activity->action;
 
                 return $activity;
@@ -129,23 +129,27 @@ class MaintenanceController
         $user = $request->user();
         abort_unless($user->canManageEquipment(), 403);
         $data = $request->validate([
-            'recovered_quantity' => ['required', 'integer', 'min:0', 'max:4294967295'],
-            'written_off_quantity' => ['required', 'integer', 'min:0', 'max:4294967295'],
+            'recovered_seen' => ['required', 'integer', 'min:0', 'max:4294967295'],
+            'written_off_seen' => ['required', 'integer', 'min:0', 'max:4294967295'],
+            'recovered_now' => ['required', 'integer', 'min:0', 'max:4294967295'],
+            'written_off_now' => ['required', 'integer', 'min:0', 'max:4294967295'],
             'destination_location_id' => ['nullable', 'integer', 'min:1'],
             'physical_condition' => ['nullable', 'in:good,damaged'],
             'damage_description' => ['nullable', 'string', 'max:2000'],
         ], [
-            'recovered_quantity.required' => 'Vui lòng nhập tổng số lượng đã thu hồi.',
-            'recovered_quantity.integer' => 'Số lượng thu hồi phải là số nguyên không âm.',
-            'recovered_quantity.min' => 'Số lượng thu hồi không được âm.',
-            'recovered_quantity.max' => 'Số lượng thu hồi vượt giới hạn cho phép.',
-            'written_off_quantity.required' => 'Vui lòng nhập tổng số lượng đã ghi giảm.',
-            'written_off_quantity.integer' => 'Số lượng ghi giảm phải là số nguyên không âm.',
-            'written_off_quantity.min' => 'Số lượng ghi giảm không được âm.',
-            'written_off_quantity.max' => 'Số lượng ghi giảm vượt giới hạn cho phép.',
+            'recovered_seen.*' => 'Biểu mẫu đã cũ. Vui lòng tải lại trang.',
+            'written_off_seen.*' => 'Biểu mẫu đã cũ. Vui lòng tải lại trang.',
+            'recovered_now.required' => 'Vui lòng nhập số lượng tìm lại lần này.',
+            'recovered_now.integer' => 'Số lượng tìm lại phải là số nguyên không âm.',
+            'recovered_now.min' => 'Số lượng tìm lại không được âm.',
+            'recovered_now.max' => 'Số lượng tìm lại vượt giới hạn cho phép.',
+            'written_off_now.required' => 'Vui lòng nhập số lượng mất hẳn lần này.',
+            'written_off_now.integer' => 'Số lượng mất hẳn phải là số nguyên không âm.',
+            'written_off_now.min' => 'Số lượng mất hẳn không được âm.',
+            'written_off_now.max' => 'Số lượng mất hẳn vượt giới hạn cho phép.',
             'destination_location_id.integer' => 'Vị trí nhập kho không hợp lệ.',
             'destination_location_id.min' => 'Vị trí nhập kho không hợp lệ.',
-            'physical_condition.in' => 'Tình trạng thiết bị thu hồi không hợp lệ.',
+            'physical_condition.in' => 'Tình trạng thiết bị tìm lại không hợp lệ.',
             'damage_description.max' => 'Mô tả hư hỏng không được vượt quá 2.000 ký tự.',
         ]);
 
@@ -157,27 +161,24 @@ class MaintenanceController
             abort_unless($lossCase, 404);
             if ($lossCase->status !== 'open') {
                 throw ValidationException::withMessages([
-                    'loss_case' => 'Hồ sơ thất lạc đã đóng và không thể xử lý thêm.',
+                    'loss_case' => 'Thiết bị bị mất này đã xử lý xong, không sửa thêm được.',
                 ]);
             }
 
             $oldRecovered = (int) $lossCase->recovered_quantity;
             $oldWrittenOff = (int) $lossCase->written_off_quantity;
-            $newRecovered = (int) $data['recovered_quantity'];
-            $newWrittenOff = (int) $data['written_off_quantity'];
-            $quantityDecreaseErrors = [];
-            if ($newRecovered < $oldRecovered) {
-                $quantityDecreaseErrors['recovered_quantity'] = 'Số lượng đã thu hồi chỉ được tăng, không được giảm so với hồ sơ hiện tại.';
-            }
-            if ($newWrittenOff < $oldWrittenOff) {
-                $quantityDecreaseErrors['written_off_quantity'] = 'Số lượng đã ghi giảm chỉ được tăng, không được giảm so với hồ sơ hiện tại.';
-            }
-            if ($quantityDecreaseErrors !== []) {
-                throw ValidationException::withMessages($quantityDecreaseErrors);
+            $newRecovered = (int) $data['recovered_seen'] + (int) $data['recovered_now'];
+            $newWrittenOff = (int) $data['written_off_seen'] + (int) $data['written_off_now'];
+            $isStale = (int) $data['recovered_seen'] !== $oldRecovered || (int) $data['written_off_seen'] !== $oldWrittenOff;
+            $isRepeat = $newRecovered === $oldRecovered && $newWrittenOff === $oldWrittenOff;
+            if ($isStale && !$isRepeat) {
+                throw ValidationException::withMessages([
+                    'loss_case' => 'Số liệu vừa được người khác cập nhật. Vui lòng kiểm tra lại rồi nhập.',
+                ]);
             }
             if ($newRecovered + $newWrittenOff > (int) $lossCase->quantity) {
                 throw ValidationException::withMessages([
-                    'loss_case' => 'Tổng số lượng thu hồi và ghi giảm không được vượt số lượng thất lạc.',
+                    'loss_case' => 'Tổng số lượng tìm lại và mất hẳn không được vượt số lượng mất.',
                 ]);
             }
 
@@ -196,7 +197,7 @@ class MaintenanceController
             abort_unless($returnItem, 404);
             if ((int) $returnItem->missing_quantity !== (int) $lossCase->quantity) {
                 throw ValidationException::withMessages([
-                    'loss_case' => 'Số lượng hồ sơ không khớp dòng trả thiết bị; cần kiểm tra dữ liệu trước khi xử lý.',
+                    'loss_case' => 'Số lượng mất không khớp dòng trả thiết bị; cần kiểm tra dữ liệu trước khi xử lý.',
                 ]);
             }
 
@@ -218,7 +219,7 @@ class MaintenanceController
                 $condition = $data['physical_condition'] ?? null;
                 if ($locationId === null || $condition === null) {
                     throw ValidationException::withMessages([
-                        'destination_location_id' => 'Khi tăng số lượng thu hồi, phải chọn vị trí và tình trạng thiết bị.',
+                        'destination_location_id' => 'Khi tìm lại được thiết bị, phải chọn vị trí và tình trạng.',
                     ]);
                 }
                 $location = DB::table('locations as l')
@@ -235,13 +236,13 @@ class MaintenanceController
                 }
                 if ($condition === 'damaged' && trim($data['damage_description'] ?? '') === '') {
                     throw ValidationException::withMessages([
-                        'damage_description' => 'Vui lòng mô tả hư hỏng của thiết bị được thu hồi.',
+                        'damage_description' => 'Vui lòng mô tả hư hỏng của thiết bị được tìm lại.',
                     ]);
                 }
 
                 $useState = $condition === 'good' ? 'ready' : 'blocked';
                 $balance = StockLedger::lockOrCreate((int) $returnItem->equipment_type_id, $locationId, $condition, $useState);
-                StockLedger::increase($balance, $recoveredDelta, 'recovered_quantity', 'Số lượng tồn kho sau khi thu hồi vượt giới hạn dữ liệu.');
+                StockLedger::increase($balance, $recoveredDelta, 'recovered_now', 'Số lượng tồn kho sau khi tìm lại vượt giới hạn dữ liệu.');
                 if ($condition === 'damaged') {
                     $damageReportId = DB::table('damage_reports')->insertGetId([
                         'equipment_type_id' => $returnItem->equipment_type_id,
@@ -296,7 +297,7 @@ class MaintenanceController
                 ]);
             if ($updated !== 1) {
                 throw ValidationException::withMessages([
-                    'loss_case' => 'Trạng thái hồ sơ đã thay đổi. Giao dịch đã được hủy.',
+                    'loss_case' => 'Trạng thái đã thay đổi. Giao dịch đã được hủy.',
                 ]);
             }
 
@@ -352,8 +353,8 @@ class MaintenanceController
 
         return redirect()->route('maintenance.loss-cases.show', $id)
             ->with('status', $changed
-                ? 'Đã cập nhật tiến độ xử lý hồ sơ thất lạc.'
-                : 'Không có thay đổi mới; số liệu hồ sơ được giữ nguyên.');
+                ? 'Đã cập nhật thiết bị bị mất.'
+                : 'Không có thay đổi mới; số liệu được giữ nguyên.');
     }
 
     public function createDamageReport(Request $request)
@@ -677,14 +678,14 @@ class MaintenanceController
             $remainingQuantity = (int) $report->quantity - $assignedQuantity;
             if ($remainingQuantity < 0 || $quantity > $remainingQuantity) {
                 throw ValidationException::withMessages([
-                    'quantity' => 'Số lượng vượt phần thiết bị hỏng chưa được phân công xử lý.',
+                    'quantity' => 'Số lượng vượt phần thiết bị hỏng chưa giao sửa.',
                 ]);
             }
 
             $source = $this->maintenanceSourceAvailability($report, true);
             if ($source['physical_expected'] && $quantity > (int) $source['available']) {
                 throw ValidationException::withMessages([
-                    'quantity' => 'Tồn hỏng chờ xử lý chưa phân công tại vị trí không đủ số lượng đã chọn.',
+                    'quantity' => 'Đồ hỏng chờ sửa chưa giao sửa tại vị trí không đủ số lượng đã chọn.',
                 ]);
             }
             if (!$source['physical_expected']
@@ -812,7 +813,7 @@ class MaintenanceController
                     'schedule' => 'Lập lịch bảo trì',
                     'start' => 'Bắt đầu bảo trì',
                     'progress' => 'Cập nhật kết quả xử lý',
-                    'accept' => 'Nghiệm thu bảo trì',
+                    'accept' => 'Xác nhận sửa xong',
                 ][$activity->action] ?? $activity->action;
 
                 return $activity;
@@ -826,7 +827,6 @@ class MaintenanceController
             'movements' => $movements,
             'activityLogs' => $activityLogs,
             'executionDuration' => $executionDuration,
-            'canStart' => $isAssignedTechnician,
             'canUpdateProgress' => $isAssignedTechnician,
             'canAccept' => $request->user()->canManageEquipment(),
         ]);
@@ -849,7 +849,7 @@ class MaintenanceController
             }
             if ($job->technician_id === null) {
                 throw ValidationException::withMessages([
-                    'job' => 'Chỉ công việc đã được phân công người phụ trách mới được bắt đầu.',
+                    'job' => 'Chỉ công việc đã giao người phụ trách mới được bắt đầu.',
                 ]);
             }
             abort_unless((int) $job->technician_id === (int) $user->id, 403);
@@ -888,7 +888,7 @@ class MaintenanceController
                 ->sum('quantity');
             if ((int) $balance->quantity < (int) $job->quantity + $reservedForOtherJobs) {
                 throw ValidationException::withMessages([
-                    'job' => 'Tồn hỏng chờ xử lý không đủ sau khi tính các lịch bảo trì đã được phân công.',
+                    'job' => 'Đồ hỏng chờ sửa không đủ sau khi tính các lịch bảo trì đã giao.',
                 ]);
             }
 
@@ -970,17 +970,17 @@ class MaintenanceController
             'cost_amount' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99', 'decimal:0,2'],
         ], [
             'repaired_quantity.required' => 'Vui lòng nhập số lượng đã sửa được.',
-            'damaged_quantity.required' => 'Vui lòng nhập số lượng vẫn còn hỏng.',
-            'retired_quantity.required' => 'Vui lòng nhập số lượng không thể sửa.',
+            'damaged_quantity.required' => 'Vui lòng nhập số lượng chưa sửa được.',
+            'retired_quantity.required' => 'Vui lòng nhập số lượng bỏ luôn.',
             'repaired_quantity.integer' => 'Số lượng sửa được phải là số nguyên.',
             'repaired_quantity.min' => 'Số lượng sửa được không được âm.',
             'repaired_quantity.max' => 'Số lượng sửa được vượt giới hạn cho phép.',
-            'damaged_quantity.integer' => 'Số lượng còn hỏng phải là số nguyên.',
-            'damaged_quantity.min' => 'Số lượng còn hỏng không được âm.',
-            'damaged_quantity.max' => 'Số lượng còn hỏng vượt giới hạn cho phép.',
-            'retired_quantity.integer' => 'Số lượng không thể sửa phải là số nguyên.',
-            'retired_quantity.min' => 'Số lượng không thể sửa không được âm.',
-            'retired_quantity.max' => 'Số lượng không thể sửa vượt giới hạn cho phép.',
+            'damaged_quantity.integer' => 'Số lượng chưa sửa được phải là số nguyên.',
+            'damaged_quantity.min' => 'Số lượng chưa sửa được không được âm.',
+            'damaged_quantity.max' => 'Số lượng chưa sửa được vượt giới hạn cho phép.',
+            'retired_quantity.integer' => 'Số lượng bỏ luôn phải là số nguyên.',
+            'retired_quantity.min' => 'Số lượng bỏ luôn không được âm.',
+            'retired_quantity.max' => 'Số lượng bỏ luôn vượt giới hạn cho phép.',
             'cost_amount.numeric' => 'Chi phí bảo trì phải là số hợp lệ.',
             'cost_amount.min' => 'Chi phí bảo trì không được âm.',
             'cost_amount.max' => 'Chi phí bảo trì vượt giới hạn dữ liệu.',
@@ -988,7 +988,10 @@ class MaintenanceController
         ]);
 
         $user = $request->user();
-        DB::transaction(function () use ($data, $id, $user) {
+        DB::transaction(function () use ($data, $id, $request, $user) {
+            if (DB::table('maintenance_jobs')->where('id', $id)->lockForUpdate()->value('status') === 'scheduled') {
+                $this->startMaintenanceJob($request, $id);
+            }
             $job = DB::table('maintenance_jobs')
                 ->where('id', $id)
                 ->lockForUpdate()
@@ -1000,7 +1003,7 @@ class MaintenanceController
             );
             if ($job->status !== 'in_progress' || $job->started_at === null || $job->accepted_at !== null) {
                 throw ValidationException::withMessages([
-                    'job' => 'Chỉ kỹ thuật viên được phân công mới có thể cập nhật công việc đang bảo trì.',
+                    'job' => 'Chỉ người được giao sửa mới có thể cập nhật công việc đang bảo trì.',
                 ]);
             }
 
@@ -1073,7 +1076,7 @@ class MaintenanceController
                 abort_unless($job, 404);
                 if ($job->status !== 'in_progress' || $job->started_at === null || $job->accepted_at !== null) {
                     throw ValidationException::withMessages([
-                        'job' => 'Chỉ công việc đang bảo trì và chưa nghiệm thu mới được nghiệm thu.',
+                        'job' => 'Chỉ công việc đang bảo trì mới xác nhận sửa xong được.',
                     ]);
                 }
 
@@ -1082,7 +1085,7 @@ class MaintenanceController
                     + (int) $job->retired_quantity;
                 if ($resultQuantity !== (int) $job->quantity) {
                     throw ValidationException::withMessages([
-                        'job' => 'Cần phân loại đủ toàn bộ số lượng bảo trì trước khi nghiệm thu.',
+                        'job' => 'Cần nhập kết quả cho toàn bộ số lượng trước khi xác nhận sửa xong.',
                     ]);
                 }
 
@@ -1102,7 +1105,7 @@ class MaintenanceController
                     || $source->use_state !== 'blocked'
                 ) {
                     throw ValidationException::withMessages([
-                        'job' => 'Không xác định được vị trí tồn kho nguồn để nghiệm thu công việc.',
+                        'job' => 'Không xác định được vị trí tồn kho nguồn để xác nhận sửa xong công việc.',
                     ]);
                 }
 
@@ -1115,7 +1118,7 @@ class MaintenanceController
                     ->first(['id', 'quantity']);
                 if (!$maintenanceBalance || (int) $maintenanceBalance->quantity < (int) $job->quantity) {
                     throw ValidationException::withMessages([
-                        'job' => 'Tồn kho đang bảo trì không đủ để nghiệm thu số lượng công việc.',
+                        'job' => 'Tồn kho đang bảo trì không đủ để xác nhận sửa xong số lượng công việc.',
                     ]);
                 }
 
@@ -1147,7 +1150,7 @@ class MaintenanceController
                     $destination = StockLedger::lockOrCreate((int) $job->equipment_type_id, (int) $source->location_id, $outcome['physical_condition'], $outcome['use_state']);
                     if ((int) $destination->quantity > 4294967295 - $outcome['quantity']) {
                         throw ValidationException::withMessages([
-                            'job' => 'Số lượng tồn kho sau nghiệm thu vượt giới hạn dữ liệu.',
+                            'job' => 'Số lượng tồn kho sau khi sửa xong vượt giới hạn dữ liệu.',
                         ]);
                     }
                     $destinations[] = [$outcome, $destination];
@@ -1196,7 +1199,7 @@ class MaintenanceController
                     ]);
                 if ($updated !== 1) {
                     throw ValidationException::withMessages([
-                        'job' => 'Trạng thái công việc đã thay đổi; giao dịch nghiệm thu đã được hủy.',
+                        'job' => 'Trạng thái công việc đã thay đổi; giao dịch xác nhận sửa xong đã được hủy.',
                     ]);
                 }
 
@@ -1221,7 +1224,7 @@ class MaintenanceController
                         ->update(['status' => 'closed']);
                     if ($reportUpdated !== 1) {
                         throw ValidationException::withMessages([
-                            'job' => 'Trạng thái báo cáo hư hỏng đã thay đổi; giao dịch nghiệm thu đã được hủy.',
+                            'job' => 'Trạng thái báo cáo hư hỏng đã thay đổi; giao dịch xác nhận sửa xong đã được hủy.',
                         ]);
                     }
 
@@ -1271,7 +1274,7 @@ class MaintenanceController
         }
 
         return redirect()->route('maintenance.jobs.show', $id)
-            ->with('status', 'Đã nghiệm thu công việc và cập nhật tồn kho theo kết quả bảo trì.');
+            ->with('status', 'Đã xác nhận sửa xong và cập nhật tồn kho.');
     }
 
     public function index(Request $request)

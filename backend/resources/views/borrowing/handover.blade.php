@@ -44,8 +44,8 @@
                 <p class="handover-shortage" role="alert">Thiếu {{ (int) $item->quantity - $availableQty }} chiếc tại {{ $item->room_name }} / {{ $item->location_name }} (cần {{ (int) $item->quantity }} chiếc, sẵn sàng {{ $availableQty }} chiếc). Không thể bàn giao khi còn thiếu hàng.</p>
             @endif
             <div class="handover-condition-field">
-                <label for="condition-{{ $index }}">Tình trạng khi giao</label>
-                <textarea id="condition-{{ $index }}" name="items[{{ $index }}][condition_at_handover]" rows="2" maxlength="255" required placeholder="Ví dụ: Hoạt động bình thường, đầy đủ phụ kiện" @if($errors->has('items.'.$index.'.condition_at_handover')) aria-invalid="true" aria-describedby="condition-error-{{ $index }}" @endif>{{ old('items.'.$index.'.condition_at_handover') }}</textarea>
+                <label for="condition-{{ $index }}">Thông tin thiết bị khi giao</label>
+                <textarea id="condition-{{ $index }}" name="items[{{ $index }}][condition_at_handover]" rows="2" maxlength="255"{{ trim((string) $item->specification) === '' ? ' required' : '' }} placeholder="{{ trim((string) $item->specification) === '' ? 'Ví dụ: Micro có dây, hiệu Samsung, còn nguyên dạng' : 'Đúng thiết bị yêu cầu' }}" @if($errors->has('items.'.$index.'.condition_at_handover')) aria-invalid="true" aria-describedby="condition-error-{{ $index }}" @endif>{{ old('items.'.$index.'.condition_at_handover') }}</textarea>
                 @error('items.'.$index.'.condition_at_handover')
                     <p id="condition-error-{{ $index }}" class="field-error" role="alert">{{ $message }}</p>
                 @enderror

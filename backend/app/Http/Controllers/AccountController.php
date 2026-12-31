@@ -89,10 +89,10 @@ class AccountController
         }
 
         $message = $result['history']
-            ? "Đã khóa tài khoản {$result['full_name']}, giữ phiếu cũ và mở lại suất {$result['email']}."
-            : "Đã xóa tài khoản {$result['full_name']} và mở lại suất {$result['email']}.";
+            ? "Đã khóa tài khoản {$result['full_name']}, giữ phiếu cũ và mở lại Gmail {$result['email']}."
+            : "Đã xóa tài khoản {$result['full_name']} và mở lại Gmail {$result['email']}.";
         if ($result['open_borrowings'] > 0) {
-            $message .= " Tài khoản cũ còn {$result['open_borrowings']} phiếu chưa kết thúc, cần đối soát riêng.";
+            $message .= " Tài khoản cũ còn {$result['open_borrowings']} phiếu đang mở, cần xử lý riêng.";
         }
 
         return $back->with('status', $message);
@@ -219,10 +219,11 @@ class AccountController
             $requests = DB::table('borrow_requests as br')
                 ->leftJoin('handovers as h', 'h.request_id', '=', 'br.id')
                 ->leftJoin('return_records as rr', 'rr.handover_id', '=', 'h.id')
+                ->leftJoin('borrow_debts as bd', 'bd.return_record_id', '=', 'rr.id')
                 ->where('br.borrower_id', $user->id)
                 ->orderByDesc('br.submitted_at')
                 ->orderByDesc('br.id')
-                ->get(['br.id', 'br.status', 'br.due_at', 'rr.status as return_status', 'rr.requested_at as return_requested_at'])
+                ->get(['br.id', 'br.status', 'br.due_at', 'rr.status as return_status', 'rr.requested_at as return_requested_at', 'bd.due_date as debt_due_date', 'bd.settled_at as debt_settled_at'])
                 ->each(fn ($row) => BorrowRequestStatus::apply($row, $nowUtc));
             $borrowStats = [
                 'active' => $requests->where('status', 'handed_over')->where('return_status', '!=', 'confirmed')->count(),
@@ -412,7 +413,7 @@ class AccountController
             return $this->invitationBack($tab, $mode, $problems);
         }
         if ($newRows === []) {
-            return redirect()->route('accounts.index', ['tab' => $tab])->with('status', 'Tất cả suất trong danh sách đã được cấp trước đó.');
+            return redirect()->route('accounts.index', ['tab' => $tab])->with('status', 'Tất cả tài khoản trong danh sách đã được thêm trước đó.');
         }
         try {
             InvitationIssuer::insert($newRows, (int) $request->user()->id, $mode === 'single' ? 'web' : 'web_import');
@@ -421,7 +422,7 @@ class AccountController
             return $this->invitationBack($tab, $mode, ['Danh sách vừa thay đổi ở nơi khác. Tải lại trang rồi thử lại.']);
         }
 
-        return redirect()->route('accounts.index', ['tab' => $tab])->with('status', 'Đã cấp '.count($newRows).' suất mới.');
+        return redirect()->route('accounts.index', ['tab' => $tab])->with('status', 'Đã thêm '.count($newRows).' tài khoản mới.');
     }
 
     private function invitationBack(string $tab, string $mode, array $problems)

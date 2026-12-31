@@ -11,7 +11,7 @@
     <div class="heading-actions">
         @if($canManage)
             <a class="button" href="{{ route('maintenance.jobs.index') }}">Lịch công việc bảo trì</a>
-            <a class="button" href="{{ route('maintenance.loss-cases.index') }}">Theo dõi thiết bị thất lạc</a>
+            <a class="button" href="{{ route('maintenance.loss-cases.index') }}">Thiết bị bị mất</a>
         @endif
         <a class="button primary" href="{{ route($maintenanceRoutePrefix . 'reports.create') }}">Báo hỏng thiết bị</a>
     </div>
@@ -20,9 +20,9 @@
 @if($canManage)
 <div class="summary-strip" style="--kpi-cols: 4" aria-label="Thống kê báo hỏng và bảo trì">
     <div class="summary-item"><strong>{{ $reportCount }}</strong><span>Tổng báo cáo</span></div>
-    <div class="summary-item"><strong>{{ $awaitingAcceptanceCount }}</strong><span>Chưa nghiệm thu</span></div>
-    <div class="summary-item"><strong>{{ $acceptedThisMonthCount }}</strong><span>Nghiệm thu tháng</span></div>
-    <div class="summary-item"><strong>{{ $retiredQuantity }}</strong><span>Thanh lý</span></div>
+    <div class="summary-item"><strong>{{ $awaitingAcceptanceCount }}</strong><span>Chưa sửa xong</span></div>
+    <div class="summary-item"><strong>{{ $acceptedThisMonthCount }}</strong><span>Sửa xong tháng này</span></div>
+    <div class="summary-item"><strong>{{ $retiredQuantity }}</strong><span>Bỏ luôn</span></div>
 </div>
 @endif
 
@@ -104,16 +104,16 @@
                         <td data-label="Công việc bảo trì gần nhất">
                             @if($report->maintenance_job_id)
                                 @if($canManage)
-                                    <span class="meta-strip"><a href="{{ route('maintenance.jobs.show', $report->maintenance_job_id) }}">#{{ $report->maintenance_job_id }}</a><span class="tag status-tag">{{ ['scheduled' => 'Đã lập lịch', 'in_progress' => 'Đang bảo trì', 'accepted' => 'Đã nghiệm thu'][$report->job_status] ?? $report->job_status }}</span></span>
+                                    <span class="meta-strip"><a href="{{ route('maintenance.jobs.show', $report->maintenance_job_id) }}">#{{ $report->maintenance_job_id }}</a><span class="tag status-tag">{{ ['scheduled' => 'Đã lập lịch', 'in_progress' => 'Đang bảo trì', 'accepted' => 'Đã sửa xong'][$report->job_status] ?? $report->job_status }}</span></span>
                                 @else
-                                    <span class="meta-strip"><span>#{{ $report->maintenance_job_id }}</span><span class="tag status-tag">{{ ['scheduled' => 'Đã lập lịch', 'in_progress' => 'Đang bảo trì', 'accepted' => 'Đã nghiệm thu'][$report->job_status] ?? $report->job_status }}</span></span>
+                                    <span class="meta-strip"><span>#{{ $report->maintenance_job_id }}</span><span class="tag status-tag">{{ ['scheduled' => 'Đã lập lịch', 'in_progress' => 'Đang bảo trì', 'accepted' => 'Đã sửa xong'][$report->job_status] ?? $report->job_status }}</span></span>
                                 @endif
-                                <small>Kỹ thuật viên: {{ $report->technician_name ?? 'Chưa phân công' }}</small>
+                                <small>Kỹ thuật viên: {{ $report->technician_name ?? 'Chưa giao' }}</small>
                                 @if($report->started_at)
                                     <small>Bắt đầu: {{ \App\Support\LocalTime::format($report->started_at) }}</small>
                                 @endif
                                 @if($report->accepted_at)
-                                    <small>Nghiệm thu: {{ \App\Support\LocalTime::format($report->accepted_at) }}</small>
+                                    <small>Sửa xong: {{ \App\Support\LocalTime::format($report->accepted_at) }}</small>
                                 @endif
                             @else
                                 <span class="muted">Chưa có công việc bảo trì</span>

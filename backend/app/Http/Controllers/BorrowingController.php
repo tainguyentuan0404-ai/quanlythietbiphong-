@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Support\BorrowLimit;
 use App\Support\BorrowRequestScopes;
 use App\Support\ExpectedReturns;
+use App\Support\LocalTime;
 use App\Support\StockLedger;
 use App\Support\ActivityLog;
 use App\Support\BorrowActivityFormatter;
@@ -31,6 +32,11 @@ class BorrowingController
         $isPersonal = $this->isPersonalContext($request);
         if (BorrowLimit::status($user)['blocked']) {
             return redirect()->route('appeals.create');
+        }
+        $debtRequestIds = BorrowLimit::openDebtRequestIds((int) $user->id);
+        if ($debtRequestIds !== []) {
+            return redirect()->route($isPersonal || !$user->canManageEquipment() ? 'personal.borrowing.show' : 'borrowing.show', $debtRequestIds[0])
+                ->withErrors(['request' => BorrowLimit::debtMessage($debtRequestIds)]);
         }
 
         $items = [['equipment_type_id' => '', 'source_location_id' => '', 'quantity' => 1]];
@@ -293,7 +299,7 @@ class BorrowingController
         $canViewAll = !$isPersonal && $user->canManageEquipment();
         $filters = $request->validate([
             'q' => 'nullable|string|max:255',
-            'status' => 'nullable|in:submitted,approved,handed_over,returned,overdue,rejected,cancelled',
+            'status' => 'nullable|in:submitted,approved,handed_over,debt,returned,overdue,rejected,cancelled',
             'from' => 'nullable|date_format:Y-m-d',
             'to' => 'nullable|date_format:Y-m-d|after_or_equal:from',
         ]);
@@ -337,13 +343,12 @@ class BorrowingController
                     ->whereColumn('timely_record.requested_at', '<=', 'br.due_at');
             })
             ->count('br.id');
-        $returnedCount = $scopedRequests()->whereExists(function ($confirmedReturn) {
-            $confirmedReturn->selectRaw('1')
-                ->from('handovers as return_handover')
-                ->join('return_records as confirmed_record', 'confirmed_record.handover_id', '=', 'return_handover.id')
-                ->whereColumn('return_handover.request_id', 'br.id')
-                ->where('confirmed_record.status', 'confirmed');
-        })->count('br.id');
+        $returnedCount = $scopedRequests()
+            ->whereExists(fn ($finished) => BorrowRequestScopes::finishedReturnExists($finished))
+            ->count('br.id');
+        $debtCount = $scopedRequests()
+            ->whereExists(fn ($debt) => BorrowRequestScopes::openDebtExists($debt))
+            ->count('br.id');
         $activeCount = $openLoans()->where('br.due_at', '>=', $now)->count('br.id');
         $overdueCount = BorrowRequestScopes::overdue($scopedRequests(), $now)->count('br.id');
 
@@ -399,6 +404,7 @@ class BorrowingController
             ->leftJoin('handovers as h', 'h.request_id', '=', 'br.id')
             ->leftJoin('users as handover_actor', 'handover_actor.id', '=', 'h.handed_by')
             ->leftJoin('return_records as rr', 'rr.handover_id', '=', 'h.id')
+            ->leftJoin('borrow_debts as bd', 'bd.return_record_id', '=', 'rr.id')
             ->leftJoin('users as return_receiver', 'return_receiver.id', '=', 'rr.received_by')
             ->select([
                 'br.id',
@@ -419,6 +425,8 @@ class BorrowingController
                 'rr.status as return_status',
                 'rr.requested_at as return_requested_at',
                 'rr.received_at',
+                'bd.due_date as debt_due_date',
+                'bd.settled_at as debt_settled_at',
             ])
             ->orderByDesc('br.submitted_at')
             ->orderByDesc('br.id');
@@ -476,8 +484,12 @@ class BorrowingController
                 case 'overdue':
                     BorrowRequestScopes::overdue($query, $now);
                     break;
+                case 'debt':
+                    $query->whereNotNull('bd.id')->whereNull('bd.settled_at');
+                    break;
                 case 'returned':
-                    $query->where('rr.status', 'confirmed');
+                    $query->where('rr.status', 'confirmed')
+                        ->where(fn ($finished) => $finished->whereNull('bd.id')->orWhereNotNull('bd.settled_at'));
                     break;
             }
         }
@@ -516,6 +528,7 @@ class BorrowingController
             'onTimePendingReturnCount' => $onTimePendingReturnCount,
             'activeCount' => $activeCount,
             'returnedCount' => $returnedCount,
+            'debtCount' => $debtCount,
             'overdueCount' => $overdueCount,
             'canViewAll' => $canViewAll,
             'pendingReturns' => $pendingReturns,
@@ -835,6 +848,7 @@ class BorrowingController
                 'bri.id',
                 'e.code',
                 'e.name as equipment_name',
+                'e.specification',
                 'bri.quantity',
                 'r.name as room_name',
                 'l.name as location_name',
@@ -861,7 +875,7 @@ class BorrowingController
             'items' => ['required', 'array', 'min:1'],
             'items.*' => ['required', 'array:request_item_id,condition_at_handover'],
             'items.*.request_item_id' => ['required', 'integer', 'min:1', 'distinct'],
-            'items.*.condition_at_handover' => ['required', 'string', 'max:255'],
+            'items.*.condition_at_handover' => ['present', 'nullable', 'string', 'max:255'],
         ], [
             'items.required' => 'Phiếu phải có ít nhất một thiết bị để bàn giao.',
             'items.array' => 'Danh sách thiết bị bàn giao không hợp lệ.',
@@ -870,18 +884,28 @@ class BorrowingController
             'items.*.request_item_id.integer' => 'Dòng thiết bị không hợp lệ.',
             'items.*.request_item_id.min' => 'Dòng thiết bị không hợp lệ.',
             'items.*.request_item_id.distinct' => 'Không được lặp dòng thiết bị trong xác nhận bàn giao.',
-            'items.*.condition_at_handover.required' => 'Vui lòng ghi nhận tình trạng từng thiết bị.',
+            'items.*.condition_at_handover.present' => 'Vui lòng ghi thông tin thiết bị được giao.',
             'items.*.condition_at_handover.string' => 'Tình trạng thiết bị không hợp lệ.',
             'items.*.condition_at_handover.max' => 'Tình trạng thiết bị không được vượt quá 255 ký tự.',
         ]);
 
+        $specifiedItemIds = DB::table('borrow_request_items as bri')
+            ->join('equipment_types as e', 'e.id', '=', 'bri.equipment_type_id')
+            ->where('bri.request_id', $id)
+            ->whereRaw("TRIM(COALESCE(e.specification, '')) <> ''")
+            ->pluck('bri.id')
+            ->map(fn ($itemId) => (int) $itemId)
+            ->all();
         $conditionsByItemId = [];
         foreach ($data['items'] as $index => $line) {
-            $condition = trim($line['condition_at_handover']);
+            $condition = trim((string) $line['condition_at_handover']);
             if ($condition === '') {
-                throw ValidationException::withMessages([
-                    'items.'.$index.'.condition_at_handover' => 'Vui lòng ghi nhận tình trạng từng thiết bị.',
-                ]);
+                if (!in_array((int) $line['request_item_id'], $specifiedItemIds, true)) {
+                    throw ValidationException::withMessages([
+                        'items.'.$index.'.condition_at_handover' => 'Vui lòng ghi thông tin thiết bị được giao.',
+                    ]);
+                }
+                $condition = 'Đúng thiết bị yêu cầu';
             }
             $conditionsByItemId[(int) $line['request_item_id']] = $condition;
         }
@@ -1045,93 +1069,12 @@ class BorrowingController
         return redirect()->route('borrowing.show', $id)->with('status', 'Đã bàn giao thiết bị và cập nhật tồn kho.');
     }
 
-    public function returnForm(Request $request, int $id)
-    {
-        $user = $request->user();
-        $isPersonal = $this->isPersonalContext($request);
-        $canManage = !$isPersonal && $user->canManageEquipment();
-        abort_unless($canManage || $user->canAccessBorrowing(), 403);
-
-        $borrowRequest = DB::table('borrow_requests as br')
-            ->join('users as borrower', 'borrower.id', '=', 'br.borrower_id')
-            ->join('roles as borrower_role', 'borrower_role.id', '=', 'borrower.role_id')
-            ->join('handovers as h', 'h.request_id', '=', 'br.id')
-            ->where('br.id', $id)
-            ->first([
-                'br.id',
-                'br.borrower_id',
-                'br.due_at',
-                'br.status',
-                'borrower.full_name as borrower_name',
-                'borrower_role.code as borrower_role_code',
-                'h.id as handover_id',
-                'h.status as handover_status',
-            ]);
-        abort_unless($borrowRequest, 404, 'Không tìm thấy phiếu mượn.');
-        abort_unless($canManage || (int) $borrowRequest->borrower_id === (int) $user->id, 404, 'Không tìm thấy phiếu mượn.');
-
-        $showRoute = $isPersonal ? 'personal.borrowing.show' : 'borrowing.show';
-
-        if ($borrowRequest->status !== 'handed_over' || $borrowRequest->handover_status !== 'handed_over') {
-            return redirect()->route($showRoute, $id)
-                ->withErrors(['request' => 'Chỉ có thể yêu cầu trả cho phiếu đã được bàn giao.']);
-        }
-
-        $existingReturn = DB::table('return_records')
-            ->where('handover_id', $borrowRequest->handover_id)
-            ->first(['id', 'status']);
-        if ($existingReturn) {
-            $message = $existingReturn->status === 'requested'
-                ? 'Phiếu này đã có yêu cầu trả đang chờ tiếp nhận.'
-                : 'Phiếu trả cho lần bàn giao này đã được xử lý.';
-            return redirect()->route($showRoute, $id)->withErrors(['request' => $message]);
-        }
-
-        $items = DB::table('handover_items as hi')
-            ->join('borrow_request_items as bri', 'bri.id', '=', 'hi.request_item_id')
-            ->join('equipment_types as e', 'e.id', '=', 'bri.equipment_type_id')
-            ->join('locations as l', 'l.id', '=', 'bri.source_location_id')
-            ->join('rooms as r', 'r.id', '=', 'l.room_id')
-            ->where('hi.handover_id', $borrowRequest->handover_id)
-            ->where('bri.request_id', $id)
-            ->orderBy('e.name')
-            ->get([
-                'hi.id as handover_item_id',
-                'e.code',
-                'e.name as equipment_name',
-                'l.name as location_name',
-                'r.name as room_name',
-                'hi.quantity',
-                'hi.condition_at_handover',
-            ]);
-
-        if ($items->isEmpty()) {
-            return redirect()->route($showRoute, $id)
-                ->withErrors(['request' => 'Lần bàn giao chưa có chi tiết thiết bị để yêu cầu trả.']);
-        }
-
-        return view('borrowing.return', [
-            'borrowRequest' => $borrowRequest,
-            'items' => $items,
-            'useBorrowerLayout' => $isPersonal || !$user->canManageEquipment(),
-            'borrowingRoutePrefix' => $isPersonal || !$user->canManageEquipment() ? 'personal.borrowing.' : 'borrowing.',
-            'maintenanceRoutePrefix' => $isPersonal || !$user->canManageEquipment() ? 'personal.maintenance.' : 'maintenance.',
-        ]);
-    }
-
     public function requestReturn(Request $request, int $id)
     {
         $user = $request->user();
         $isPersonal = $this->isPersonalContext($request);
         $canManage = !$isPersonal && $user->canManageEquipment();
         abort_unless($canManage || $user->canAccessBorrowing(), 403);
-
-        $request->validate([
-            'confirm_return' => ['required', 'accepted'],
-        ], [
-            'confirm_return.required' => 'Vui lòng xác nhận yêu cầu tiếp nhận trả thiết bị.',
-            'confirm_return.accepted' => 'Vui lòng xác nhận yêu cầu tiếp nhận trả thiết bị.',
-        ]);
 
         try {
             DB::transaction(function () use ($user, $canManage, $id) {
@@ -1311,18 +1254,18 @@ class BorrowingController
             'items.*.handover_item_id.integer' => 'Dòng thiết bị đã bàn giao không hợp lệ.',
             'items.*.handover_item_id.min' => 'Dòng thiết bị đã bàn giao không hợp lệ.',
             'items.*.handover_item_id.distinct' => 'Không được lặp dòng thiết bị đã bàn giao.',
-            'items.*.good_quantity.required' => 'Vui lòng nhập số lượng thiết bị tốt.',
-            'items.*.good_quantity.integer' => 'Số lượng thiết bị tốt phải là số nguyên không âm.',
-            'items.*.good_quantity.min' => 'Số lượng thiết bị tốt không được âm.',
-            'items.*.good_quantity.max' => 'Số lượng thiết bị tốt vượt giới hạn cho phép.',
+            'items.*.good_quantity.required' => 'Vui lòng nhập số lượng trả.',
+            'items.*.good_quantity.integer' => 'Số lượng trả phải là số nguyên không âm.',
+            'items.*.good_quantity.min' => 'Số lượng trả không được âm.',
+            'items.*.good_quantity.max' => 'Số lượng trả vượt giới hạn cho phép.',
             'items.*.damaged_quantity.required' => 'Vui lòng nhập số lượng thiết bị hỏng.',
             'items.*.damaged_quantity.integer' => 'Số lượng thiết bị hỏng phải là số nguyên không âm.',
             'items.*.damaged_quantity.min' => 'Số lượng thiết bị hỏng không được âm.',
             'items.*.damaged_quantity.max' => 'Số lượng thiết bị hỏng vượt giới hạn cho phép.',
-            'items.*.missing_quantity.required' => 'Vui lòng nhập số lượng thiết bị bị mất.',
-            'items.*.missing_quantity.integer' => 'Số lượng thiết bị bị mất phải là số nguyên không âm.',
-            'items.*.missing_quantity.min' => 'Số lượng thiết bị bị mất không được âm.',
-            'items.*.missing_quantity.max' => 'Số lượng thiết bị bị mất vượt giới hạn cho phép.',
+            'items.*.missing_quantity.required' => 'Vui lòng nhập số lượng thiếu.',
+            'items.*.missing_quantity.integer' => 'Số lượng thiếu phải là số nguyên không âm.',
+            'items.*.missing_quantity.min' => 'Số lượng thiếu không được âm.',
+            'items.*.missing_quantity.max' => 'Số lượng thiếu vượt giới hạn cho phép.',
             'items.*.destination_location_id.integer' => 'Vị trí nhập lại không hợp lệ.',
             'items.*.destination_location_id.min' => 'Vị trí nhập lại không hợp lệ.',
             'items.*.damage_description.max' => 'Mô tả hư hỏng không được vượt quá 2.000 ký tự.',
@@ -1345,7 +1288,23 @@ class BorrowingController
             ];
         }
 
-        DB::transaction(function () use ($user, $id, $submittedItems) {
+        $debt = null;
+        if (array_sum(array_column($submittedItems, 'damaged_quantity')) + array_sum(array_column($submittedItems, 'missing_quantity')) > 0) {
+            $debt = $request->validate([
+                'debt_due_date' => ['bail', 'required', 'date_format:Y-m-d', 'after_or_equal:'.now(LocalTime::ZONE)->toDateString()],
+                'commitment_note' => ['required', 'string', 'max:1000'],
+            ], [
+                'debt_due_date.required' => 'Vui lòng chọn ngày hẹn.',
+                'debt_due_date.date_format' => 'Ngày hẹn không hợp lệ.',
+                'debt_due_date.after_or_equal' => 'Ngày hẹn phải từ hôm nay trở đi.',
+                'commitment_note.required' => 'Vui lòng nhập nội dung cam kết.',
+                'commitment_note.string' => 'Nội dung cam kết không hợp lệ.',
+                'commitment_note.max' => 'Nội dung cam kết tối đa 1000 ký tự.',
+            ]);
+            $debt = ['due_date' => $debt['debt_due_date'], 'commitment_note' => trim($debt['commitment_note'])];
+        }
+
+        DB::transaction(function () use ($user, $id, $submittedItems, $debt) {
             $borrowRequest = DB::table('borrow_requests')
                 ->where('id', $id)
                 ->lockForUpdate()
@@ -1421,7 +1380,7 @@ class BorrowingController
                     + $line['missing_quantity'];
                 if ($returnedQuantity !== (int) $handoverItem->quantity) {
                     throw ValidationException::withMessages([
-                        'items.'.$line['index'].'.good_quantity' => 'Tổng số lượng tốt, hỏng và mất phải bằng số lượng đã bàn giao ('
+                        'items.'.$line['index'].'.good_quantity' => 'Tổng số lượng trả, hỏng và thiếu phải bằng số lượng đã bàn giao ('
                             .(int) $handoverItem->quantity.').',
                     ]);
                 }
@@ -1572,7 +1531,7 @@ class BorrowingController
                         ->first(['id'])
                     ) {
                         throw ValidationException::withMessages([
-                            'request' => 'Hồ sơ thất lạc cho dòng trả này đã tồn tại; giao dịch đã được hủy để tránh tạo trùng.',
+                            'request' => 'Dòng trả này đã được ghi nhận mất; giao dịch đã được hủy để tránh tạo trùng.',
                         ]);
                     }
 
@@ -1623,6 +1582,9 @@ class BorrowingController
                     'request' => 'Trạng thái phiếu trả đã thay đổi. Giao dịch đã được hủy.',
                 ]);
             }
+            if ($debt !== null) {
+                DB::table('borrow_debts')->insert(['return_record_id' => $returnRecord->id] + $debt);
+            }
 
             ActivityLog::record(
                 $user->id,
@@ -1633,13 +1595,135 @@ class BorrowingController
                     'request_id' => $id,
                     'handover_id' => (int) $handover->id,
                     'items' => $returnDetails,
+                    'debt' => $debt,
                 ],
                 $now
             );
         });
 
         return redirect()->route('borrowing.show', $id)
-            ->with('status', 'Đã tiếp nhận và xác nhận trả thiết bị.');
+            ->with('status', $debt === null
+                ? 'Đã tiếp nhận và xác nhận trả thiết bị.'
+                : 'Đã nhận trả. Phiếu còn nợ thiết bị.');
+    }
+
+    public function settleDebt(Request $request, int $id)
+    {
+        $user = $request->user();
+        abort_unless($user->canManageEquipment(), 403);
+        $data = $request->validate([
+            'compensation_amount' => ['nullable', 'integer', 'min:0', 'max:9999999999'],
+            'settle_note' => ['nullable', 'string', 'max:1000'],
+        ], [
+            'compensation_amount.integer' => 'Số tiền bồi thường phải là số nguyên.',
+            'compensation_amount.min' => 'Số tiền bồi thường không được âm.',
+            'compensation_amount.max' => 'Số tiền bồi thường vượt giới hạn cho phép.',
+            'settle_note.max' => 'Ghi chú tối đa 1000 ký tự.',
+        ]);
+
+        $settled = DB::transaction(function () use ($data, $id, $user) {
+            $debt = DB::table('borrow_debts as bd')
+                ->join('return_records as rr', 'rr.id', '=', 'bd.return_record_id')
+                ->join('handovers as h', 'h.id', '=', 'rr.handover_id')
+                ->where('h.request_id', $id)
+                ->lockForUpdate()
+                ->first(['bd.id', 'bd.return_record_id', 'bd.settled_at']);
+            abort_unless($debt, 404);
+            if ($debt->settled_at !== null) {
+                return false;
+            }
+
+            $openLossCase = DB::table('loss_cases as lc')
+                ->join('return_items as ri', 'ri.id', '=', 'lc.return_item_id')
+                ->where('ri.return_record_id', $debt->return_record_id)
+                ->where('lc.status', 'open')
+                ->lockForUpdate()
+                ->first(['lc.id']);
+            if ($openLossCase) {
+                throw ValidationException::withMessages(['debt' => 'Còn thiết bị bị mất chưa xử lý xong nên chưa hoàn tất nợ được.']);
+            }
+
+            $amount = null;
+            $note = trim($data['settle_note'] ?? '');
+            if ($this->debtNeedsMoney((int) $debt->return_record_id)) {
+                if (!isset($data['compensation_amount'])) {
+                    throw ValidationException::withMessages(['compensation_amount' => 'Vui lòng nhập số tiền bồi thường.']);
+                }
+                $amount = (int) $data['compensation_amount'];
+                if ($amount === 0 && $note === '') {
+                    throw ValidationException::withMessages(['settle_note' => 'Vui lòng ghi lý do không thu tiền bồi thường.']);
+                }
+            }
+
+            $now = now('UTC');
+            DB::table('borrow_debts')->where('id', $debt->id)->update([
+                'compensation_amount' => $amount,
+                'settle_note' => $note === '' ? null : $note,
+                'settled_by' => $user->id,
+                'settled_at' => $now,
+            ]);
+            ActivityLog::record($user->id, 'return_record', $debt->return_record_id, 'debt_settle', [
+                'request_id' => $id,
+                'compensation_amount' => $amount,
+                'settle_note' => $note === '' ? null : $note,
+            ], $now);
+
+            return true;
+        });
+
+        return redirect()->route('borrowing.show', $id)
+            ->with('status', $settled ? 'Đã hoàn tất nợ thiết bị.' : 'Khoản nợ này đã hoàn tất trước đó.');
+    }
+
+    public function printDebt(Request $request, int $id)
+    {
+        abort_unless($request->user()->canManageEquipment(), 403);
+        $debt = DB::table('borrow_debts as bd')
+            ->join('return_records as rr', 'rr.id', '=', 'bd.return_record_id')
+            ->join('handovers as h', 'h.id', '=', 'rr.handover_id')
+            ->join('borrow_requests as br', 'br.id', '=', 'h.request_id')
+            ->join('users as borrower', 'borrower.id', '=', 'br.borrower_id')
+            ->join('users as receiver', 'receiver.id', '=', 'rr.received_by')
+            ->where('br.id', $id)
+            ->first([
+                'br.id as request_id',
+                'bd.return_record_id',
+                'bd.due_date',
+                'bd.commitment_note',
+                'rr.received_at',
+                'borrower.full_name as borrower_name',
+                'borrower.login as borrower_login',
+                'receiver.full_name as receiver_name',
+            ]);
+        abort_unless($debt, 404);
+
+        return view('borrowing.debt-print', [
+            'debt' => $debt,
+            'items' => DB::table('return_items as ri')
+                ->join('handover_items as hi', 'hi.id', '=', 'ri.handover_item_id')
+                ->join('borrow_request_items as bri', 'bri.id', '=', 'hi.request_item_id')
+                ->join('equipment_types as e', 'e.id', '=', 'bri.equipment_type_id')
+                ->where('ri.return_record_id', $debt->return_record_id)
+                ->whereRaw('ri.damaged_quantity + ri.missing_quantity > 0')
+                ->orderBy('ri.id')
+                ->get(['e.code', 'e.name', 'hi.quantity', 'ri.damaged_quantity', 'ri.missing_quantity']),
+        ]);
+    }
+
+    private function debtNeedsMoney(int $returnRecordId): bool
+    {
+        return DB::table('return_items as ri')
+            ->leftJoin('loss_cases as lc', 'lc.return_item_id', '=', 'ri.id')
+            ->where('ri.return_record_id', $returnRecordId)
+            ->where(fn ($query) => $query->where('ri.damaged_quantity', '>', 0)
+                ->orWhere('lc.written_off_quantity', '>', 0)
+                ->orWhereExists(fn ($recovered) => $recovered->selectRaw('1')
+                    ->from('stock_movements as sm')
+                    ->join('stock_balances as sb', 'sb.id', '=', 'sm.to_balance_id')
+                    ->whereColumn('sm.return_item_id', 'ri.id')
+                    ->where('sm.event_kind', 'loss_recovery')
+                    ->where('sb.physical_condition', 'damaged')))
+            ->exists();
     }
 
     public function show(Request $request, int $id)
@@ -1667,6 +1751,8 @@ class BorrowingController
             ->leftJoin('users as handover_actor', 'handover_actor.id', '=', 'h.handed_by')
             ->leftJoin('users as handover_recipient', 'handover_recipient.id', '=', 'h.received_by')
             ->leftJoin('return_records as rr', 'rr.handover_id', '=', 'h.id')
+            ->leftJoin('borrow_debts as bd', 'bd.return_record_id', '=', 'rr.id')
+            ->leftJoin('users as debt_settler', 'debt_settler.id', '=', 'bd.settled_by')
             ->leftJoin('users as return_requester', 'return_requester.id', '=', 'rr.requested_by')
             ->leftJoin('users as return_receiver', 'return_receiver.id', '=', 'rr.received_by')
             ->where('br.id', $id)
@@ -1699,6 +1785,12 @@ class BorrowingController
                 'rr.received_at as return_received_at',
                 'return_requester.full_name as return_requested_by_name',
                 'return_receiver.full_name as return_received_by_name',
+                'bd.due_date as debt_due_date',
+                'bd.commitment_note',
+                'bd.compensation_amount',
+                'bd.settle_note',
+                'bd.settled_at as debt_settled_at',
+                'debt_settler.full_name as debt_settled_by_name',
             ]);
         if (!$canViewAll) {
             $query->where('br.borrower_id', $user->id);
@@ -1850,6 +1942,9 @@ class BorrowingController
             'borrowingRoutePrefix' => $isPersonal || !$user->canManageEquipment() ? 'personal.borrowing.' : 'borrowing.',
             'maintenanceRoutePrefix' => $isPersonal || !$user->canManageEquipment() ? 'personal.maintenance.' : 'maintenance.',
             'canViewLossCases' => $canViewAll,
+            'canSettleDebt' => $canViewAll && $borrowRequest->has_debt,
+            'openLossCaseIds' => $returnItems->where('loss_status', 'open')->pluck('loss_case_id')->all(),
+            'debtNeedsMoney' => $canViewAll && $borrowRequest->has_debt && $this->debtNeedsMoney((int) $borrowRequest->return_record_id),
             'canEditRequest' => (int) $borrowRequest->borrower_id === (int) $user->id && $borrowRequest->status === 'submitted',
             'canRepeatRequest' => ((int) $borrowRequest->borrower_id === (int) $user->id || $canViewAll)
                 && in_array($borrowRequest->badge_tone, ['returned', 'muted'], true),

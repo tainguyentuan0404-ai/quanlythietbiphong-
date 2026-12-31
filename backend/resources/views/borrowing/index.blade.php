@@ -10,7 +10,7 @@
     <h1>{{ $canViewAll ? 'Mượn trả thiết bị' : 'Phiếu của tôi' }}</h1>
     <div class="heading-actions">
         @if($canViewAll)
-            <a class="button" href="{{ route('appeals.index') }}">Đơn mở lại{{ $pendingAppeals > 0 ? ' ('.$pendingAppeals.')' : '' }}</a>
+            <a class="button" href="{{ route('appeals.index') }}">Đơn mở tài khoản{{ $pendingAppeals > 0 ? ' ('.$pendingAppeals.')' : '' }}</a>
         @else
             <a class="button" href="{{ route($maintenanceRoutePrefix . 'index') }}">Báo hỏng thiết bị</a>
         @endif
@@ -19,10 +19,11 @@
 </div>
 
 @if($canViewAll)
-<div class="summary-strip" aria-label="Thống kê mượn trả">
+<div class="summary-strip is-seven is-odd-count" aria-label="Thống kê mượn trả">
     <div class="summary-item"><strong>{{ $pendingCount }}</strong><span>Chờ duyệt</span></div>
     <div class="summary-item"><strong>{{ $approvedCount }}</strong><span>Chờ bàn giao</span></div>
     <div class="summary-item"><strong>{{ $activeCount }}</strong><span>Đang mượn</span></div>
+    <div @class(['summary-item', 'is-warn' => $debtCount > 0])><strong>{{ $debtCount }}</strong><span>Còn nợ</span></div>
     <div class="summary-item"><strong>{{ $returnedCount }}</strong><span>Đã trả</span></div>
     <div @class(['summary-item', 'is-warn' => $overdueCount > 0])><strong>{{ $overdueCount }}</strong><span>Quá hạn</span></div>
     <div class="summary-item"><strong>{{ $onTimePendingReturnCount }}</strong><span>Chờ nhận trả</span></div>
@@ -45,6 +46,7 @@
                     'submitted' => 'Chờ duyệt',
                     'approved' => 'Đã duyệt, chờ nhận',
                     'handed_over' => 'Đang mượn',
+                    'debt' => 'Còn nợ',
                     'returned' => 'Đã trả',
                     'overdue' => 'Quá hạn',
                     'rejected' => 'Đã từ chối',
@@ -87,7 +89,7 @@
                 @forelse($requests as $borrowRequest)
                     <tr>
                         <td data-label="Mã phiếu" class="col-nowrap"><a class="code" href="{{ route($borrowingRoutePrefix . 'show', $borrowRequest->id) }}">#{{ $borrowRequest->id }}</a></td>
-                        <td data-label="Trạng thái" class="col-nowrap"><span @class(['tag', 'status-tag', 'tag-warn' => $borrowRequest->is_overdue, 'tag-pending' => !$borrowRequest->is_overdue && ($borrowRequest->status === 'submitted' || $borrowRequest->return_status === 'requested'), 'tag-active' => $borrowRequest->badge_tone === 'active'])>{{ $borrowRequest->status_label }}</span></td>
+                        <td data-label="Trạng thái" class="col-nowrap"><span @class(['tag', 'status-tag', 'tag-warn' => $borrowRequest->is_overdue || $borrowRequest->debt_overdue, 'tag-pending' => $borrowRequest->has_debt && !$borrowRequest->debt_overdue || !$borrowRequest->is_overdue && ($borrowRequest->status === 'submitted' || $borrowRequest->return_status === 'requested'), 'tag-active' => $borrowRequest->badge_tone === 'active'])>{{ $borrowRequest->status_label }}</span></td>
                         @if($canViewAll)
                             <td data-label="Người mượn" @class(['borrower-name-staff' => ($borrowRequest->borrower_role_code ?? null) === 'staff'])>{{ $borrowRequest->borrower_name }}</td>
                         @endif
@@ -111,6 +113,8 @@
                             {{ \App\Support\LocalTime::format($borrowRequest->due_at) }}
                             @if($borrowRequest->is_overdue)
                                 <small><span class="tag tag-warn">Quá hạn {{ $borrowRequest->overdue_duration }}</span></small>
+                            @elseif($borrowRequest->has_debt)
+                                <small>Hẹn trả nợ: {{ \Illuminate\Support\Carbon::parse($borrowRequest->debt_due_date)->format('d/m/Y') }}</small>
                             @elseif($borrowRequest->return_requested_on_time)
                                 <small><span class="tag tag-pending">Đã yêu cầu đúng hạn (chờ tiếp nhận)</span></small>
                             @endif

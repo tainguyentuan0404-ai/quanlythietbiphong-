@@ -23,6 +23,15 @@ class BorrowRequestStatus
             ? self::formatOverdueDuration($dueAt, $now)
             : null;
 
+        $borrowRequest->has_debt = $borrowRequest->debt_due_date !== null && $borrowRequest->debt_settled_at === null;
+        $borrowRequest->debt_overdue = $borrowRequest->has_debt
+            && $borrowRequest->debt_due_date < $now->copy()->tz(LocalTime::ZONE)->toDateString();
+
+        if ($borrowRequest->has_debt) {
+            $borrowRequest->status_label = $borrowRequest->debt_overdue ? 'Quá hạn nợ' : 'Còn nợ thiết bị';
+            $borrowRequest->badge_tone = $borrowRequest->debt_overdue ? 'overdue' : 'pending';
+            return;
+        }
         if ($borrowRequest->return_status === 'confirmed') {
             $borrowRequest->status_label = 'Đã trả';
             $borrowRequest->badge_tone = 'returned';

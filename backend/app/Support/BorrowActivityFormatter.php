@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -24,12 +25,13 @@ class BorrowActivityFormatter
         'return_confirm' => 'Xác nhận trả thiết bị',
         'report' => 'Báo hỏng thiết bị',
         'verify_return' => 'Đối chiếu báo hỏng khi trả thiết bị',
-        'open' => 'Mở hồ sơ thất lạc',
-        'recover' => 'Thu hồi thiết bị thất lạc',
-        'write_off' => 'Ghi giảm thiết bị thất lạc',
-        'resolve' => 'Cập nhật hồ sơ thất lạc',
-        'close' => 'Đóng hồ sơ thất lạc',
+        'open' => 'Ghi nhận thiết bị bị mất',
+        'recover' => 'Tìm lại thiết bị bị mất',
+        'write_off' => 'Xác nhận thiết bị mất hẳn',
+        'resolve' => 'Cập nhật thiết bị bị mất',
+        'close' => 'Xử lý xong thiết bị bị mất',
         'cancel' => 'Hủy phiếu',
+        'debt_settle' => 'Hoàn tất nợ thiết bị',
         'update' => 'Cập nhật phiếu',
     ];
 
@@ -236,6 +238,7 @@ class BorrowActivityFormatter
             ),
             'reject' => self::formatReject($details),
             'cancel' => self::formatCancel($details),
+            'debt_settle' => self::formatDebtSettle($details),
             'report' => self::formatReport($details, $handoverItemsById, $returnItemsById),
             'verify_return' => self::formatVerifyReturn($details, $returnItemsById),
             'open' => self::formatLossOpen($details, $returnItemsById),
@@ -372,9 +375,9 @@ class BorrowActivityFormatter
 
             $quantities = [];
             foreach ([
-                'good_quantity' => 'Tốt',
+                'good_quantity' => 'Trả',
                 'damaged_quantity' => 'Hỏng',
-                'missing_quantity' => 'Mất',
+                'missing_quantity' => 'Thiếu',
             ] as $key => $label) {
                 if (isset($entry[$key]) && is_numeric($entry[$key]) && (int) $entry[$key] > 0) {
                     $quantities[] = $label.' '.((int) $entry[$key]).' chiếc';
@@ -392,8 +395,24 @@ class BorrowActivityFormatter
                 $lines[] = $parts;
             }
         }
+        if (isset($details['debt']['due_date'], $details['debt']['commitment_note'])) {
+            $lines[] = ['Còn nợ, hẹn '.Carbon::parse($details['debt']['due_date'])->format('d/m/Y'), 'Cam kết: '.$details['debt']['commitment_note']];
+        }
 
         return $lines;
+    }
+
+    private static function formatDebtSettle(array $details): array
+    {
+        $parts = [];
+        if (isset($details['compensation_amount'])) {
+            $parts[] = 'Tiền bồi thường: '.number_format((float) $details['compensation_amount'], 0, ',', '.').' đ';
+        }
+        if (isset($details['settle_note'])) {
+            $parts[] = 'Ghi chú: '.$details['settle_note'];
+        }
+
+        return $parts !== [] ? [$parts] : [];
     }
 
     private static function formatReject(array $details): array
@@ -472,7 +491,7 @@ class BorrowActivityFormatter
             }
         }
         if (isset($details['quantity']) && is_numeric($details['quantity'])) {
-            $parts[] = 'Số lượng thất lạc: '.((int) $details['quantity']).' chiếc';
+            $parts[] = 'Số lượng mất: '.((int) $details['quantity']).' chiếc';
         }
 
         return $parts !== [] ? [$parts] : [];
@@ -482,10 +501,10 @@ class BorrowActivityFormatter
     {
         $parts = [];
         if (isset($details['recovered_delta']) && is_numeric($details['recovered_delta'])) {
-            $parts[] = 'Thu hồi thêm '.((int) $details['recovered_delta']).' chiếc';
+            $parts[] = 'Tìm lại thêm '.((int) $details['recovered_delta']).' chiếc';
         }
         if (isset($details['recovered_total']) && is_numeric($details['recovered_total'])) {
-            $parts[] = 'Tổng đã thu hồi '.((int) $details['recovered_total']).' chiếc';
+            $parts[] = 'Tổng đã tìm lại '.((int) $details['recovered_total']).' chiếc';
         }
         if (isset($details['physical_condition']) && is_string($details['physical_condition'])) {
             $conditionLabel = $details['physical_condition'] === 'good'
@@ -504,10 +523,10 @@ class BorrowActivityFormatter
     {
         $parts = [];
         if (isset($details['written_off_delta']) && is_numeric($details['written_off_delta'])) {
-            $parts[] = 'Ghi giảm thêm '.((int) $details['written_off_delta']).' chiếc';
+            $parts[] = 'Mất hẳn thêm '.((int) $details['written_off_delta']).' chiếc';
         }
         if (isset($details['written_off_total']) && is_numeric($details['written_off_total'])) {
-            $parts[] = 'Tổng đã ghi giảm '.((int) $details['written_off_total']).' chiếc';
+            $parts[] = 'Tổng đã mất hẳn '.((int) $details['written_off_total']).' chiếc';
         }
 
         return $parts !== [] ? [$parts] : [];
@@ -515,12 +534,12 @@ class BorrowActivityFormatter
 
     private static function formatLossClose(array $details): array
     {
-        $parts = ['Hoàn tất hồ sơ thất lạc'];
+        $parts = ['Xử lý xong thiết bị bị mất'];
         if (isset($details['recovered_quantity']) && is_numeric($details['recovered_quantity'])) {
-            $parts[] = 'Thu hồi '.((int) $details['recovered_quantity']).' chiếc';
+            $parts[] = 'Tìm lại '.((int) $details['recovered_quantity']).' chiếc';
         }
         if (isset($details['written_off_quantity']) && is_numeric($details['written_off_quantity'])) {
-            $parts[] = 'Ghi giảm '.((int) $details['written_off_quantity']).' chiếc';
+            $parts[] = 'Mất hẳn '.((int) $details['written_off_quantity']).' chiếc';
         }
 
         return count($parts) > 1 ? [$parts] : [];

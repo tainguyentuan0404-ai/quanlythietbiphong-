@@ -13,7 +13,7 @@
 @endphp
 <div class="heading">
     <h1>Quản lý tài khoản</h1>
-    <a class="button primary" href="#invitation-dialog" data-open-equipment-modal="invitation-dialog">Cấp suất Gmail</a>
+    <a class="button primary" href="#invitation-dialog" data-open-equipment-modal="invitation-dialog">Thêm tài khoản</a>
 </div>
 <nav class="account-tabs" aria-label="Nhóm Gmail">
     @foreach($tabs as $key => $label)
@@ -60,18 +60,18 @@
 <dialog id="invitation-dialog" class="equipment-modal account-dialog invitation-dialog" data-equipment-dialog aria-labelledby="invitation-dialog-title" @if($invitationMode) open data-initial-open="1" @endif>
     <div class="equipment-modal-card">
         <div class="equipment-modal-head">
-            <h2 id="invitation-dialog-title">Cấp suất Gmail</h2>
+            <h2 id="invitation-dialog-title">Thêm tài khoản</h2>
             <button type="button" class="equipment-modal-close" data-close-equipment-modal aria-label="Đóng hộp thoại">@include('partials.icon', ['name' => 'x-lg', 'size' => 16])</button>
         </div>
         @if($invitationMode && $invitationErrors !== [])
             <div class="errors" role="alert">
-                <p>Chưa ghi suất nào. Sửa các mục sau rồi gửi lại:</p>
+                <p>Chưa thêm tài khoản nào. Sửa các mục sau rồi gửi lại:</p>
                 <ul>@foreach($invitationErrors as $problem)<li>{{ $problem }}</li>@endforeach</ul>
             </div>
         @endif
         <form class="fields invitation-form" method="post" action="{{ route('accounts.invitations.store') }}" data-equipment-modal-form>
             @csrf
-            <h3>Thêm một suất</h3>
+            <h3>Thêm một tài khoản</h3>
             <label>Nhóm<select name="account_type">
                 <option value="student" @selected($singleType === 'student')>Sinh viên</option>
                 <option value="lecturer" @selected($singleType === 'lecturer')>Giảng viên</option>
@@ -79,7 +79,7 @@
             <label>Mã trường<input name="school_code" value="{{ $invitationMode === 'single' ? old('school_code') : '' }}" placeholder="DHSV12345678 hoặc DHGV1234567" maxlength="32" required></label>
             <label>Gmail<input type="email" name="email" value="{{ $invitationMode === 'single' ? old('email') : '' }}" maxlength="254" required></label>
             <div class="equipment-modal-actions">
-                <button class="primary" type="submit" data-equipment-modal-submit>Cấp suất</button>
+                <button class="primary" type="submit" data-equipment-modal-submit>Thêm</button>
             </div>
         </form>
         <form class="fields invitation-form" method="post" action="{{ route('accounts.invitations.import') }}" enctype="multipart/form-data">

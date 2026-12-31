@@ -97,6 +97,25 @@ final class BorrowLimit
         if ($status['blocked']) {
             throw ValidationException::withMessages(['limit' => "Bạn đã vi phạm hạn mượn {$status['count']} lần trong học kỳ này nên chưa tạo được phiếu mới."]);
         }
+        $debtRequestIds = self::openDebtRequestIds((int) $user->id);
+        if ($debtRequestIds !== []) {
+            throw ValidationException::withMessages(['limit' => self::debtMessage($debtRequestIds)]);
+        }
+    }
+
+    public static function openDebtRequestIds(int $userId): array
+    {
+        return DB::table('borrow_requests as br')
+            ->where('br.borrower_id', $userId)
+            ->whereExists(fn ($debt) => BorrowRequestScopes::openDebtExists($debt))
+            ->orderBy('br.id')
+            ->pluck('br.id')
+            ->all();
+    }
+
+    public static function debtMessage(array $requestIds): string
+    {
+        return 'Bạn còn nợ thiết bị ở phiếu #'.implode(', #', $requestIds).' nên chưa tạo được phiếu mới.';
     }
 
     public static function decide(int $appealId, int $staffId, bool $approved, ?string $note): void
@@ -209,7 +228,7 @@ final class BorrowLimit
         WebNotifier::push(
             $borrowerId,
             $approved ? 'appeal_approved' : 'appeal_rejected',
-            $approved ? 'Bạn đã được mở lại quyền mượn' : 'Đơn xin mở lại bị từ chối',
+            $approved ? 'Bạn đã được mở lại quyền mượn' : 'Đơn xin mở tài khoản bị từ chối',
             $approved ? route('borrower.home', [], false) : route('appeals.create', [], false),
             $note,
             'appeal-'.$appealId

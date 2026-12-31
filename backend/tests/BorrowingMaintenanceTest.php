@@ -171,6 +171,8 @@ class BorrowingMaintenanceTest extends TestCase
                     'damaged_quantity' => 0,
                     'missing_quantity' => $quantity,
                 ]],
+                'debt_due_date' => '2026-12-29',
+                'commitment_note' => 'Mua trả đúng loại.',
             ])
             ->assertRedirect(route('borrowing.show', $requestId))
             ->assertSessionHas('status');
@@ -1331,13 +1333,14 @@ class BorrowingMaintenanceTest extends TestCase
             ->format('d/m/Y H:i');
 
         $this->actingAs($this->borrower)
-            ->get(route('borrowing.return.create', $requestId))
+            ->get(route('personal.borrowing.show', $requestId))
             ->assertOk()
-            ->assertSee('Danh sách thiết bị đã nhận')
-            ->assertSee('Thiết bị kiểm thử')
-            ->assertSee('Tốt, đầy đủ phụ kiện');
+            ->assertSee('action="'.route('personal.borrowing.return.store', $requestId).'"', false)
+            ->assertSee('Yêu cầu trả thiết bị');
+        $this->get(route('borrower.home'))
+            ->assertSee('action="'.route('personal.borrowing.return.store', $requestId).'"', false);
 
-        $this->post(route('borrowing.return.store', $requestId), ['confirm_return' => '1'])
+        $this->post(route('borrowing.return.store', $requestId))
             ->assertRedirect(route('borrowing.show', $requestId))
             ->assertSessionHas('status');
 
@@ -1399,7 +1402,7 @@ class BorrowingMaintenanceTest extends TestCase
         $this->createHandoverItem($handoverId, $requestId);
 
         $this->actingAs($this->staff)
-            ->post(route('borrowing.return.store', $requestId), ['confirm_return' => '1'])
+            ->post(route('borrowing.return.store', $requestId))
             ->assertRedirect(route('borrowing.show', $requestId))
             ->assertSessionHas('status');
 
@@ -1422,7 +1425,7 @@ class BorrowingMaintenanceTest extends TestCase
             ->assertSee('Nhận trả')
             ->assertSee('name="then" value="receive"', false);
 
-        $this->post(route('borrowing.return.store', $requestId), ['confirm_return' => '1', 'then' => 'receive'])
+        $this->post(route('borrowing.return.store', $requestId), ['then' => 'receive'])
             ->assertRedirect(route('borrowing.return.receive.create', $requestId));
         $this->assertDatabaseHas('return_records', [
             'handover_id' => $handoverId,
@@ -1490,17 +1493,17 @@ class BorrowingMaintenanceTest extends TestCase
             ->get(route('personal.borrowing.show', $requestId))
             ->assertOk()
             ->assertDontSee('name="then" value="receive"', false);
-        $this->post(route('personal.borrowing.return.store', $requestId), ['confirm_return' => '1', 'then' => 'receive'])
+        $this->post(route('personal.borrowing.return.store', $requestId), ['then' => 'receive'])
             ->assertRedirect(route('personal.borrowing.show', $requestId));
 
         $submittedRequestId = $this->createBorrowRequest($this->borrower->id);
         $this->actingAs($this->staff)
-            ->post(route('borrowing.return.store', $submittedRequestId), ['confirm_return' => '1', 'then' => 'receive'])
+            ->post(route('borrowing.return.store', $submittedRequestId), ['then' => 'receive'])
             ->assertRedirect(route('borrowing.show', $submittedRequestId))
             ->assertSessionHasErrors('request');
     }
 
-    public function test_return_request_checks_owner_handover_state_and_confirmation(): void
+    public function test_return_request_checks_owner_and_handover_state(): void
     {
         $otherBorrower = $this->user('borrower');
         $otherRequestId = $this->createBorrowRequest($otherBorrower->id, status: 'handed_over');
@@ -1508,32 +1511,20 @@ class BorrowingMaintenanceTest extends TestCase
         $this->createHandoverItem($otherHandoverId, $otherRequestId);
 
         $this->actingAs($this->borrower)
-            ->get(route('borrowing.return.create', $otherRequestId))
+            ->post(route('personal.borrowing.return.store', $otherRequestId))
             ->assertNotFound();
-        $this->get(route('personal.borrowing.return.create', $otherRequestId))
-            ->assertNotFound();
-        $this->post(route('borrowing.return.store', $otherRequestId), ['confirm_return' => '1'])
+        $this->post(route('borrowing.return.store', $otherRequestId))
             ->assertNotFound();
         $this->assertSame(0, DB::table('return_records')->where('handover_id', $otherHandoverId)->count());
 
         $submittedRequestId = $this->createBorrowRequest($this->borrower->id);
-        $this->from(route('personal.borrowing.return.create', $submittedRequestId))
-            ->post(route('personal.borrowing.return.store', $submittedRequestId), ['confirm_return' => '1'])
+        $this->post(route('personal.borrowing.return.store', $submittedRequestId))
             ->assertRedirect(route('personal.borrowing.show', $submittedRequestId))
             ->assertSessionHasErrors('request');
-        $this->post(route('borrowing.return.store', $submittedRequestId), ['confirm_return' => '1'])
+        $this->post(route('borrowing.return.store', $submittedRequestId))
             ->assertRedirect(route('borrowing.show', $submittedRequestId))
             ->assertSessionHasErrors('request');
         $this->assertSame(0, DB::table('return_records')->count());
-
-        $handedOverRequestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over');
-        $handoverId = $this->createHandover($handedOverRequestId, $this->borrower->id);
-        $this->createHandoverItem($handoverId, $handedOverRequestId);
-        $this->from(route('borrowing.return.create', $handedOverRequestId))
-            ->post(route('borrowing.return.store', $handedOverRequestId), [])
-            ->assertRedirect(route('borrowing.return.create', $handedOverRequestId))
-            ->assertSessionHasErrors('confirm_return');
-        $this->assertSame(0, DB::table('return_records')->where('handover_id', $handoverId)->count());
     }
 
     public function test_return_request_cannot_be_duplicated_for_one_handover(): void
@@ -1543,11 +1534,11 @@ class BorrowingMaintenanceTest extends TestCase
         $this->createHandoverItem($handoverId, $requestId);
 
         $this->actingAs($this->borrower)
-            ->post(route('borrowing.return.store', $requestId), ['confirm_return' => '1'])
+            ->post(route('borrowing.return.store', $requestId))
             ->assertRedirect(route('borrowing.show', $requestId))
             ->assertSessionHas('status');
         $this->from(route('borrowing.show', $requestId))
-            ->post(route('borrowing.return.store', $requestId), ['confirm_return' => '1'])
+            ->post(route('borrowing.return.store', $requestId))
             ->assertRedirect(route('borrowing.show', $requestId))
             ->assertSessionHasErrors('request');
 
@@ -1703,6 +1694,8 @@ class BorrowingMaintenanceTest extends TestCase
                 'destination_location_id' => $this->locationId,
                 'damage_description' => 'Vỏ thiết bị bị nứt.',
             ]],
+            'debt_due_date' => '2026-12-29',
+            'commitment_note' => 'Mua trả đúng loại.',
         ];
         $this->actingAs($this->staff)
             ->post(route('borrowing.return.receive.store', $requestId), $confirmationPayload)
@@ -1767,7 +1760,7 @@ class BorrowingMaintenanceTest extends TestCase
         $this->get(route('borrowing.show', $requestId))
             ->assertOk()
             ->assertSee('Vỏ thiết bị bị nứt.')
-            ->assertSee('Hồ sơ thất lạc')
+            ->assertSee('Thiết bị bị mất')
             ->assertSee(route('maintenance.loss-cases.show', $lossCase->id));
 
         $equipmentStock = EquipmentStock::byLocation()
@@ -1794,6 +1787,8 @@ class BorrowingMaintenanceTest extends TestCase
                 'damaged_quantity' => 0,
                 'missing_quantity' => 2,
             ]],
+            'debt_due_date' => '2026-12-29',
+            'commitment_note' => 'Mua trả đúng loại.',
         ])->assertRedirect(route('borrowing.show', $requestId))->assertSessionHas('status');
 
         $returnItem = DB::table('return_items')->where('return_record_id', $returnRecordId)->first();
@@ -1849,7 +1844,7 @@ class BorrowingMaintenanceTest extends TestCase
                 'damaged_quantity' => 1,
                 'missing_quantity' => 2,
                 'destination_location_id' => $this->locationId,
-            ]]])->assertRedirect(route('borrowing.return.receive.create', $requestId))
+            ]], 'debt_due_date' => '2026-12-29', 'commitment_note' => 'Mua trả.'])->assertRedirect(route('borrowing.return.receive.create', $requestId))
             ->assertSessionHasErrors('items.0.damage_description');
 
         DB::table('locations')->where('id', $this->locationId)->update(['is_active' => false]);
@@ -1860,7 +1855,7 @@ class BorrowingMaintenanceTest extends TestCase
                 'damaged_quantity' => 0,
                 'missing_quantity' => 2,
                 'destination_location_id' => $this->locationId,
-            ]]])->assertRedirect(route('borrowing.return.receive.create', $requestId))
+            ]], 'debt_due_date' => '2026-12-29', 'commitment_note' => 'Mua trả.'])->assertRedirect(route('borrowing.return.receive.create', $requestId))
             ->assertSessionHasErrors('items');
 
         self::assertSame('requested', DB::table('return_records')->where('id', $returnRecordId)->value('status'));
@@ -1935,6 +1930,8 @@ class BorrowingMaintenanceTest extends TestCase
                     'destination_location_id' => $this->locationId,
                     'damage_description' => 'Vỏ thiết bị bị nứt.',
                 ]],
+                'debt_due_date' => '2026-12-29',
+                'commitment_note' => 'Mua trả đúng loại.',
             ]);
             self::fail('Expected RuntimeException was not thrown.');
         } catch (\RuntimeException $exception) {
@@ -1965,12 +1962,12 @@ class BorrowingMaintenanceTest extends TestCase
         $this->actingAs($this->staff)
             ->get(route('maintenance.loss-cases.index'))
             ->assertOk()
-            ->assertSee('Theo dõi thiết bị thất lạc')
+            ->assertSee('Thiết bị bị mất')
             ->assertSee('Thiết bị kiểm thử')
             ->assertSee('#'.$context['loss_case_id']);
         $this->get(route('maintenance.loss-cases.show', $context['loss_case_id']))
             ->assertOk()
-            ->assertSee('Số lượng thất lạc')
+            ->assertSee('Số lượng mất')
             ->assertSee('2');
 
         $this->actingAs($this->borrower)
@@ -1979,8 +1976,10 @@ class BorrowingMaintenanceTest extends TestCase
         $this->get(route('maintenance.loss-cases.show', $context['loss_case_id']))
             ->assertForbidden();
         $this->post(route('maintenance.loss-cases.resolve', $context['loss_case_id']), [
-            'recovered_quantity' => 1,
-            'written_off_quantity' => 0,
+            'recovered_seen' => 0,
+            'written_off_seen' => 0,
+            'recovered_now' => 1,
+            'written_off_now' => 0,
             'destination_location_id' => $this->locationId,
             'physical_condition' => 'good',
         ])->assertForbidden();
@@ -1991,8 +1990,10 @@ class BorrowingMaintenanceTest extends TestCase
         $context = $this->createConfirmedMissingReturn(3);
         $resolveUrl = route('maintenance.loss-cases.resolve', $context['loss_case_id']);
         $partial = [
-            'recovered_quantity' => 1,
-            'written_off_quantity' => 0,
+            'recovered_seen' => 0,
+            'written_off_seen' => 0,
+            'recovered_now' => 1,
+            'written_off_now' => 0,
             'destination_location_id' => $this->locationId,
             'physical_condition' => 'good',
         ];
@@ -2023,8 +2024,10 @@ class BorrowingMaintenanceTest extends TestCase
             ->count());
 
         $this->post($resolveUrl, [
-            'recovered_quantity' => 1,
-            'written_off_quantity' => 2,
+            'recovered_seen' => 1,
+            'written_off_seen' => 0,
+            'recovered_now' => 0,
+            'written_off_now' => 2,
         ])->assertRedirect(route('maintenance.loss-cases.show', $context['loss_case_id']))
             ->assertSessionHas('status');
         $closed = DB::table('loss_cases')->where('id', $context['loss_case_id'])->first();
@@ -2043,8 +2046,10 @@ class BorrowingMaintenanceTest extends TestCase
 
         $this->from(route('maintenance.loss-cases.show', $context['loss_case_id']))
             ->post($resolveUrl, [
-                'recovered_quantity' => 1,
-                'written_off_quantity' => 2,
+                'recovered_seen' => 1,
+                'written_off_seen' => 0,
+                'recovered_now' => 0,
+                'written_off_now' => 2,
             ])->assertRedirect(route('maintenance.loss-cases.show', $context['loss_case_id']))
             ->assertSessionHasErrors('loss_case');
         self::assertSame(1, DB::table('stock_movements')->where('event_kind', 'loss_recovery')->count());
@@ -2054,11 +2059,13 @@ class BorrowingMaintenanceTest extends TestCase
     {
         $context = $this->createConfirmedMissingReturn(2);
         $payload = [
-            'recovered_quantity' => 1,
-            'written_off_quantity' => 0,
+            'recovered_seen' => 0,
+            'written_off_seen' => 0,
+            'recovered_now' => 1,
+            'written_off_now' => 0,
             'destination_location_id' => $this->locationId,
             'physical_condition' => 'damaged',
-            'damage_description' => 'Thiết bị thất lạc được thu hồi nhưng vỏ đã nứt.',
+            'damage_description' => 'Thiết bị bị mất được tìm lại nhưng vỏ đã nứt.',
         ];
 
         $this->actingAs($this->staff)
@@ -2080,7 +2087,7 @@ class BorrowingMaintenanceTest extends TestCase
         self::assertSame(1, (int) $damageReport->quantity);
         self::assertSame($this->staff->id, (int) $damageReport->reporter_id);
         self::assertSame((int) $damagedBalance->id, (int) $damageReport->source_balance_id);
-        self::assertSame('Thiết bị thất lạc được thu hồi nhưng vỏ đã nứt.', $damageReport->description);
+        self::assertSame('Thiết bị bị mất được tìm lại nhưng vỏ đã nứt.', $damageReport->description);
         self::assertDatabaseHas('stock_movements', [
             'to_balance_id' => $damagedBalance->id,
             'return_item_id' => $context['return_item_id'],
@@ -2114,6 +2121,8 @@ class BorrowingMaintenanceTest extends TestCase
                     'missing_quantity' => 1,
                     'destination_location_id' => $this->locationId,
                 ]],
+                'debt_due_date' => '2026-12-29',
+                'commitment_note' => 'Mua trả đúng loại.',
             ])
             ->assertRedirect(route('borrowing.show', $requestId));
         $returnItemId = (int) DB::table('return_items')
@@ -2125,19 +2134,21 @@ class BorrowingMaintenanceTest extends TestCase
 
         $recoveryRoomId = DB::table('rooms')->insertGetId([
             'code' => (string) Str::ulid(),
-            'name' => 'Phòng thu hồi thử nghiệm',
+            'name' => 'Phòng tìm lại thử nghiệm',
         ]);
         $recoveryLocationId = DB::table('locations')->insertGetId([
             'room_id' => $recoveryRoomId,
             'code' => 'B',
-            'name' => 'Tủ thu hồi thử nghiệm',
+            'name' => 'Tủ tìm lại thử nghiệm',
         ]);
         $this->post(route('maintenance.loss-cases.resolve', $lossCaseId), [
-            'recovered_quantity' => 1,
-            'written_off_quantity' => 0,
+            'recovered_seen' => 0,
+            'written_off_seen' => 0,
+            'recovered_now' => 1,
+            'written_off_now' => 0,
             'destination_location_id' => $recoveryLocationId,
             'physical_condition' => 'damaged',
-            'damage_description' => 'Thiết bị thu hồi bị nứt.',
+            'damage_description' => 'Thiết bị tìm lại bị nứt.',
         ])->assertRedirect(route('maintenance.loss-cases.show', $lossCaseId));
 
         $damageReport = DB::table('damage_reports')
@@ -2175,15 +2186,19 @@ class BorrowingMaintenanceTest extends TestCase
 
         $this->actingAs($this->staff)->from(route('maintenance.loss-cases.show', $context['loss_case_id']))
             ->post($resolveUrl, [
-                'recovered_quantity' => 1,
-                'written_off_quantity' => 0,
+                'recovered_seen' => 0,
+                'written_off_seen' => 0,
+                'recovered_now' => 1,
+                'written_off_now' => 0,
             ])->assertRedirect(route('maintenance.loss-cases.show', $context['loss_case_id']))
             ->assertSessionHasErrors('destination_location_id');
 
         $this->from(route('maintenance.loss-cases.show', $context['loss_case_id']))
             ->post($resolveUrl, [
-                'recovered_quantity' => 1,
-                'written_off_quantity' => 0,
+                'recovered_seen' => 0,
+                'written_off_seen' => 0,
+                'recovered_now' => 1,
+                'written_off_now' => 0,
                 'destination_location_id' => $this->locationId,
                 'physical_condition' => 'good',
             ])->assertRedirect(route('maintenance.loss-cases.show', $context['loss_case_id']))
@@ -2191,23 +2206,27 @@ class BorrowingMaintenanceTest extends TestCase
 
         $this->from(route('maintenance.loss-cases.show', $context['loss_case_id']))
             ->post($resolveUrl, [
-                'recovered_quantity' => 0,
-                'written_off_quantity' => 0,
+                'recovered_seen' => 1,
+                'written_off_seen' => 0,
+                'recovered_now' => -1,
+                'written_off_now' => 0,
             ])->assertRedirect(route('maintenance.loss-cases.show', $context['loss_case_id']))
-            ->assertSessionHasErrors('recovered_quantity');
+            ->assertSessionHasErrors('recovered_now');
         $this->get(route('maintenance.loss-cases.show', $context['loss_case_id']))
             ->assertOk()
-            ->assertSee('Số lượng đã thu hồi chỉ được tăng, không được giảm so với hồ sơ hiện tại.');
+            ->assertSee('Số lượng tìm lại không được âm.');
 
         $this->from(route('maintenance.loss-cases.show', $context['loss_case_id']))
             ->post($resolveUrl, [
-                'recovered_quantity' => 1,
-                'written_off_quantity' => 2,
+                'recovered_seen' => 1,
+                'written_off_seen' => 0,
+                'recovered_now' => 0,
+                'written_off_now' => 2,
             ])->assertRedirect(route('maintenance.loss-cases.show', $context['loss_case_id']))
             ->assertSessionHasErrors('loss_case');
         $this->get(route('maintenance.loss-cases.show', $context['loss_case_id']))
             ->assertOk()
-            ->assertSee('Tổng số lượng thu hồi và ghi giảm không được vượt số lượng thất lạc.');
+            ->assertSee('Tổng số lượng tìm lại và mất hẳn không được vượt số lượng mất.');
 
         $lossCase = DB::table('loss_cases')->where('id', $context['loss_case_id'])->first();
         self::assertSame('open', $lossCase->status);
@@ -2221,19 +2240,23 @@ class BorrowingMaintenanceTest extends TestCase
         $secondResolveUrl = route('maintenance.loss-cases.resolve', $secondContext['loss_case_id']);
         $this->from(route('maintenance.loss-cases.show', $secondContext['loss_case_id']))
             ->post($secondResolveUrl, [
-                'recovered_quantity' => 0,
-                'written_off_quantity' => 1,
+                'recovered_seen' => 0,
+                'written_off_seen' => 0,
+                'recovered_now' => 0,
+                'written_off_now' => 1,
             ])->assertRedirect(route('maintenance.loss-cases.show', $secondContext['loss_case_id']))
             ->assertSessionHas('status');
         $this->from(route('maintenance.loss-cases.show', $secondContext['loss_case_id']))
             ->post($secondResolveUrl, [
-                'recovered_quantity' => 0,
-                'written_off_quantity' => 0,
+                'recovered_seen' => 0,
+                'written_off_seen' => 0,
+                'recovered_now' => 1,
+                'written_off_now' => 0,
             ])->assertRedirect(route('maintenance.loss-cases.show', $secondContext['loss_case_id']))
-            ->assertSessionHasErrors('written_off_quantity');
+            ->assertSessionHasErrors('loss_case');
         $this->get(route('maintenance.loss-cases.show', $secondContext['loss_case_id']))
             ->assertOk()
-            ->assertSee('Số lượng đã ghi giảm chỉ được tăng, không được giảm so với hồ sơ hiện tại.');
+            ->assertSee('Số liệu vừa được người khác cập nhật. Vui lòng kiểm tra lại rồi nhập.');
         $secondLossCase = DB::table('loss_cases')->where('id', $secondContext['loss_case_id'])->first();
         self::assertSame(0, (int) $secondLossCase->recovered_quantity);
         self::assertSame(1, (int) $secondLossCase->written_off_quantity);
@@ -2246,8 +2269,10 @@ class BorrowingMaintenanceTest extends TestCase
         $context = $this->createConfirmedMissingReturn(1);
 
         $this->actingAs($this->staff)->post(route('maintenance.loss-cases.resolve', $context['loss_case_id']), [
-            'recovered_quantity' => 0,
-            'written_off_quantity' => 1,
+            'recovered_seen' => 0,
+            'written_off_seen' => 0,
+            'recovered_now' => 0,
+            'written_off_now' => 1,
         ])->assertRedirect(route('maintenance.loss-cases.show', $context['loss_case_id']))
             ->assertSessionHas('status');
 
@@ -2287,6 +2312,8 @@ class BorrowingMaintenanceTest extends TestCase
                     'destination_location_id' => $this->locationId,
                     'damage_description' => 'Thân thiết bị bị nứt.',
                 ]],
+                'debt_due_date' => '2026-12-29',
+                'commitment_note' => 'Mua trả đúng loại.',
             ]);
             self::fail('Expected RuntimeException was not thrown.');
         } catch (\RuntimeException $exception) {
@@ -2321,8 +2348,10 @@ class BorrowingMaintenanceTest extends TestCase
         $this->withoutExceptionHandling();
         try {
             $this->actingAs($this->staff)->post(route('maintenance.loss-cases.resolve', $context['loss_case_id']), [
-                'recovered_quantity' => 1,
-                'written_off_quantity' => 0,
+                'recovered_seen' => 0,
+                'written_off_seen' => 0,
+                'recovered_now' => 1,
+                'written_off_now' => 0,
                 'destination_location_id' => $this->locationId,
                 'physical_condition' => 'good',
             ]);
@@ -2463,7 +2492,7 @@ class BorrowingMaintenanceTest extends TestCase
             ->get('/maintenance')
             ->assertOk()
             ->assertSee('Sự cố thiết bị kiểm thử')
-            ->assertSee('Đã nghiệm thu')
+            ->assertSee('Đã sửa xong')
             ->assertDontSee('accepted')
             ->assertDontSee('·')
             ->assertSee('Thiết bị kiểm thử');
@@ -2778,6 +2807,8 @@ class BorrowingMaintenanceTest extends TestCase
                     'destination_location_id' => $this->locationId,
                     'damage_description' => 'Thiết bị phát tiếng lạ và vỏ bị nứt.',
                 ]],
+                'debt_due_date' => '2026-12-29',
+                'commitment_note' => 'Mua trả đúng loại.',
             ])
             ->assertRedirect(route('borrowing.show', $requestId))
             ->assertSessionHas('status');
@@ -3023,8 +3054,10 @@ class BorrowingMaintenanceTest extends TestCase
                 'damaged_quantity' => 1,
                 'missing_quantity' => 0,
                 'destination_location_id' => $this->locationId,
-                'damage_description' => 'Thiết bị vẫn hỏng khi trả.',
+                'damage_description' => 'Thiết bị chưa sửa được khi trả.',
             ]],
+            'debt_due_date' => '2026-12-29',
+            'commitment_note' => 'Mua trả đúng loại.',
         ])->assertRedirect(route('borrowing.show', $requestId));
         self::assertSame(1, DB::table('damage_reports')->count());
         self::assertNotNull(DB::table('damage_reports')->where('id', $report->id)->value('return_item_id'));
@@ -3131,7 +3164,7 @@ class BorrowingMaintenanceTest extends TestCase
         $this->actingAs($this->staff)
             ->get(route('maintenance.jobs.show', $jobId))
             ->assertOk()
-            ->assertSee('Lưu và nghiệm thu');
+            ->assertSee('Lưu và xác nhận sửa xong');
 
         $this->from(route('maintenance.jobs.show', $jobId))
             ->post(route('maintenance.jobs.progress', $jobId), [
@@ -3352,7 +3385,7 @@ class BorrowingMaintenanceTest extends TestCase
         $handoverId = $this->createHandover($requestId, $this->borrower->id);
         $handoverItemId = $this->createHandoverItem($handoverId, $requestId);
         $this->actingAs($this->borrower)
-            ->post(route('borrowing.return.store', $requestId), ['confirm_return' => '1'])
+            ->post(route('borrowing.return.store', $requestId))
             ->assertRedirect(route('borrowing.show', $requestId));
 
         $this->actingAs($this->staff)
@@ -3783,14 +3816,14 @@ class BorrowingMaintenanceTest extends TestCase
         $this->createBorrowRequest($this->borrower->id);
 
         $this->actingAs($this->borrower)->get(route('personal.borrowing.index'))->assertOk()
-            ->assertDontSee('class="summary-strip"', false)
+            ->assertDontSee('class="summary-strip', false)
             ->assertSee('<details class="borrowing-filter-toggle">', false)
             ->assertSee('<summary>Lọc</summary>', false);
         $this->get(route('personal.borrowing.index', ['status' => 'submitted']))->assertOk()
             ->assertSee('<details class="borrowing-filter-toggle" open>', false);
 
         $this->actingAs($this->staff)->get(route('borrowing.index'))->assertOk()
-            ->assertSee('class="summary-strip"', false)
+            ->assertSee('class="summary-strip is-seven is-odd-count"', false)
             ->assertDontSee('<details class="borrowing-filter-toggle"', false);
     }
 
@@ -3819,7 +3852,7 @@ class BorrowingMaintenanceTest extends TestCase
         $this->actingAs($this->staff)->get(route('borrowing.index'))
             ->assertOk()
             ->assertSee('Tạo phiếu mượn')
-            ->assertSee('class="summary-strip"', false)
+            ->assertSee('class="summary-strip is-seven is-odd-count"', false)
             ->assertSee('<th>Thao tác</th>', false)
             ->assertSee('<td><a class="button" href="'.$receiveUrl.'">', false)
             ->assertDontSee('Đăng ký mượn mới')
@@ -3856,7 +3889,8 @@ class BorrowingMaintenanceTest extends TestCase
             ->assertDontSee('Balance #')
             ->assertSee('<div class="heading-actions">', false);
         $this->get(route('maintenance.jobs.show', $jobId))->assertOk()
-            ->assertSee('trạng thái đang bảo trì')
+            ->assertSee('name="repaired_quantity"', false)
+            ->assertDontSee('Bắt đầu bảo trì')
             ->assertDontSee('tồn kho maintenance');
         $this->get(route('maintenance.index'))->assertOk()->assertSee('<div class="heading-actions">', false);
 
@@ -3882,7 +3916,7 @@ class BorrowingMaintenanceTest extends TestCase
             ->assertDontSee('Dòng trả #')
             ->assertDontSee('Dòng bàn giao #');
         $this->get(route('maintenance.jobs.create', $reportId))->assertOk()
-            ->assertSee('Nguồn báo')
+            ->assertSee('Nguồn')
             ->assertDontSee('Dòng trả #')
             ->assertDontSee('Dòng bàn giao #')
             ->assertDontSee('Tồn kho #');
@@ -3894,7 +3928,7 @@ class BorrowingMaintenanceTest extends TestCase
         $reportId = (int) DB::table('maintenance_jobs')->where('id', $jobId)->value('damage_report_id');
 
         $this->actingAs($this->staff)->get(route('borrowing.index'))->assertOk()
-            ->assertSee('class="summary-strip"', false)
+            ->assertSee('class="summary-strip is-seven is-odd-count"', false)
             ->assertDontSee('Danh sách phiếu mượn thiết bị')
             ->assertSee('<th class="col-nowrap">Trạng thái</th>', false);
         $this->get(route('maintenance.index'))->assertOk()
@@ -4238,7 +4272,7 @@ class BorrowingMaintenanceTest extends TestCase
         $this->assertSame([], $formatted[0]->summary_lines);
         $this->assertSame('Đã xử lý xong báo hỏng', $formatted[1]->action_label);
         $this->assertSame([], $formatted[1]->summary_lines);
-        $this->assertSame('Đóng hồ sơ thất lạc', $formatted[2]->action_label);
+        $this->assertSame('Xử lý xong thiết bị bị mất', $formatted[2]->action_label);
 
         $requestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over');
         $handoverId = $this->createHandover($requestId, $this->borrower->id);
@@ -4294,7 +4328,7 @@ class BorrowingMaintenanceTest extends TestCase
             ->assertOk()
             ->assertSee('Tiếp nhận báo hỏng')
             ->assertSee('Đã xử lý xong báo hỏng')
-            ->assertDontSee('Đóng hồ sơ thất lạc')
+            ->assertDontSee('Xử lý xong thiết bị bị mất')
             ->assertDontSee('<strong>accept</strong>', false);
     }
 
@@ -4725,5 +4759,232 @@ class BorrowingMaintenanceTest extends TestCase
                 self::assertMatchesRegularExpression('/table-cards|stock-list-table/', $table, $file);
             }
         }
+    }
+
+    private function returnWithDebt(int $good, int $damaged, int $missing, array $extra = [])
+    {
+        $quantity = $good + $damaged + $missing;
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over', quantity: $quantity);
+        $handoverId = $this->createHandover($requestId, $this->borrower->id);
+        $handoverItemId = $this->createHandoverItem($handoverId, $requestId, quantity: $quantity);
+        $returnId = $this->createReturnRequest($handoverId);
+        $this->actingAs($this->staff)
+            ->from(route('borrowing.return.receive.create', $requestId))
+            ->post(route('borrowing.return.receive.store', $requestId), $extra + [
+                'items' => [[
+                    'handover_item_id' => $handoverItemId,
+                    'good_quantity' => $good,
+                    'damaged_quantity' => $damaged,
+                    'missing_quantity' => $missing,
+                    'destination_location_id' => $good + $damaged > 0 ? $this->locationId : null,
+                    'damage_description' => $damaged > 0 ? 'Gãy chân cắm.' : null,
+                ]],
+                'debt_due_date' => '2026-12-29',
+                'commitment_note' => 'Tìm lại hoặc mua trả đúng loại.',
+            ]);
+
+        return [$requestId, $returnId];
+    }
+
+    private function debtOf(int $returnId): ?object
+    {
+        return DB::table('borrow_debts')->where('return_record_id', $returnId)->first();
+    }
+
+    public function test_short_or_damaged_return_needs_a_commitment(): void
+    {
+        foreach ([[1, 0, 1], [1, 1, 0]] as $counts) {
+            [, $returnId] = $this->returnWithDebt(...[...$counts, ['debt_due_date' => '', 'commitment_note' => ' ']]);
+            self::assertSame('requested', DB::table('return_records')->where('id', $returnId)->value('status'));
+            self::assertSame(['debt_due_date', 'commitment_note'], session('errors')->keys());
+            self::assertNull($this->debtOf($returnId));
+        }
+
+        [, $returnId] = $this->returnWithDebt(1, 0, 1, ['debt_due_date' => '2026-12-21']);
+        self::assertSame(['debt_due_date'], session('errors')->keys());
+        self::assertNull($this->debtOf($returnId));
+
+        [, $returnId] = $this->returnWithDebt(1, 0, 1, ['debt_due_date' => '2026-12-22']);
+        self::assertSame('2026-12-22', $this->debtOf($returnId)->due_date);
+        self::assertSame('Tìm lại hoặc mua trả đúng loại.', $this->debtOf($returnId)->commitment_note);
+        self::assertSame(1, DB::table('borrow_debts')->count());
+
+        [$requestId, $returnId] = $this->returnWithDebt(2, 0, 0, ['debt_due_date' => '', 'commitment_note' => '']);
+        self::assertSame('confirmed', DB::table('return_records')->where('id', $returnId)->value('status'));
+        self::assertNull($this->debtOf($returnId));
+        $this->get(route('borrowing.show', $requestId))->assertOk()->assertSee('Đã trả')->assertDontSee('Còn nợ thiết bị');
+    }
+
+    public function test_receive_form_counts_what_was_typed(): void
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'handed_over', quantity: 3);
+        $handoverId = $this->createHandover($requestId, $this->borrower->id);
+        $this->createHandoverItem($handoverId, $requestId, quantity: 3);
+        $this->createReturnRequest($handoverId);
+
+        $this->actingAs($this->staff)->get(route('borrowing.return.receive.create', $requestId))->assertOk()
+            ->assertSee('Số lượng trả')
+            ->assertSee('Trả nhưng bị hỏng')
+            ->assertSee('Số lượng thiếu')
+            ->assertDontSee('Số lượng tốt')
+            ->assertSee('data-return-total="3"', false)
+            ->assertSee('Đã nhập 3/3')
+            ->assertSee('data-debt-fields hidden disabled', false)
+            ->assertSee('min="2026-12-22"', false);
+    }
+
+    public function test_request_stays_in_debt_until_it_is_settled(): void
+    {
+        [$requestId, $returnId] = $this->returnWithDebt(1, 0, 1);
+
+        $this->get(route('borrowing.show', $requestId))->assertOk()
+            ->assertSee('Còn nợ thiết bị')->assertSee('29/12/2026')->assertSee('Tìm lại hoặc mua trả đúng loại.')
+            ->assertDontSee('Mượn lại từ phiếu này');
+        $list = $this->get(route('borrowing.index', ['status' => 'debt']))->assertOk()->assertSee('Còn nợ thiết bị');
+        self::assertSame([$requestId], collect($list->viewData('requests')->items())->pluck('id')->all());
+        self::assertSame(1, $list->viewData('debtCount'));
+        self::assertSame(0, $list->viewData('returnedCount'));
+        self::assertSame(0, $this->get(route('borrowing.index', ['status' => 'returned']))->viewData('requests')->total());
+        self::assertSame(0, $this->get(route('history.index'))->viewData('stats')['returned']);
+        self::assertSame(1, \App\Support\RegistrationRevocation::usage($this->borrower->id)['open_borrowings']);
+
+        $this->actingAs($this->borrower);
+        foreach (['borrower.home', 'personal.borrowing.index', 'account.show'] as $page) {
+            $this->get(route($page))->assertOk()->assertSee('Còn nợ thiết bị');
+        }
+        $this->get(route('personal.borrowing.show', $requestId))->assertOk()
+            ->assertSee('Còn nợ thiết bị')->assertDontSee('Hoàn tất nợ');
+
+        $this->travelTo(Carbon::parse('2026-12-29 23:00', 'Asia/Ho_Chi_Minh'));
+        $this->get(route('personal.borrowing.show', $requestId))->assertDontSee('Quá hạn nợ');
+        $this->travelTo(Carbon::parse('2026-12-30 01:00', 'Asia/Ho_Chi_Minh'));
+        foreach (['borrower.home', 'personal.borrowing.index', 'account.show'] as $page) {
+            $this->get(route($page))->assertOk()->assertSee('Quá hạn nợ');
+        }
+
+        DB::table('borrow_debts')->where('return_record_id', $returnId)->update(['settled_by' => $this->staff->id, 'settled_at' => now('UTC')]);
+        foreach (['borrower.home', 'personal.borrowing.index', 'account.show'] as $page) {
+            $this->get(route($page))->assertOk()->assertSee('Đã trả')->assertDontSee('Quá hạn nợ');
+        }
+        $this->actingAs($this->staff);
+        self::assertSame(1, $this->get(route('borrowing.index', ['status' => 'returned']))->viewData('requests')->total());
+        self::assertSame(1, $this->get(route('history.index'))->viewData('stats')['returned']);
+        self::assertSame(0, \App\Support\RegistrationRevocation::usage($this->borrower->id)['open_borrowings']);
+    }
+
+    public function test_old_return_without_a_debt_row_is_still_returned(): void
+    {
+        [$requestId, $returnId] = $this->returnWithDebt(1, 0, 1);
+        DB::table('borrow_debts')->where('return_record_id', $returnId)->delete();
+
+        $this->get(route('borrowing.show', $requestId))->assertOk()->assertSee('Đã trả')->assertDontSee('Còn nợ thiết bị');
+    }
+
+    public function test_debt_waits_for_the_missing_items_then_needs_the_money(): void
+    {
+        [$requestId, $returnId] = $this->returnWithDebt(0, 0, 2);
+        $caseId = (int) DB::table('loss_cases')->value('id');
+        $url = route('borrowing.debt.settle', $requestId);
+        $page = route('borrowing.show', $requestId);
+
+        $this->get($page)->assertSee(route('maintenance.loss-cases.show', $caseId))->assertDontSee('name="compensation_amount"', false);
+        $this->from($page)->post($url, ['compensation_amount' => 50000])->assertRedirect($page)->assertSessionHasErrors('debt');
+        self::assertNull($this->debtOf($returnId)->settled_at);
+
+        $this->post(route('maintenance.loss-cases.resolve', $caseId), ['recovered_seen' => 0, 'written_off_seen' => 0, 'recovered_now' => 1, 'written_off_now' => 1, 'physical_condition' => 'good', 'destination_location_id' => $this->locationId])->assertSessionHasNoErrors();
+        $this->get($page)->assertSee('name="compensation_amount"', false);
+        $this->post($url, [])->assertSessionHasErrors('compensation_amount');
+        $this->post($url, ['compensation_amount' => -1])->assertSessionHasErrors('compensation_amount');
+        $this->post($url, ['compensation_amount' => 0])->assertSessionHasErrors('settle_note');
+        self::assertNull($this->debtOf($returnId)->settled_at);
+
+        $this->actingAs($this->borrower)->post($url, ['compensation_amount' => 50000])->assertForbidden();
+        $this->actingAs($this->staff)->post($url, ['compensation_amount' => 150000, 'settle_note' => 'Đã nộp đủ.'])->assertRedirect($page)->assertSessionHasNoErrors();
+        $debt = $this->debtOf($returnId);
+        self::assertSame(150000.0, (float) $debt->compensation_amount);
+        self::assertSame($this->staff->id, (int) $debt->settled_by);
+
+        $this->post($url, ['compensation_amount' => 999])->assertRedirect($page);
+        self::assertSame(150000.0, (float) $this->debtOf($returnId)->compensation_amount);
+        self::assertSame(1, DB::table('activity_logs')->where('action', 'debt_settle')->count());
+        $this->get($page)->assertSee('Đã trả')->assertSee('150.000 đ')->assertSee('Hoàn tất nợ thiết bị')->assertDontSee('name="compensation_amount"', false);
+    }
+
+    public function test_damaged_items_need_money_but_recovered_ones_do_not(): void
+    {
+        [$damagedId, $damagedReturn] = $this->returnWithDebt(0, 1, 0);
+        $this->post(route('borrowing.debt.settle', $damagedId), [])->assertSessionHasErrors('compensation_amount');
+        $this->post(route('borrowing.debt.settle', $damagedId), ['compensation_amount' => 0, 'settle_note' => 'Hỏng do hao mòn.'])->assertSessionHasNoErrors();
+        self::assertNotNull($this->debtOf($damagedReturn)->settled_at);
+
+        foreach (['good' => false, 'damaged' => true] as $condition => $needsMoney) {
+            [$id, $returnId] = $this->returnWithDebt(0, 0, 1);
+            $caseId = (int) DB::table('loss_cases')->max('id');
+            $this->post(route('maintenance.loss-cases.resolve', $caseId), ['recovered_seen' => 0, 'written_off_seen' => 0, 'recovered_now' => 1, 'written_off_now' => 0, 'physical_condition' => $condition, 'damage_description' => 'Vỡ vỏ.', 'destination_location_id' => $this->locationId])->assertSessionHasNoErrors();
+            $response = $this->post(route('borrowing.debt.settle', $id), []);
+            $needsMoney ? $response->assertSessionHasErrors('compensation_amount') : $response->assertSessionHasNoErrors();
+            self::assertSame($needsMoney, $this->debtOf($returnId)->settled_at === null);
+        }
+        $clean = $this->createBorrowRequest($this->borrower->id, status: 'handed_over');
+        $this->post(route('borrowing.debt.settle', $clean), [])->assertNotFound();
+    }
+
+    public function test_commitment_can_be_printed_by_staff(): void
+    {
+        [$requestId] = $this->returnWithDebt(1, 1, 1);
+
+        $this->get(route('borrowing.show', $requestId))->assertSee(route('borrowing.debt.print', $requestId));
+        $this->get(route('borrowing.debt.print', $requestId))->assertOk()
+            ->assertSee('GIẤY CAM KẾT TRẢ THIẾT BỊ')->assertSee('29/12/2026')->assertSee('Tìm lại hoặc mua trả đúng loại.')
+            ->assertSee($this->borrower->full_name)->assertSee('Thiết bị kiểm thử')->assertSee('Ký và ghi rõ họ tên');
+        $this->actingAs($this->borrower)->get(route('borrowing.debt.print', $requestId))->assertForbidden();
+        $clean = $this->createBorrowRequest($this->borrower->id, status: 'handed_over');
+        $this->actingAs($this->staff)->get(route('borrowing.debt.print', $clean))->assertNotFound();
+    }
+
+    public function test_handover_details_are_only_needed_for_unspecified_equipment(): void
+    {
+        $requestId = $this->createBorrowRequest($this->borrower->id, status: 'approved');
+        $itemId = DB::table('borrow_request_items')->where('request_id', $requestId)->value('id');
+        $form = route('borrowing.handover.create', $requestId);
+        $payload = ['items' => [['request_item_id' => $itemId, 'condition_at_handover' => '']]];
+
+        $this->actingAs($this->staff)->get($form)->assertOk()
+            ->assertSee('Ví dụ: Micro có dây, hiệu Samsung, còn nguyên dạng')
+            ->assertDontSee('Hoạt động bình thường')
+            ->assertSee('maxlength="255" required', false);
+        $this->from($form)->post(route('borrowing.handover.store', $requestId), $payload)->assertSessionHasErrors('items.0.condition_at_handover');
+        self::assertSame(0, DB::table('handovers')->count());
+
+        DB::table('equipment_types')->where('id', $this->equipmentTypeId)->update(['specification' => 'Mã hiệu ESP32-WROOM']);
+        $this->get($form)->assertDontSee('maxlength="255" required', false)->assertDontSee('Micro có dây')->assertSee('placeholder="Đúng thiết bị yêu cầu"', false);
+        $this->post(route('borrowing.handover.store', $requestId), $payload)->assertSessionHasNoErrors();
+        self::assertSame('Đúng thiết bị yêu cầu', DB::table('handover_items')->value('condition_at_handover'));
+    }
+
+    public function test_repair_is_finished_without_a_separate_start_step(): void
+    {
+        $jobId = $this->createMaintenanceJobForProgress(2, $this->staff->id);
+        $job = DB::table('maintenance_jobs')->where('id', $jobId)->first();
+        $blocked = fn () => (int) DB::table('stock_balances')->where('id', $job->source_balance_id)->value('quantity');
+        $inRepair = DB::table('stock_balances')->where('equipment_type_id', $job->equipment_type_id)->where('use_state', 'maintenance');
+        DB::table('stock_movements')->where('maintenance_job_id', $jobId)->delete();
+        DB::table('stock_balances')->where('id', $job->source_balance_id)->update(['quantity' => 2]);
+        (clone $inRepair)->update(['quantity' => 0]);
+        DB::table('maintenance_jobs')->where('id', $jobId)->update(['status' => 'scheduled', 'started_at' => null]);
+        $url = route('maintenance.jobs.progress', $jobId);
+        $result = ['repaired_quantity' => 2, 'damaged_quantity' => 0, 'retired_quantity' => 0, 'accept' => '1'];
+
+        $this->actingAs($this->user('staff'))->post($url, $result)->assertForbidden();
+        $this->actingAs($this->staff)->post($url, ['repaired_quantity' => 3] + $result)->assertSessionHasErrors('repaired_quantity');
+        self::assertSame('scheduled', DB::table('maintenance_jobs')->where('id', $jobId)->value('status'));
+        self::assertSame(2, $blocked());
+
+        $this->post($url, $result)->assertSessionHasNoErrors();
+        self::assertSame('accepted', DB::table('maintenance_jobs')->where('id', $jobId)->value('status'));
+        self::assertSame(0, $blocked());
+        self::assertSame(0, (int) (clone $inRepair)->sum('quantity'));
+        self::assertSame(2, DB::table('stock_movements')->where('maintenance_job_id', $jobId)->count());
+        $this->get(route('maintenance.jobs.show', $jobId))->assertOk()->assertSee('Đã sửa xong');
     }
 }

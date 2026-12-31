@@ -54,7 +54,7 @@
                     <th>Bắt đầu</th>
                     <th>Trạng thái</th>
                     <th class="num">Đã đếm</th>
-                    <th class="num">Dòng lệch</th>
+                    <th class="num">Mục bị lệch</th>
                     <th>Thao tác</th>
                 </tr>
             </thead>
@@ -71,7 +71,7 @@
                             </span>
                         </td>
                         <td data-label="Đã đếm" class="num">{{ (int) $session->counted_items }} / {{ (int) $session->total_items }}</td>
-                        <td data-label="Dòng lệch" class="num">{{ (int) $session->discrepancy_items }}</td>
+                        <td data-label="Mục bị lệch" class="num">{{ (int) $session->discrepancy_items }}</td>
                         <td class="col-nowrap"><a href="/inventory-sessions/{{ $session->id }}">{{ $session->status === 'closed' ? 'Xem lại' : 'Nhập số đếm' }}</a></td>
                     </tr>
                 @empty

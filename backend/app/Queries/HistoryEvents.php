@@ -385,7 +385,7 @@ final class HistoryEvents
                 DB::raw('NULL AS technician_id'),
                 DB::raw("'closed' AS status"),
                 DB::raw('NULL AS condition_summary'),
-                DB::raw("'Đã nghiệm thu toàn bộ số lượng báo hỏng' AS detail"),
+                DB::raw("'Đã sửa xong toàn bộ số lượng báo hỏng' AS detail"),
                 DB::raw('NULL AS location_name'),
             ]);
 

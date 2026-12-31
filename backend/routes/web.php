@@ -58,7 +58,6 @@ Route::middleware(['auth', ActiveAccount::class, RequirePasswordChange::class])-
     Route::get('/muon-thiet-bi/phieu/{id}/sua', [BorrowingController::class, 'edit'])->whereNumber('id')->name('personal.borrowing.edit');
     Route::patch('/muon-thiet-bi/phieu/{id}', [BorrowingController::class, 'update'])->whereNumber('id')->name('personal.borrowing.update');
     Route::post('/muon-thiet-bi/phieu/{id}/huy', [BorrowingController::class, 'cancel'])->whereNumber('id')->name('personal.borrowing.cancel');
-    Route::get('/muon-thiet-bi/phieu/{id}/tra', [BorrowingController::class, 'returnForm'])->whereNumber('id')->name('personal.borrowing.return.create');
     Route::post('/muon-thiet-bi/phieu/{id}/tra', [BorrowingController::class, 'requestReturn'])->whereNumber('id')->name('personal.borrowing.return.store');
     Route::get('/muon-thiet-bi/bao-hong', [MaintenanceController::class, 'index'])->name('personal.maintenance.index');
     Route::get('/muon-thiet-bi/bao-hong/tao', [MaintenanceController::class, 'createDamageReport'])->name('personal.maintenance.reports.create');
@@ -79,10 +78,11 @@ Route::middleware(['auth', ActiveAccount::class, RequirePasswordChange::class])-
     Route::post('/borrowing/{id}/cancel', [BorrowingController::class, 'cancel'])->whereNumber('id')->name('borrowing.cancel');
     Route::get('/borrowing/{id}/handover', [BorrowingController::class, 'handoverForm'])->whereNumber('id')->name('borrowing.handover.create');
     Route::post('/borrowing/{id}/handover', [BorrowingController::class, 'handover'])->whereNumber('id')->name('borrowing.handover.store');
-    Route::get('/borrowing/{id}/return', [BorrowingController::class, 'returnForm'])->whereNumber('id')->name('borrowing.return.create');
     Route::post('/borrowing/{id}/return', [BorrowingController::class, 'requestReturn'])->whereNumber('id')->name('borrowing.return.store');
     Route::get('/borrowing/{id}/return/receive', [BorrowingController::class, 'receiveReturnForm'])->whereNumber('id')->name('borrowing.return.receive.create');
     Route::post('/borrowing/{id}/return/receive', [BorrowingController::class, 'confirmReturn'])->whereNumber('id')->name('borrowing.return.receive.store');
+    Route::post('/borrowing/{id}/debt/settle', [BorrowingController::class, 'settleDebt'])->whereNumber('id')->name('borrowing.debt.settle');
+    Route::get('/borrowing/{id}/debt/print', [BorrowingController::class, 'printDebt'])->whereNumber('id')->name('borrowing.debt.print');
     Route::get('/borrowing/{id}', [BorrowingController::class, 'show'])->whereNumber('id')->name('borrowing.show');
     Route::get('/schedule', [ScheduleController::class, 'index'])->name('schedule.index');
     Route::get('/history', [HistoryReportController::class, 'index'])->name('history.index');

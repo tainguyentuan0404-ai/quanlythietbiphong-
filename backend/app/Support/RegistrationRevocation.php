@@ -25,12 +25,7 @@ class RegistrationRevocation
                 $query->whereIn('br.status', ['submitted', 'approved'])
                     ->orWhere(function ($handedOver) {
                         $handedOver->where('br.status', 'handed_over')
-                            ->whereNotExists(function ($returned) {
-                                $returned->from('handovers as h')
-                                    ->join('return_records as rr', 'rr.handover_id', '=', 'h.id')
-                                    ->whereColumn('h.request_id', 'br.id')
-                                    ->where('rr.status', 'confirmed');
-                            });
+                            ->whereNotExists(fn ($finished) => BorrowRequestScopes::finishedReturnExists($finished));
                     });
             })
             ->count();

@@ -11,10 +11,10 @@
     <div class="detail-grid">
         <div><span class="detail-label">Thiết bị</span><span class="entity-stack"><strong>{{ $report->equipment_name }}</strong><span class="code">{{ $report->equipment_code }}</span></span></div>
         <div><span class="detail-label">Số lượng hỏng được báo</span><strong>{{ $report->quantity }}</strong></div>
-        <div><span class="detail-label">Đã phân công</span><strong>{{ $report->quantity - $remainingQuantity }}</strong></div>
-        <div><span class="detail-label">Còn có thể phân công</span><strong>{{ $remainingQuantity }}</strong></div>
+        <div><span class="detail-label">Đã giao sửa</span><strong>{{ $report->quantity - $remainingQuantity }}</strong></div>
+        <div><span class="detail-label">Chưa giao</span><strong>{{ $remainingQuantity }}</strong></div>
         <div><span class="detail-label">Người báo</span><strong>{{ $report->reporter_name }}</strong></div>
-        <div><span class="detail-label">Nguồn báo</span><strong>
+        <div><span class="detail-label">Nguồn</span><strong>
             @if($report->return_item_id)
                 Ghi nhận khi nhận trả
             @elseif($report->handover_item_id)
@@ -27,9 +27,9 @@
             <div><span class="detail-label">Phiếu mượn liên quan</span><strong class="meta-strip"><a href="{{ route('borrowing.show', $report->request_id) }}">#{{ $report->request_id }}</a><span @class(['borrower-name-staff' => ($report->borrower_role_code ?? null) === 'staff'])>{{ $report->borrower_name ?? '—' }}</span></strong></div>
         @endif
         @if($source['balance'])
-            <div><span class="detail-label">Tồn hỏng chờ xử lý tại vị trí</span><span class="entity-stack"><strong>{{ $source['balance']->room_name }} / {{ $source['balance']->location_name }}</strong><span>{{ $source['available'] }} chiếc chưa phân công</span></span></div>
+            <div><span class="detail-label">Đồ hỏng đang để ở tủ</span><span class="entity-stack"><strong>{{ $source['balance']->room_name }} / {{ $source['balance']->location_name }}</strong><span>{{ $source['available'] }} chiếc chưa giao sửa</span></span></div>
         @elseif($source['physical_expected'])
-            <div><span class="detail-label">Tồn kho khả dụng để lập lịch</span><strong>Không có thiết bị hỏng chưa phân công tại vị trí nguồn</strong></div>
+            <div><span class="detail-label">Tồn kho khả dụng để lập lịch</span><strong>Không có thiết bị hỏng chưa giao sửa ở tủ đang để</strong></div>
         @else
             <div><span class="detail-label">Tồn kho</span><strong>Thiết bị đang được mượn; có thể lập kế hoạch nhưng chưa thể bắt đầu bảo trì.</strong></div>
         @endif
@@ -61,7 +61,7 @@
         </label>
     </div>
     @if($technicians->isEmpty())
-        <p class="empty-state">Chưa có tài khoản nhân viên đang hoạt động để phân công.</p>
+        <p class="empty-state">Chưa có tài khoản nhân viên đang hoạt động để giao sửa.</p>
     @elseif($maxSchedulable < 1)
         <p class="empty-state">Không còn số lượng phù hợp để lập lịch từ báo cáo này tại thời điểm hiện tại.</p>
     @endif
