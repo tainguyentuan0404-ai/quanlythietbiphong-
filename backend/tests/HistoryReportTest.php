@@ -110,7 +110,7 @@ class HistoryReportTest extends TestCase
         $this->actingAs($staff)
             ->get(route('history.index'))
             ->assertOk()
-            ->assertSee('<span>Tồn hỏng</span>', false)
+            ->assertSee('<span>Đang hỏng</span>', false)
             ->assertSee('<span>Đang bảo trì</span>', false)
             ->assertDontSee('Hỏng, chưa xử lý tại kho');
     }
@@ -134,12 +134,29 @@ class HistoryReportTest extends TestCase
         self::assertStringContainsString('<th>Thời điểm &amp; Sự kiện</th>', $html);
     }
 
+    public function test_history_keeps_equipment_and_user_filters_under_more(): void
+    {
+        $staff = $this->user('staff', 'Nhân Viên Lọc Thêm');
+        $html = $this->actingAs($staff)->get(route('history.index'))->assertOk()->getContent();
+        self::assertSame(1, preg_match('#<details class="([^"]*filter-more[^"]*)">(.*?)</details>#s', $html, $more));
+        self::assertStringContainsString('<summary>Lọc thêm</summary>', $more[2]);
+        self::assertStringContainsString('name="equipment_type_id"', $more[2]);
+        self::assertStringContainsString('name="user_id"', $more[2]);
+        foreach (['name="q"', 'name="status"', 'name="from"', 'name="to"'] as $field) {
+            self::assertStringNotContainsString($field, $more[2]);
+        }
+
+        $html = $this->get(route('history.index', ['user_id' => $staff->id]))->assertOk()->getContent();
+        self::assertMatchesRegularExpression('#<details class="[^"]*filter-more[^"]*" open>#', $html);
+        self::assertMatchesRegularExpression('#<option value="'.$staff->id.'"\s+selected#', $html);
+    }
+
     public function test_history_uses_short_strip_labels_and_three_tag_levels(): void
     {
         $html = $this->actingAs($this->user('staff', 'Nhân Viên Ba Cấp'))->get(route('history.index'))->assertOk()->getContent();
         preg_match('#<div class="summary-strip"[^>]*>(.*?)\n</div>#s', $html, $strip);
         preg_match_all('#<span>([^<]+)</span></div>#u', $strip[1] ?? '', $labels);
-        self::assertSame(['Phiếu mượn', 'Đang mượn', 'Đã trả', 'Quá hạn', 'Tồn hỏng', 'Đang bảo trì', 'Đã sửa', 'Chi phí sửa'], $labels[1]);
+        self::assertSame(['Phiếu mượn', 'Đang mượn', 'Đã trả', 'Quá hạn', 'Đang hỏng', 'Đang bảo trì', 'Đã sửa', 'Chi phí sửa'], $labels[1]);
         self::assertStringContainsString('class="filters filters-grid"', $html);
         self::assertStringNotContainsString('tag-ok', $html);
         self::assertStringNotContainsString('·', $html);

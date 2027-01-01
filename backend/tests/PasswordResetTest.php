@@ -93,6 +93,7 @@ class PasswordResetTest extends TestCase
 
         self::assertSame($responses[0], $responses[1]);
         self::assertSame(302, $responses[0][0]);
+        self::assertSame('Nếu Gmail hợp lệ thì mã xác nhận đã được gửi. Không thấy thì kiểm tra thư rác.', $responses[0][2]);
         self::assertSame('code', $responses[0][3]);
         Mail::assertNothingSent();
     }

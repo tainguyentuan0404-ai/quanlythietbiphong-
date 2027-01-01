@@ -8,7 +8,7 @@
 @endphp
 @php
     $invitationMode = session('_invitation_modal');
-    $invitationErrors = array_merge($errors->get('invitation'), $errors->get('lines'), $errors->get('file'), $errors->get('return_tab'));
+    $invitationErrors = array_merge($errors->get('invitation'), $errors->get('file'), $errors->get('return_tab'));
     $singleType = old('account_type', $tab);
 @endphp
 <div class="heading">
@@ -85,12 +85,12 @@
         <form class="fields invitation-form" method="post" action="{{ route('accounts.invitations.import') }}" enctype="multipart/form-data">
             @csrf
             <input type="hidden" name="return_tab" value="{{ $tab }}">
-            <h3>Nhập danh sách</h3>
-            <p class="hint">Định dạng: sv/gv, mã trường, Gmail (tối đa 500 dòng).</p>
-            <label>Dán danh sách<textarea name="lines" rows="5" placeholder="sv,DHSV12345678,ten@gmail.com">{{ $invitationMode === 'import' ? old('lines') : '' }}</textarea></label>
-            <label>Hoặc chọn tệp CSV<input type="file" name="file" accept=".csv,text/csv"></label>
+            <h3>Thêm từ tệp CSV</h3>
+            <p class="hint">Mỗi dòng: sv hoặc gv, mã trường, Gmail. Tối đa 500 dòng.</p>
+            <label>Tệp CSV<input type="file" name="file" accept=".csv,text/csv" required></label>
+            <p class="invitation-template"><a href="{{ route('accounts.invitations.template') }}">Tải tệp mẫu</a></p>
             <div class="equipment-modal-actions">
-                <button class="primary" type="submit">Cấp theo danh sách</button>
+                <button class="primary" type="submit">Nhập tệp</button>
                 <button type="button" class="button" data-close-equipment-modal>Đóng</button>
             </div>
         </form>

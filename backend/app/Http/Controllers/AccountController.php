@@ -377,28 +377,34 @@ class AccountController
         abort_unless($request->user()->canManageEquipment(), 403);
         $tab = $request->input('return_tab') === 'lecturer' ? 'lecturer' : 'student';
         $validator = Validator::make($request->all(), [
-            'lines' => 'nullable|string|max:100000',
-            'file' => 'nullable|file|max:512|mimes:csv,txt|extensions:csv',
+            'file' => 'required|file|max:512|mimes:csv,txt|extensions:csv',
             'return_tab' => 'nullable|in:student,lecturer',
-        ], [], ['lines' => 'danh sách', 'file' => 'tệp CSV']);
+        ], ['file.required' => 'Chọn tệp CSV.'], ['file' => 'tệp CSV']);
         if ($validator->fails()) {
             return $this->invitationBack($tab, 'import', [])->withErrors($validator);
         }
-        $text = $request->hasFile('file') ? (string) file_get_contents($request->file('file')->getRealPath()) : (string) $request->input('lines', '');
+        $text = (string) file_get_contents($request->file('file')->getRealPath());
         $lines = [];
         foreach (preg_split('/\R/', $text) as $index => $line) {
             if (trim($line) !== '') {
-                $lines[$index + 1] = str_getcsv($line, str_contains($line, "\t") ? "\t" : ',', '"', '');
+                $separator = str_contains($line, "\t") ? "\t" : (str_contains($line, ';') ? ';' : ',');
+                $lines[$index + 1] = str_getcsv($line, $separator, '"', '');
             }
-        }
-        if ($lines === []) {
-            return $this->invitationBack($tab, 'import', ['Dán danh sách hoặc chọn tệp CSV.']);
         }
         if (count($lines) > 501) {
             return $this->invitationBack($tab, 'import', ['Mỗi lượt tối đa 500 dòng.']);
         }
 
         return $this->issueInvitations($request, $lines, 'import', $tab);
+    }
+
+    public function invitationTemplate(Request $request)
+    {
+        abort_unless($request->user()->canManageEquipment(), 403);
+
+        return response()->streamDownload(function (): void {
+            echo "\xEF\xBB\xBFnhom,ma,email\n";
+        }, 'mau-them-tai-khoan.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     private function issueInvitations(Request $request, array $lines, string $mode, string $tab)
@@ -411,6 +417,9 @@ class AccountController
         }
         if ($problems !== []) {
             return $this->invitationBack($tab, $mode, $problems);
+        }
+        if ($rows === []) {
+            return $this->invitationBack($tab, $mode, ['Tệp chưa có tài khoản nào.']);
         }
         if ($newRows === []) {
             return redirect()->route('accounts.index', ['tab' => $tab])->with('status', 'Tất cả tài khoản trong danh sách đã được thêm trước đó.');
