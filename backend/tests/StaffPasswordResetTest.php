@@ -203,4 +203,21 @@ class StaffPasswordResetTest extends TestCase
         $this->login($borrower, self::FRESH);
         $this->get('/muon-thiet-bi')->assertOk();
     }
+
+    public function test_otp_and_temporary_password_mails_share_the_borrow_notice_frame(): void
+    {
+        $notice = (new \App\Mail\BorrowNoticeMail('rejected', (object) ['id' => 7, 'full_name' => 'Huỳnh Gia Huy', 'rejection_reason' => 'Hết thiết bị'], [(object) ['name' => 'Micro', 'quantity' => 2]]))->render();
+        $otp = (new OtpCodeMail('428613', 'password_reset'))->render();
+        $temporary = (new TemporaryPasswordMail('Huỳnh <b>Gia</b> Huy', 'huynhgiahuy', 'MauThu-99'))->render();
+        $frame = substr($notice, 0, strpos($notice, '<h1'));
+
+        self::assertStringContainsString('Quản Lý Thiết Bị', $frame);
+        self::assertStringStartsWith($frame, $otp);
+        self::assertStringStartsWith($frame, $temporary);
+        self::assertStringContainsString('>428613<', $otp);
+        self::assertStringContainsString('5 phút', $otp);
+        self::assertStringContainsString('>MauThu-99<', $temporary);
+        self::assertStringContainsString('>huynhgiahuy<', $temporary);
+        self::assertStringNotContainsString('<b>Gia</b>', $temporary);
+    }
 }

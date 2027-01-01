@@ -51,6 +51,7 @@ Route::middleware(['auth', ActiveAccount::class, RequirePasswordChange::class])-
     Route::post('/accounts/{id}/revoke', [AccountController::class, 'revoke'])->whereNumber('id')->name('accounts.revoke');
     Route::post('/accounts/invitations', [AccountController::class, 'storeInvitation'])->name('accounts.invitations.store');
     Route::post('/accounts/invitations/import', [AccountController::class, 'importInvitations'])->name('accounts.invitations.import');
+    Route::get('/accounts/invitations/template', [AccountController::class, 'invitationTemplate'])->name('accounts.invitations.template');
     Route::get('/muon-thiet-bi/phieu', [BorrowingController::class, 'index'])->name('personal.borrowing.index');
     Route::get('/muon-thiet-bi/phieu/tao', [BorrowingController::class, 'create'])->name('personal.borrowing.create');
     Route::post('/muon-thiet-bi/phieu', [BorrowingController::class, 'store'])->name('personal.borrowing.store');

@@ -72,7 +72,7 @@ class OtpFlowController
             'ticket' => null,
         ]);
 
-        return redirect()->route('login')->with('otp_status', 'Nếu Gmail hợp lệ và đang hoạt động, mã xác nhận đã được gửi.');
+        return redirect()->route('login')->with('otp_status', 'Nếu Gmail hợp lệ thì mã xác nhận đã được gửi. Không thấy thì kiểm tra thư rác.');
     }
 
     public function sendPassword(Request $request, OtpService $otp): RedirectResponse

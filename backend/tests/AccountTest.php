@@ -436,19 +436,24 @@ class AccountTest extends TestCase
             ->assertRedirect(route('accounts.index', ['tab' => 'student', 'q' => 'DHSV940000', 'status' => 'active']));
     }
 
-    public function test_staff_issues_single_pasted_and_csv_invitations_from_web(): void
+    public function test_staff_issues_single_and_csv_invitations_from_web(): void
     {
         $staff = $this->user('staff', 'staff.cap.suat');
         $borrower = $this->user('borrower', 'sv.khong.cap', 'dhsv95000009@gmail.com');
 
         $this->actingAs($borrower)->post('/accounts/invitations', ['account_type' => 'student', 'school_code' => 'DHSV95000001', 'email' => 'a@gmail.com'])->assertForbidden();
-        $this->post('/accounts/invitations/import', ['lines' => 'sv,DHSV95000001,a@gmail.com'])->assertForbidden();
+        $csv = fn (string $content) => \Illuminate\Http\UploadedFile::fake()->createWithContent('danh-sach.csv', $content);
+        $this->post('/accounts/invitations/import', ['file' => $csv('sv,DHSV95000001,a@gmail.com')])->assertForbidden();
+        $this->get('/accounts/invitations/template')->assertForbidden();
 
         $this->actingAs($staff)->get('/accounts')->assertOk()
             ->assertSee('data-open-equipment-modal="invitation-dialog"', false)
             ->assertSee('action="'.route('accounts.invitations.store').'"', false)
             ->assertSee('action="'.route('accounts.invitations.import').'"', false)
-            ->assertSee('enctype="multipart/form-data"', false);
+            ->assertSee('enctype="multipart/form-data"', false)
+            ->assertSee('href="'.route('accounts.invitations.template').'"', false)
+            ->assertDontSee('name="lines"', false)
+            ->assertDontSee('Dán danh sách');
 
         $this->post('/accounts/invitations', ['account_type' => 'lecturer', 'school_code' => ' dhgv9500001 ', 'email' => ' GV.Moi@Gmail.com '])
             ->assertRedirect(route('accounts.index', ['tab' => 'lecturer']))
@@ -463,26 +468,40 @@ class AccountTest extends TestCase
             ->assertSessionHas('_invitation_modal', 'single');
 
         $before = DB::table('registration_invitations')->count();
-        $this->post('/accounts/invitations/import', ['lines' => "nhom,ma,email\nsv,DHSV95000002,b@gmail.com\nsv,DHSV95000002,c@gmail.com", 'return_tab' => 'student'])
+        $this->post('/accounts/invitations/import', ['file' => $csv("nhom,ma,email\nsv,DHSV95000002,b@gmail.com\nsv,DHSV95000002,c@gmail.com"), 'return_tab' => 'student'])
             ->assertRedirect(route('accounts.index', ['tab' => 'student']))
             ->assertSessionHasErrors('invitation')
             ->assertSessionHas('_invitation_modal', 'import');
         self::assertSame($before, DB::table('registration_invitations')->count());
 
-        $this->post('/accounts/invitations/import', ['lines' => "sv\tDHSV95000002\tb@gmail.com\r\ngv,DHGV9500001,gv.moi@gmail.com\n", 'return_tab' => 'student'])
+        $this->post('/accounts/invitations/import', ['file' => $csv("sv\tDHSV95000002\tb@gmail.com\r\ngv,DHGV9500001,gv.moi@gmail.com\n"), 'return_tab' => 'student'])
             ->assertSessionHasNoErrors()
             ->assertSessionHas('status', 'Đã thêm 1 tài khoản mới.');
         $this->assertDatabaseHas('registration_invitations', ['school_code' => 'DHSV95000002', 'email' => 'b@gmail.com']);
 
-        $csv = \Illuminate\Http\UploadedFile::fake()->createWithContent('danh-sach.csv', "\xEF\xBB\xBFnhom,ma,email\nsv,DHSV95000003,c@gmail.com\ngv,DHGV9500004,d@gmail.com\n");
-        $this->post('/accounts/invitations/import', ['file' => $csv, 'return_tab' => 'lecturer'])
+        $list = $csv("\xEF\xBB\xBFnhom,ma,email\nsv,DHSV95000003,c@gmail.com\ngv,DHGV9500004,d@gmail.com\n");
+        $this->post('/accounts/invitations/import', ['file' => $list, 'return_tab' => 'lecturer'])
             ->assertRedirect(route('accounts.index', ['tab' => 'lecturer']))
             ->assertSessionHas('status', 'Đã thêm 2 tài khoản mới.');
-        $this->post('/accounts/invitations/import', ['file' => \Illuminate\Http\UploadedFile::fake()->createWithContent('danh-sach.csv', "sv,DHSV95000003,c@gmail.com\n")])
+        $this->post('/accounts/invitations/import', ['file' => $csv("sv,DHSV95000003,c@gmail.com\n")])
             ->assertSessionHas('status', 'Tất cả tài khoản trong danh sách đã được thêm trước đó.');
-        $this->post('/accounts/invitations/import', [])->assertSessionHasErrors('invitation');
+        $this->post('/accounts/invitations/import', ['lines' => 'sv,DHSV95000008,dan@gmail.com'])->assertSessionHasErrors(['file' => 'Chọn tệp CSV.']);
+        $this->assertDatabaseMissing('registration_invitations', ['school_code' => 'DHSV95000008']);
         $this->post('/accounts/invitations/import', ['file' => \Illuminate\Http\UploadedFile::fake()->create('anh.png', 10, 'image/png')])->assertSessionHasErrors('file');
-        $this->post('/accounts/invitations/import', ['lines' => str_repeat("sv,DHSV95000009,z@gmail.com\n", 501)])->assertSessionHasErrors('invitation');
+        $this->post('/accounts/invitations/import', ['file' => $csv(str_repeat("sv,DHSV95000009,z@gmail.com\n", 501))])->assertSessionHasErrors('invitation');
+    }
+
+    public function test_invitation_template_can_be_filled_and_imported_back(): void
+    {
+        $template = $this->actingAs($this->user('staff', 'staff.tep.mau'))->get('/accounts/invitations/template')
+            ->assertOk()->assertDownload('mau-them-tai-khoan.csv')->streamedContent();
+        $file = fn (string $content) => ['file' => \Illuminate\Http\UploadedFile::fake()->createWithContent('mau.csv', $content)];
+
+        $this->post('/accounts/invitations/import', $file($template))->assertSessionHasErrors(['invitation' => 'Tệp chưa có tài khoản nào.']);
+        $this->post('/accounts/invitations/import', $file($template."sv,DHSV95000021,mau.mot@gmail.com\ngv,DHGV9500022,mau.hai@gmail.com\n"))
+            ->assertSessionHasNoErrors()->assertSessionHas('status', 'Đã thêm 2 tài khoản mới.');
+        $this->post('/accounts/invitations/import', $file("\xEF\xBB\xBFnhom;ma;email\r\nsv;DHSV95000023;mau.ba@gmail.com\r\n"))
+            ->assertSessionHasNoErrors()->assertSessionHas('status', 'Đã thêm 1 tài khoản mới.');
     }
 
     public function test_account_list_is_paginated_and_keeps_filters(): void

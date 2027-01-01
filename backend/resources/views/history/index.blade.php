@@ -11,7 +11,7 @@
     <div class="summary-item"><strong>{{ $stats['currently_borrowed'] }}</strong><span>Đang mượn</span></div>
     <div class="summary-item"><strong>{{ $stats['returned'] }}</strong><span>Đã trả</span></div>
     <div @class(['summary-item', 'is-warn' => $stats['overdue'] > 0])><strong>{{ $stats['overdue'] }}</strong><span>Quá hạn</span></div>
-    <div class="summary-item"><strong>{{ $stats['damaged'] }}</strong><span>Tồn hỏng</span></div>
+    <div class="summary-item"><strong>{{ $stats['damaged'] }}</strong><span>Đang hỏng</span></div>
     <div class="summary-item"><strong>{{ $stats['maintenance'] }}</strong><span>Đang bảo trì</span></div>
     <div class="summary-item"><strong>{{ $stats['repaired'] }}</strong><span>Đã sửa</span></div>
     <div class="summary-item"><strong>{{ number_format($stats['maintenance_cost'], 0, ',', '.') }} đ</strong><span>Chi phí sửa</span></div>
@@ -24,22 +24,6 @@
     <form class="filters filters-grid" method="get" action="{{ route('history.index') }}">
         <label>Tìm kiếm
             <input type="search" name="q" value="{{ $filters['q'] ?? '' }}" placeholder="Từ khóa">
-        </label>
-        <label>Thiết bị
-            <select name="equipment_type_id">
-                <option value="">Tất cả thiết bị</option>
-                @foreach($equipmentTypes as $equipment)
-                    <option value="{{ $equipment->id }}" @selected((string) ($filters['equipment_type_id'] ?? '') === (string) $equipment->id)>{{ $equipment->code }} - {{ $equipment->name }}</option>
-                @endforeach
-            </select>
-        </label>
-        <label>Người dùng
-            <select name="user_id">
-                <option value="">Tất cả người dùng</option>
-                @foreach($users as $person)
-                    <option value="{{ $person->id }}" @selected((string) ($filters['user_id'] ?? '') === (string) $person->id)>{{ $person->full_name }}</option>
-                @endforeach
-            </select>
         </label>
         <label>Trạng thái
             <select name="status">
@@ -55,6 +39,27 @@
         <label>Đến ngày
             <input type="date" name="to" value="{{ $filters['to'] ?? '' }}">
         </label>
+        <details class="borrowing-filter-toggle filter-more"{{ filled($filters['equipment_type_id'] ?? null) || filled($filters['user_id'] ?? null) ? ' open' : '' }}>
+            <summary>Lọc thêm</summary>
+            <div class="filter-more-fields">
+                <label>Thiết bị
+                    <select name="equipment_type_id">
+                        <option value="">Tất cả thiết bị</option>
+                        @foreach($equipmentTypes as $equipment)
+                            <option value="{{ $equipment->id }}" @selected((string) ($filters['equipment_type_id'] ?? '') === (string) $equipment->id)>{{ $equipment->code }} - {{ $equipment->name }}</option>
+                        @endforeach
+                    </select>
+                </label>
+                <label>Người dùng
+                    <select name="user_id">
+                        <option value="">Tất cả người dùng</option>
+                        @foreach($users as $person)
+                            <option value="{{ $person->id }}" @selected((string) ($filters['user_id'] ?? '') === (string) $person->id)>{{ $person->full_name }}</option>
+                        @endforeach
+                    </select>
+                </label>
+            </div>
+        </details>
         <div class="filter-actions">
             <button class="primary" type="submit">Lọc</button>
             <a class="button" href="{{ route('history.index') }}">Đặt lại</a>

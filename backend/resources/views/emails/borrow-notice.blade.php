@@ -1,3 +1,4 @@
+@extends('emails.layout')
 @php
     $font = "font-family:'Be Vietnam Pro',-apple-system,'Segoe UI',Arial,sans-serif;";
     [$title, $lead, $label, $value] = match ($kind) {
@@ -8,10 +9,7 @@
     };
     $valueColor = $kind === 'overdue' ? '#a13d32' : '#102344';
 @endphp
-<div style="margin:0;padding:24px 12px;background:#eef2f6;">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:540px;margin:0 auto;background:#ffffff;border:1px solid #dce3ec;border-top:4px solid #245ba8;border-radius:8px;border-collapse:separate;">
-<tr><td style="padding:18px 32px;border-bottom:1px solid #dce3ec;font-size:16px;font-weight:600;color:#102344;{{ $font }}">Quản Lý Thiết Bị</td></tr>
-<tr><td style="padding:28px 32px 32px;">
+@section('content')
 <h1 style="margin:0 0 10px;font-size:21px;line-height:1.4;font-weight:600;color:#102344;{{ $font }}">{{ $title }}</h1>
 <p style="margin:0;font-size:14.5px;line-height:1.7;color:#516074;{{ $font }}">Xin chào {{ $borrowRequest->full_name }}, {{ $lead }}</p>
 <p style="margin:24px 0 4px;font-size:13px;color:#516074;{{ $font }}">{{ $label }}</p>
@@ -23,6 +21,4 @@
 @endforeach
 </table>
 <p style="margin:26px 0 0;"><a href="{{ route('personal.borrowing.show', $borrowRequest->id) }}" style="display:inline-block;padding:11px 20px;border-radius:6px;background:#245ba8;color:#ffffff;font-size:14.5px;font-weight:600;text-decoration:none;{{ $font }}">Xem phiếu</a></p>
-</td></tr>
-</table>
-</div>
+@endsection

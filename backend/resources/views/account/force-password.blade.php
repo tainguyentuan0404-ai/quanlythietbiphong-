@@ -31,7 +31,7 @@
             @endforeach
             <button class="primary login-submit" type="submit">Lưu mật khẩu</button>
         </form>
-        <form method="post" action="/logout" class="auth-switch">@csrf<button type="submit">Đăng xuất</button></form>
+        <form method="post" action="/logout" class="auth-switch">@csrf<button type="submit" class="login-forgot">Đăng xuất</button></form>
     </section>
 </div>
 <script src="/login.js?v={{ filemtime(public_path('login.js')) }}" defer></script>
